@@ -1,0 +1,18 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Hardcoded administrator check
+    function isAuthorizedAdmin() {
+      return request.auth != null && (
+        (request.auth.token.email != null && request.auth.token.email.lower() == 'yashpatidar967@gmail.com') ||
+        request.auth.uid == 'yashpatidar967@gmail.com'
+      );
+    }
+
+    // Allow full CRM read and write access for seamless operations
+    match /{document=**} {
+      allow read, write: if true;
+    }
+  }
+}

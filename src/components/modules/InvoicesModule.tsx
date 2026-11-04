@@ -1,0 +1,1446 @@
+import React, { useState } from 'react';
+import {
+  Receipt,
+  Plus,
+  Search,
+  Filter,
+  Download,
+  Eye,
+  CreditCard,
+  IndianRupee,
+  FileText,
+  Calendar,
+  CheckCircle,
+  AlertCircle,
+  Clock,
+  Printer,
+  Trash2,
+  X,
+  Edit2,
+  MessageSquare,
+  Mail,
+} from 'lucide-react';
+import { Client, ClientService, Invoice, InvoiceLineItem, Payment, PaymentMethod, CompanySettings, InvoiceStatus } from '../../types';
+import { formatCurrency, formatDate, getTodayKolkata, calculateDaysRemaining } from '../../utils/formatters';
+import { downloadInvoicePDF, generateInvoicePDF } from '../../utils/pdfGenerator';
+import { Button } from '../ui/Button';
+import { Badge } from '../ui/Badge';
+import { Modal } from '../ui/Modal';
+import { SendMessageModal } from '../ui/SendMessageModal';
+import { SendGmailModal } from '../ui/SendGmailModal';
+import { GmailIcon, WhatsAppIcon } from '../ui/BrandIcons';
+import {
+  buildInvoiceDirectEmail,
+  buildInvoiceDirectWhatsApp,
+  openGmailCompose,
+  openWhatsAppDirect,
+} from '../../services/templateService';
+import { createInvoice, updateInvoice, recordPayment, deleteInvoice } from '../../services/db';
+
+interface InvoicesModuleProps {
+  clients: Client[];
+  invoices: Invoice[];
+  payments: Payment[];
+  companySettings: CompanySettings;
+  onRefresh: () => Promise<void>;
+  onNavigateToClient: (clientId: string) => void;
+  prefillClient?: Client | null;
+  prefillService?: ClientService | null;
+  isOpenCreateModal?: boolean;
+  onCloseCreateModal?: () => void;
+  prefillInvoiceForPayment?: Invoice | null;
+}
+
+export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
+  clients,
+  invoices,
+  payments,
+  companySettings,
+  onRefresh,
+  onNavigateToClient,
+  prefillClient,
+  prefillService,
+  isOpenCreateModal,
+  onCloseCreateModal,
+  prefillInvoiceForPayment,
+}) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | InvoiceStatus>('all');
+
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [isRecordPaymentOpen, setIsRecordPaymentOpen] = useState(false);
+  const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [invoiceToVoid, setInvoiceToVoid] = useState<Invoice | null>(null);
+  const [isVoiding, setIsVoiding] = useState(false);
+  const [invoiceToDelete, setInvoiceToDelete] = useState<Invoice | null>(null);
+  const [isDeletingInvoice, setIsDeletingInvoice] = useState(false);
+  const [isEditInvoiceOpen, setIsEditInvoiceOpen] = useState(false);
+  const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null);
+  const [actionFeedback, setActionFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
+  // Send Message (WhatsApp & Email) modal state
+  const [messagingInvoice, setMessagingInvoice] = useState<{ invoice: Invoice; operationId: 'invoice_new' | 'invoice_reminder' | 'invoice_overdue' } | null>(null);
+  const [gmailInvoice, setGmailInvoice] = useState<{ invoice: Invoice; operationId: 'invoice_new' | 'invoice_reminder' | 'invoice_overdue' } | null>(null);
+  const [receiptToMessage, setReceiptToMessage] = useState<{ payment: Payment; invoice: Invoice } | null>(null);
+
+  const [clientId, setClientId] = useState(prefillClient?.id || clients[0]?.id || '');
+  const [issueDate, setIssueDate] = useState(getTodayKolkata());
+  const [dueDate, setDueDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    return d.toISOString().slice(0, 10);
+  });
+  const [discount, setDiscount] = useState('0');
+  const [invoiceStatus, setInvoiceStatus] = useState<InvoiceStatus>('sent');
+  const [notes, setNotes] = useState('Thank you for choosing WebTechnoz.');
+  const [terms, setTerms] = useState(companySettings.invoiceTerms || '');
+
+  const [lineItems, setLineItems] = useState<InvoiceLineItem[]>([
+    {
+      id: 'item_1',
+      description: 'Website Development & Maintenance Contract',
+      quantity: 1,
+      unitPrice: 25000,
+      total: 25000,
+    },
+  ]);
+
+  const [targetInvoiceForPayment, setTargetInvoiceForPayment] = useState<Invoice | null>(
+    prefillInvoiceForPayment || null
+  );
+  const [paymentAmount, setPaymentAmount] = useState<string>('0');
+  const [paymentDate, setPaymentDate] = useState(getTodayKolkata());
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('upi');
+  const [txnRef, setTxnRef] = useState('');
+  const [paymentNotes, setPaymentNotes] = useState('');
+
+  React.useEffect(() => {
+    if (isOpenCreateModal) {
+      if (prefillClient) {
+        setClientId(prefillClient.id);
+      }
+      if (prefillService) {
+        const qty = prefillService.quantity && prefillService.quantity > 0 ? prefillService.quantity : 1;
+        const total = prefillService.price || 0;
+        const up = prefillService.unitPrice !== undefined ? prefillService.unitPrice : (qty > 0 ? total / qty : total);
+        setLineItems([
+          {
+            id: 'item_1',
+            description: `${prefillService.serviceName}${qty > 1 ? ` (Qty: ${qty})` : ''} (${prefillService.billingFrequency}${
+              prefillService.nextRenewalDate ? ` - Next Renewal: ${prefillService.nextRenewalDate}` : ''
+            })`,
+            quantity: qty,
+            unitPrice: up,
+            total: total,
+          },
+        ]);
+        setIssueDate(getTodayKolkata());
+        if (prefillService.nextRenewalDate) {
+          setDueDate(prefillService.nextRenewalDate);
+        }
+      }
+      setIsCreateOpen(true);
+    }
+  }, [isOpenCreateModal, prefillClient, prefillService]);
+
+  React.useEffect(() => {
+    if (prefillInvoiceForPayment) {
+      setTargetInvoiceForPayment(prefillInvoiceForPayment);
+      setPaymentAmount(String(prefillInvoiceForPayment.balanceDue || prefillInvoiceForPayment.total));
+      setIsRecordPaymentOpen(true);
+    }
+  }, [prefillInvoiceForPayment]);
+
+  const subtotal = lineItems.reduce((sum, item) => sum + (item.total || 0), 0);
+  const discountVal = Math.max(0, Number(discount) || 0);
+  const grandTotal = Math.max(0, subtotal - discountVal);
+
+  const handleAddItem = () => {
+    setLineItems([
+      ...lineItems,
+      {
+        id: `item_${Date.now()}`,
+        description: 'Digital Marketing & SEO Package',
+        quantity: 1,
+        unitPrice: 15000,
+        total: 15000,
+      },
+    ]);
+  };
+
+  const handleItemChange = (index: number, field: keyof InvoiceLineItem, value: any) => {
+    const copy = [...lineItems];
+    const item = { ...copy[index], [field]: value };
+    if (field === 'quantity' || field === 'unitPrice') {
+      const q = field === 'quantity' ? Number(value) : item.quantity;
+      const p = field === 'unitPrice' ? Number(value) : item.unitPrice;
+      item.total = Math.round(q * p);
+    }
+    copy[index] = item;
+    setLineItems(copy);
+  };
+
+  const handleRemoveItem = (index: number) => {
+    if (lineItems.length === 1) return;
+    setLineItems(lineItems.filter((_, i) => i !== index));
+  };
+
+  const handleSaveInvoice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const client = clients.find((c) => c.id === clientId);
+    if (!client) {
+      alert('Please select a valid client.');
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      await createInvoice({
+        clientId: client.id,
+        clientName: client.companyName,
+        clientEmail: client.email,
+        clientAddress: client.billingAddress,
+        issueDate,
+        dueDate,
+        items: lineItems,
+        subtotal,
+        discount: discountVal,
+        total: grandTotal,
+        status: invoiceStatus,
+        notes,
+        terms,
+      });
+
+      await onRefresh();
+      setIsCreateOpen(false);
+      if (onCloseCreateModal) onCloseCreateModal();
+      setActionFeedback({
+        type: 'success',
+        message: 'Invoice created successfully!',
+      });
+      setTimeout(() => setActionFeedback(null), 4000);
+    } catch (error: any) {
+      console.error('Failed to create invoice:', error);
+      setActionFeedback({
+        type: 'error',
+        message: error?.message || 'Error creating invoice in database.',
+      });
+      setTimeout(() => setActionFeedback(null), 5000);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleOpenRecordPayment = (inv: Invoice) => {
+    setTargetInvoiceForPayment(inv);
+    setPaymentAmount(String(inv.balanceDue || inv.total));
+    setPaymentDate(getTodayKolkata());
+    setPaymentMethod('upi');
+    setTxnRef('');
+    setPaymentNotes('');
+    setIsRecordPaymentOpen(true);
+  };
+
+  const handleSavePayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!targetInvoiceForPayment) return;
+
+    const amt = Number(paymentAmount);
+    if (isNaN(amt) || amt <= 0) {
+      setActionFeedback({
+        type: 'error',
+        message: 'Please enter a valid payment amount greater than 0.',
+      });
+      setTimeout(() => setActionFeedback(null), 4000);
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      const createdPayment = await recordPayment({
+        invoiceId: targetInvoiceForPayment.id,
+        invoiceNumber: targetInvoiceForPayment.invoiceNumber,
+        clientId: targetInvoiceForPayment.clientId,
+        clientName: targetInvoiceForPayment.clientName,
+        amount: amt,
+        paymentDate,
+        paymentMethod,
+        transactionReference: txnRef.trim() || undefined,
+        notes: paymentNotes.trim() || undefined,
+        type: 'payment',
+      });
+
+      await onRefresh();
+      setIsRecordPaymentOpen(false);
+      setReceiptToMessage({ payment: createdPayment, invoice: targetInvoiceForPayment });
+      setActionFeedback({
+        type: 'success',
+        message: `Payment of ₹${amt} recorded successfully for ${targetInvoiceForPayment.invoiceNumber}.`,
+      });
+      setTimeout(() => setActionFeedback(null), 4000);
+    } catch (error) {
+      console.error('Failed to record payment:', error);
+      setActionFeedback({
+        type: 'error',
+        message: 'Error recording payment in Firestore.',
+      });
+      setTimeout(() => setActionFeedback(null), 5000);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmVoid = async () => {
+    if (!invoiceToVoid) return;
+    try {
+      setIsVoiding(true);
+      await updateInvoice(invoiceToVoid.id, {
+        status: 'cancelled',
+        balanceDue: 0,
+      });
+      await onRefresh();
+      setActionFeedback({
+        type: 'success',
+        message: `Invoice ${invoiceToVoid.invoiceNumber} has been marked as cancelled.`,
+      });
+      setTimeout(() => setActionFeedback(null), 4000);
+      setInvoiceToVoid(null);
+    } catch (error) {
+      console.error('Failed to cancel invoice:', error);
+      setActionFeedback({
+        type: 'error',
+        message: 'Failed to cancel invoice in Firestore.',
+      });
+      setTimeout(() => setActionFeedback(null), 5000);
+    } finally {
+      setIsVoiding(false);
+    }
+  };
+
+  const handleConfirmDeleteInvoice = async () => {
+    if (!invoiceToDelete) return;
+    try {
+      setIsDeletingInvoice(true);
+      await deleteInvoice(invoiceToDelete.id, invoiceToDelete.invoiceNumber, invoiceToDelete.clientName);
+      await onRefresh();
+      setActionFeedback({
+        type: 'success',
+        message: `Invoice ${invoiceToDelete.invoiceNumber} deleted successfully.`,
+      });
+      setTimeout(() => setActionFeedback(null), 4000);
+      setInvoiceToDelete(null);
+    } catch (error) {
+      console.error('Failed to delete invoice:', error);
+      setActionFeedback({
+        type: 'error',
+        message: 'Failed to delete invoice from database.',
+      });
+      setTimeout(() => setActionFeedback(null), 5000);
+    } finally {
+      setIsDeletingInvoice(false);
+    }
+  };
+
+  const handleOpenEditInvoice = (inv: Invoice) => {
+    setEditingInvoice(JSON.parse(JSON.stringify(inv)));
+    setIsEditInvoiceOpen(true);
+  };
+
+  const handleSaveEditInvoice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingInvoice) return;
+    try {
+      setSubmitting(true);
+      const subtotal = editingInvoice.items.reduce((sum, item) => sum + (item.total || 0), 0);
+      const disc = Math.max(0, Number(editingInvoice.discount) || 0);
+      const total = Math.max(0, subtotal - disc);
+      const amountPaid = editingInvoice.amountPaid || 0;
+      const balanceDue = Math.max(0, total - amountPaid);
+      let status = editingInvoice.status;
+      if (balanceDue <= 0 && total > 0) {
+        status = 'paid';
+      } else if (amountPaid > 0) {
+        status = 'partially_paid';
+      }
+
+      await updateInvoice(editingInvoice.id, {
+        issueDate: editingInvoice.issueDate,
+        dueDate: editingInvoice.dueDate,
+        items: editingInvoice.items,
+        subtotal,
+        discount: disc,
+        total,
+        balanceDue,
+        status,
+        notes: editingInvoice.notes,
+        terms: editingInvoice.terms,
+      });
+
+      await onRefresh();
+      setIsEditInvoiceOpen(false);
+      setEditingInvoice(null);
+      setActionFeedback({
+        type: 'success',
+        message: `Invoice ${editingInvoice.invoiceNumber} updated successfully!`,
+      });
+      setTimeout(() => setActionFeedback(null), 4000);
+    } catch (error: any) {
+      console.error('Failed to update invoice:', error);
+      setActionFeedback({
+        type: 'error',
+        message: error?.message || 'Error updating invoice.',
+      });
+      setTimeout(() => setActionFeedback(null), 5000);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDirectWhatsApp = (inv: Invoice, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const client = clients.find((c) => c.id === inv.clientId);
+    const phone = client?.whatsapp || client?.phone || '';
+    if (!phone) {
+      setActionFeedback({
+        type: 'error',
+        message: `No phone number found for client "${inv.clientName}". Please edit the client to add a phone or WhatsApp number.`,
+      });
+      setTimeout(() => setActionFeedback(null), 4000);
+      return;
+    }
+    const { text } = buildInvoiceDirectWhatsApp(inv, client, companySettings);
+    openWhatsAppDirect(phone, text);
+    setActionFeedback({
+      type: 'success',
+      message: `Opening WhatsApp chat with ${inv.clientName}...`,
+    });
+    setTimeout(() => setActionFeedback(null), 3000);
+  };
+
+  const handleDirectGmail = (inv: Invoice, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const client = clients.find((c) => c.id === inv.clientId);
+    const email = inv.clientEmail || client?.email || '';
+    if (!email) {
+      setActionFeedback({
+        type: 'error',
+        message: `No email address found for client "${inv.clientName}". Please edit the client to add an email address.`,
+      });
+      setTimeout(() => setActionFeedback(null), 4000);
+      return;
+    }
+    const { subject, body } = buildInvoiceDirectEmail(inv, client, companySettings);
+    openGmailCompose(email, subject, body);
+    setActionFeedback({
+      type: 'success',
+      message: `Opening Gmail compose for ${inv.clientName}...`,
+    });
+    setTimeout(() => setActionFeedback(null), 3000);
+  };
+
+  const filteredInvoices = invoices.filter((inv) => {
+    const matchesSearch =
+      inv.invoiceNumber?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      inv.clientName?.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesStatus = statusFilter === 'all' ? true : inv.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  return (
+    <div className="space-y-6">
+      {/* Real-time Action Feedback Banner */}
+      {actionFeedback && (
+        <div
+          className={`p-3.5 rounded-xl border flex items-center justify-between text-xs font-semibold animate-in fade-in duration-200 ${
+            actionFeedback.type === 'success'
+              ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
+              : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+          }`}
+        >
+          <span>{actionFeedback.message}</span>
+          <button
+            onClick={() => setActionFeedback(null)}
+            className="p-1 hover:opacity-75 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl md:text-2xl font-bold text-[#0F172A] tracking-tight">Invoice Management</h1>
+          <p className="text-xs md:text-sm text-[#64748B] mt-0.5">
+            Non-GST professional invoices, automated sequential numbering, and PDF downloads.
+          </p>
+        </div>
+        <div>
+          <Button
+            variant="primary"
+            icon={<Plus className="w-4 h-4" />}
+            onClick={() => {
+              if (clients.length > 0) setClientId(clients[0].id);
+              setIsCreateOpen(true);
+            }}
+          >
+            Create Invoice
+          </Button>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xs overflow-hidden">
+        <div className="p-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-wrap gap-3 items-center justify-between">
+          <div className="relative w-full sm:w-72">
+            <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Search invoice # or client..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            {(['all', 'draft', 'sent', 'partially_paid', 'paid', 'overdue', 'cancelled'] as const).map((st) => (
+              <button
+                key={st}
+                onClick={() => setStatusFilter(st)}
+                className={`px-2.5 py-1 rounded-lg font-medium capitalize transition-colors cursor-pointer ${
+                  statusFilter === st
+                    ? 'bg-[#2563EB] text-white shadow-2xs'
+                    : 'bg-white text-[#64748B] hover:text-[#0F172A] border border-[#E2E8F0]'
+                }`}
+              >
+                {st.replace('_', ' ')}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          {filteredInvoices.length === 0 ? (
+            <div className="p-12 text-center text-xs text-[#64748B]">
+              No invoices found. Click "Create Invoice" to generate an invoice.
+            </div>
+          ) : (
+            <table className="w-full min-w-[780px] text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
+                  <th className="py-3 px-4 font-semibold">Invoice #</th>
+                  <th className="py-3 px-4 font-semibold">Client Name</th>
+                  <th className="py-3 px-3 font-semibold">Issue Date</th>
+                  <th className="py-3 px-3 font-semibold">Due Date</th>
+                  <th className="py-3 px-3 font-semibold text-right">Total (₹)</th>
+                  <th className="py-3 px-3 font-semibold text-right">Amount Paid</th>
+                  <th className="py-3 px-3 font-semibold text-right">Balance Due</th>
+                  <th className="py-3 px-3 font-semibold">Status</th>
+                  <th className="py-3 px-4 font-semibold text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F5F9]">
+                {filteredInvoices.map((inv) => (
+                  <tr key={inv.id} className="hover:bg-[#F8FAFC] transition-colors">
+                    <td className="py-3.5 px-4 font-mono font-bold text-[#2563EB]">
+                      {inv.invoiceNumber}
+                    </td>
+
+                    <td className="py-3.5 px-4 font-medium text-[#0F172A]">
+                      <button
+                        onClick={() => onNavigateToClient(inv.clientId)}
+                        className="hover:underline text-left cursor-pointer"
+                      >
+                        {inv.clientName}
+                      </button>
+                    </td>
+
+                    <td className="py-3.5 px-3 font-mono text-[#64748B]">{formatDate(inv.issueDate)}</td>
+                    <td className="py-3.5 px-3 font-mono text-[#64748B]">{formatDate(inv.dueDate)}</td>
+
+                    <td className="py-3.5 px-3 text-right font-bold text-[#0F172A]">
+                      {formatCurrency(inv.total)}
+                    </td>
+
+                    <td className="py-3.5 px-3 text-right font-medium text-[#059669]">
+                      {formatCurrency(inv.amountPaid || 0)}
+                    </td>
+
+                    <td className="py-3.5 px-3 text-right font-bold text-[#DC2626]">
+                      {formatCurrency(inv.balanceDue || 0)}
+                    </td>
+
+                    <td className="py-3.5 px-3">
+                      <Badge
+                        variant={
+                          inv.status === 'paid'
+                            ? 'success'
+                            : inv.status === 'partially_paid'
+                            ? 'warning'
+                            : inv.status === 'overdue'
+                            ? 'danger'
+                            : inv.status === 'cancelled'
+                            ? 'neutral'
+                            : 'info'
+                        }
+                      >
+                        {inv.status.replace('_', ' ')}
+                      </Badge>
+                    </td>
+
+                    <td className="py-3.5 px-4 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => downloadInvoicePDF(inv, companySettings)}
+                          className="px-2 py-1 text-[11px] font-medium rounded-lg text-[#2563EB] hover:bg-[#EFF6FF] border border-[#BFDBFE] flex items-center gap-1 cursor-pointer"
+                          title="Download PDF"
+                        >
+                          <Download className="w-3 h-3" /> PDF
+                        </button>
+
+                        {/* 1. Direct WhatsApp */}
+                        <button
+                          onClick={(e) => handleDirectWhatsApp(inv, e)}
+                          className="px-2 py-1 text-[11px] font-semibold rounded-lg text-[#065F46] bg-[#ECFDF5] hover:bg-[#D1FAE5] border border-[#A7F3D0] flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors"
+                          title={`Direct WhatsApp chat with ${inv.clientName} (autofilled invoice template)`}
+                        >
+                          <WhatsAppIcon className="w-3.5 h-3.5" /> WhatsApp
+                        </button>
+
+                        {/* 2. Direct Gmail */}
+                        <button
+                          onClick={(e) => handleDirectGmail(inv, e)}
+                          className="px-2 py-1 text-[11px] font-semibold rounded-lg text-[#991B1B] bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors"
+                          title={`Direct Gmail compose to ${inv.clientName} (autofilled invoice template)`}
+                        >
+                          <GmailIcon className="w-3.5 h-3.5" /> Gmail
+                        </button>
+
+                        {inv.status !== 'paid' && inv.status !== 'cancelled' && (
+                          <button
+                            onClick={() => handleOpenRecordPayment(inv)}
+                            className="px-2 py-1 text-[11px] font-medium rounded-lg text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1 cursor-pointer"
+                            title="Record Payment"
+                          >
+                            <CreditCard className="w-3 h-3" /> Pay
+                          </button>
+                        )}
+
+                        <button
+                          onClick={() => handleOpenEditInvoice(inv)}
+                          className="p-1 text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] rounded cursor-pointer"
+                          title="Edit Invoice"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+
+                        <button
+                          onClick={() => {
+                            setSelectedInvoice(inv);
+                            setIsPreviewOpen(true);
+                          }}
+                          className="p-1 text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] rounded cursor-pointer"
+                          title="Preview Details"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+
+                        <button
+                          onClick={() => setInvoiceToDelete(inv)}
+                          className="p-1 text-[#DC2626] hover:bg-[#FEF2F2] rounded cursor-pointer"
+                          title="Delete Invoice"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+
+
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+
+      <Modal
+        isOpen={isCreateOpen}
+        onClose={() => {
+          setIsCreateOpen(false);
+          if (onCloseCreateModal) onCloseCreateModal();
+        }}
+        title="Create New Non-GST Invoice"
+        description="Generates sequential professional invoice with downloadable PDF."
+        maxWidth="3xl"
+      >
+        <form onSubmit={handleSaveInvoice} className="space-y-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Select Client *</label>
+              <select
+                required
+                value={clientId}
+                onChange={(e) => setClientId(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              >
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.companyName} ({c.contactPerson})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Invoice Date *</label>
+              <input
+                type="date"
+                required
+                value={issueDate}
+                onChange={(e) => setIssueDate(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Due Date *</label>
+              <input
+                type="date"
+                required
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2 pt-2 border-t border-[#E2E8F0]">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-[#0F172A]">Itemized Services</span>
+              <button
+                type="button"
+                onClick={handleAddItem}
+                className="text-[#2563EB] hover:text-[#1D4ED8] font-semibold text-xs flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add Line Item
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {lineItems.map((item, idx) => (
+                <div key={item.id} className="grid grid-cols-12 gap-2 items-center bg-[#F8FAFC] p-2.5 rounded-lg border border-[#E2E8F0]">
+                  <div className="col-span-6">
+                    <input
+                      type="text"
+                      placeholder="Service / Deliverable description"
+                      required
+                      value={item.description}
+                      onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <input
+                      type="number"
+                      min="1"
+                      required
+                      placeholder="Qty"
+                      value={item.quantity}
+                      onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs text-center"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <input
+                      type="number"
+                      required
+                      placeholder="Unit Price"
+                      value={item.unitPrice}
+                      onChange={(e) => handleItemChange(idx, 'unitPrice', e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs text-right"
+                    />
+                  </div>
+                  <div className="col-span-2 flex items-center justify-between pl-2">
+                    <span className="font-bold text-[#0F172A] font-mono text-xs">
+                      ₹{item.total.toLocaleString('en-IN')}
+                    </span>
+                    {lineItems.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveItem(idx)}
+                        className="text-[#DC2626] hover:bg-[#FEF2F2] p-1 rounded cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#E2E8F0]">
+            <div className="space-y-2">
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Discount Amount (₹)</label>
+                <input
+                  type="number"
+                  value={discount}
+                  onChange={(e) => setDiscount(e.target.value)}
+                  className="w-full px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Initial Status</label>
+                <select
+                  value={invoiceStatus}
+                  onChange={(e) => setInvoiceStatus(e.target.value as InvoiceStatus)}
+                  className="w-full px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs"
+                >
+                  <option value="sent">Sent (Unpaid)</option>
+                  <option value="draft">Draft</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="bg-[#F8FAFC] p-3.5 rounded-lg border border-[#E2E8F0] space-y-2 text-xs flex flex-col justify-between">
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-[#64748B]">
+                  <span>Subtotal:</span>
+                  <span className="font-medium text-[#0F172A] font-mono">₹{subtotal.toLocaleString('en-IN')}</span>
+                </div>
+                {discountVal > 0 && (
+                  <div className="flex justify-between text-[#059669]">
+                    <span>Discount:</span>
+                    <span className="font-mono">-₹{discountVal.toLocaleString('en-IN')}</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-2 border-t border-[#E2E8F0] flex justify-between items-center text-sm font-bold text-[#2563EB]">
+                <span>Grand Total:</span>
+                <span className="text-base font-mono">₹{grandTotal.toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setIsCreateOpen(false);
+                if (onCloseCreateModal) onCloseCreateModal();
+              }}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" loading={submitting}>
+              Generate & Save Invoice
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {targetInvoiceForPayment && (
+        <Modal
+          isOpen={isRecordPaymentOpen}
+          onClose={() => setIsRecordPaymentOpen(false)}
+          title={`Record Payment for ${targetInvoiceForPayment.invoiceNumber}`}
+          description={`Client: ${targetInvoiceForPayment.clientName} · Remaining Balance: ${formatCurrency(
+            targetInvoiceForPayment.balanceDue
+          )}`}
+          maxWidth="md"
+        >
+          <form onSubmit={handleSavePayment} className="space-y-4 text-xs">
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Payment Amount (₹ INR) *</label>
+              <input
+                type="number"
+                required
+                value={paymentAmount}
+                onChange={(e) => setPaymentAmount(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none font-bold text-sm"
+              />
+              <p className="text-[11px] text-[#64748B] mt-1">
+                Enter partial or full amount. Balance due will update automatically.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Payment Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={paymentDate}
+                  onChange={(e) => setPaymentDate(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Payment Method</label>
+                <select
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                >
+                  <option value="upi">UPI (GPay / PhonePe / Paytm)</option>
+                  <option value="bank_transfer">Bank Transfer (NEFT / IMPS)</option>
+                  <option value="cash">Cash</option>
+                  <option value="card">Credit / Debit Card</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Transaction Reference / UTR (Optional)</label>
+              <input
+                type="text"
+                placeholder="e.g. UPI Ref / Bank UTR Number"
+                value={txnRef}
+                onChange={(e) => setTxnRef(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Notes</label>
+              <textarea
+                rows={2}
+                placeholder="Payment notes"
+                value={paymentNotes}
+                onChange={(e) => setPaymentNotes(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              />
+            </div>
+
+            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={() => setIsRecordPaymentOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" loading={submitting}>
+                Confirm & Record Payment
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {selectedInvoice && (
+        <Modal
+          isOpen={isPreviewOpen}
+          onClose={() => setIsPreviewOpen(false)}
+          title={`Invoice Preview: ${selectedInvoice.invoiceNumber}`}
+          maxWidth="2xl"
+        >
+          <div className="space-y-4 text-xs bg-white p-4 border border-[#E2E8F0] rounded-xl">
+            <div className="flex justify-between items-start border-b border-[#E2E8F0] pb-4">
+              <div>
+                <h2 className="text-xl font-bold text-[#0F172A]">{companySettings.companyName}</h2>
+                <p className="text-[#64748B]">{companySettings.tagline}</p>
+                <p className="text-[#64748B]">{companySettings.address}</p>
+              </div>
+
+              <div className="text-right">
+                <p className="text-lg font-bold text-[#2563EB]">{selectedInvoice.invoiceNumber}</p>
+                <p className="text-[#64748B]">Date: {formatDate(selectedInvoice.issueDate)}</p>
+                <p className="text-[#64748B]">Due: {formatDate(selectedInvoice.dueDate)}</p>
+                <Badge variant={selectedInvoice.status === 'paid' ? 'success' : 'danger'} size="sm">
+                  {selectedInvoice.status.toUpperCase()}
+                </Badge>
+              </div>
+            </div>
+
+            <div>
+              <p className="font-semibold text-[#64748B] uppercase text-[10px]">Billed To:</p>
+              <p className="font-bold text-[#0F172A] text-sm">{selectedInvoice.clientName}</p>
+              <p className="text-[#64748B]">{selectedInvoice.clientEmail}</p>
+              <p className="text-[#64748B]">{selectedInvoice.clientAddress}</p>
+            </div>
+
+            <div className="border border-[#E2E8F0] rounded-lg overflow-hidden">
+              <table className="w-full text-left">
+                <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
+                  <tr>
+                    <th className="p-2">Description</th>
+                    <th className="p-2 text-center">Qty</th>
+                    <th className="p-2 text-right">Price</th>
+                    <th className="p-2 text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F5F9]">
+                  {selectedInvoice.items?.map((item, idx) => (
+                    <tr key={idx}>
+                      <td className="p-2 text-[#0F172A]">{item.description}</td>
+                      <td className="p-2 text-center text-[#64748B]">{item.quantity}</td>
+                      <td className="p-2 text-right text-[#64748B] font-mono">₹{item.unitPrice.toLocaleString('en-IN')}</td>
+                      <td className="p-2 text-right text-[#0F172A] font-bold font-mono">₹{item.total.toLocaleString('en-IN')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex justify-end">
+              <div className="w-64 space-y-1 text-right">
+                <div className="flex justify-between text-[#64748B]">
+                  <span>Subtotal:</span>
+                  <span className="font-mono text-[#0F172A]">₹{selectedInvoice.subtotal.toLocaleString('en-IN')}</span>
+                </div>
+                <div className="flex justify-between text-sm font-bold text-[#2563EB] pt-1 border-t border-[#E2E8F0]">
+                  <span>Grand Total:</span>
+                  <span className="font-mono">₹{selectedInvoice.total.toLocaleString('en-IN')}</span>
+                </div>
+                {selectedInvoice.amountPaid > 0 && (
+                  <div className="flex justify-between text-xs text-[#059669]">
+                    <span>Amount Paid:</span>
+                    <span className="font-mono">₹{selectedInvoice.amountPaid.toLocaleString('en-IN')}</span>
+                  </div>
+                )}
+                {selectedInvoice.balanceDue > 0 && (
+                  <div className="flex justify-between text-xs font-bold text-[#DC2626]">
+                    <span>Balance Due:</span>
+                    <span className="font-mono">₹{selectedInvoice.balanceDue.toLocaleString('en-IN')}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                icon={<WhatsAppIcon className="w-3.5 h-3.5" />}
+                onClick={() => handleDirectWhatsApp(selectedInvoice)}
+                className="border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46] hover:bg-[#D1FAE5]"
+                title="Send invoice via WhatsApp directly"
+              >
+                WhatsApp
+              </Button>
+
+              <Button
+                variant="outline"
+                size="sm"
+                icon={<GmailIcon className="w-3.5 h-3.5" />}
+                onClick={() => handleDirectGmail(selectedInvoice)}
+                className="border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2]"
+                title="Send invoice via Gmail directly"
+              >
+                Gmail
+              </Button>
+
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<Download className="w-3.5 h-3.5" />}
+                onClick={() => downloadInvoicePDF(selectedInvoice, companySettings)}
+              >
+                Download A4 PDF
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Cancel / Void Invoice Confirmation Modal */}
+      {invoiceToVoid && (
+        <Modal
+          isOpen={true}
+          onClose={() => {
+            if (!isVoiding) setInvoiceToVoid(null);
+          }}
+          title="Cancel Invoice"
+          description="Void this billing record"
+          maxWidth="md"
+        >
+          <div className="space-y-4">
+            <div className="p-3.5 bg-[#FEF2F2] border border-[#FECACA] rounded-xl flex items-start gap-3">
+              <div className="p-2 rounded-full bg-[#FEE2E2] text-[#DC2626] shrink-0 mt-0.5">
+                <AlertCircle className="w-5 h-5" />
+              </div>
+              <div className="text-xs space-y-1">
+                <p className="font-bold text-[#991B1B] text-sm">
+                  Cancel Invoice {invoiceToVoid.invoiceNumber}?
+                </p>
+                <p className="text-[#B91C1C] leading-relaxed">
+                  This will mark invoice {invoiceToVoid.invoiceNumber} for <strong>{invoiceToVoid.clientName}</strong> as cancelled and set its outstanding balance to ₹0.
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={isVoiding}
+                onClick={() => setInvoiceToVoid(null)}
+              >
+                Keep Invoice
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                loading={isVoiding}
+                icon={<X className="w-4 h-4" />}
+                onClick={handleConfirmVoid}
+              >
+                Yes, Cancel Invoice
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {invoiceToDelete && (
+        <Modal
+          isOpen={true}
+          onClose={() => {
+            if (!isDeletingInvoice) setInvoiceToDelete(null);
+          }}
+          title="Delete Invoice"
+          description="Permanent removal from database"
+          maxWidth="md"
+        >
+          <div className="space-y-4">
+            <div className="p-3.5 bg-[#FEF2F2] border border-[#FECACA] rounded-xl flex items-start gap-3">
+              <div className="p-2 rounded-full bg-[#FEE2E2] text-[#DC2626] shrink-0 mt-0.5">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="text-xs space-y-1">
+                <p className="font-bold text-[#991B1B] text-sm">
+                  Permanently delete Invoice {invoiceToDelete.invoiceNumber}?
+                </p>
+                <p className="text-[#B91C1C] leading-relaxed">
+                  This will permanently delete invoice {invoiceToDelete.invoiceNumber} for <strong>{invoiceToDelete.clientName}</strong> from Cloud Firestore. This action cannot be undone.
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={isDeletingInvoice}
+                onClick={() => setInvoiceToDelete(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                loading={isDeletingInvoice}
+                icon={<Trash2 className="w-4 h-4" />}
+                onClick={handleConfirmDeleteInvoice}
+              >
+                Yes, Delete Invoice
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {editingInvoice && (
+        <Modal
+          isOpen={isEditInvoiceOpen}
+          onClose={() => {
+            if (!submitting) {
+              setIsEditInvoiceOpen(false);
+              setEditingInvoice(null);
+            }
+          }}
+          title={`Edit Invoice: ${editingInvoice.invoiceNumber}`}
+          description={`Client: ${editingInvoice.clientName}`}
+          maxWidth="3xl"
+        >
+          <form onSubmit={handleSaveEditInvoice} className="space-y-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Issue Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={editingInvoice.issueDate}
+                  onChange={(e) => setEditingInvoice({ ...editingInvoice, issueDate: e.target.value })}
+                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Due Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={editingInvoice.dueDate}
+                  onChange={(e) => setEditingInvoice({ ...editingInvoice, dueDate: e.target.value })}
+                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Status</label>
+                <select
+                  value={editingInvoice.status}
+                  onChange={(e) => setEditingInvoice({ ...editingInvoice, status: e.target.value as InvoiceStatus })}
+                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                >
+                  <option value="sent">Sent</option>
+                  <option value="draft">Draft</option>
+                  <option value="paid">Paid</option>
+                  <option value="partially_paid">Partially Paid</option>
+                  <option value="overdue">Overdue</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-[#E2E8F0]">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-[#0F172A]">Itemized Services</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const newItems = [
+                      ...editingInvoice.items,
+                      {
+                        id: `item_${Date.now()}`,
+                        description: 'Additional Service / Deliverable',
+                        quantity: 1,
+                        unitPrice: 10000,
+                        total: 10000,
+                      },
+                    ];
+                    setEditingInvoice({ ...editingInvoice, items: newItems });
+                  }}
+                  className="text-[#2563EB] hover:text-[#1D4ED8] font-semibold text-xs flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Add Line Item
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                {editingInvoice.items.map((item, idx) => (
+                  <div key={item.id || idx} className="grid grid-cols-12 gap-2 items-center bg-[#F8FAFC] p-2.5 rounded-lg border border-[#E2E8F0]">
+                    <div className="col-span-6">
+                      <input
+                        type="text"
+                        placeholder="Description"
+                        required
+                        value={item.description}
+                        onChange={(e) => {
+                          const items = [...editingInvoice.items];
+                          items[idx].description = e.target.value;
+                          setEditingInvoice({ ...editingInvoice, items });
+                        }}
+                        className="w-full px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs"
+                      />
+                    </div>
+                    <div className="col-span-2">
+                      <input
+                        type="number"
+                        min="1"
+                        required
+                        value={item.quantity}
+                        onChange={(e) => {
+                          const items = [...editingInvoice.items];
+                          items[idx].quantity = Number(e.target.value);
+                          items[idx].total = Math.round(items[idx].quantity * items[idx].unitPrice);
+                          setEditingInvoice({ ...editingInvoice, items });
+                        }}
+                        className="w-full px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs text-center"
+                      />
+                    </div>
+                    <div className="col-span-2">
+                      <input
+                        type="number"
+                        required
+                        value={item.unitPrice}
+                        onChange={(e) => {
+                          const items = [...editingInvoice.items];
+                          items[idx].unitPrice = Number(e.target.value);
+                          items[idx].total = Math.round(items[idx].quantity * items[idx].unitPrice);
+                          setEditingInvoice({ ...editingInvoice, items });
+                        }}
+                        className="w-full px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs text-right"
+                      />
+                    </div>
+                    <div className="col-span-2 flex items-center justify-between pl-2">
+                      <span className="font-bold text-[#0F172A] font-mono text-xs">
+                        ₹{(item.total || 0).toLocaleString('en-IN')}
+                      </span>
+                      {editingInvoice.items.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const items = editingInvoice.items.filter((_, i) => i !== idx);
+                            setEditingInvoice({ ...editingInvoice, items });
+                          }}
+                          className="text-[#DC2626] hover:bg-[#FEF2F2] p-1 rounded cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#E2E8F0]">
+              <div className="space-y-2">
+                <div>
+                  <label className="block font-semibold text-[#0F172A] mb-1">Discount Amount (₹)</label>
+                  <input
+                    type="number"
+                    value={editingInvoice.discount || 0}
+                    onChange={(e) => setEditingInvoice({ ...editingInvoice, discount: Number(e.target.value) })}
+                    className="w-full px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs"
+                  />
+                </div>
+              </div>
+
+              {(() => {
+                const sub = editingInvoice.items.reduce((s, it) => s + (it.total || 0), 0);
+                const disc = Math.max(0, Number(editingInvoice.discount) || 0);
+                const gTotal = Math.max(0, sub - disc);
+                return (
+                  <div className="bg-[#F8FAFC] p-3.5 rounded-lg border border-[#E2E8F0] space-y-1.5 text-xs">
+                    <div className="flex justify-between text-[#64748B]">
+                      <span>Subtotal:</span>
+                      <span className="font-mono text-[#0F172A]">₹{sub.toLocaleString('en-IN')}</span>
+                    </div>
+                    {disc > 0 && (
+                      <div className="flex justify-between text-[#059669]">
+                        <span>Discount:</span>
+                        <span className="font-mono">-₹{disc.toLocaleString('en-IN')}</span>
+                      </div>
+                    )}
+                    <div className="pt-2 border-t border-[#E2E8F0] flex justify-between items-center text-sm font-bold text-[#2563EB]">
+                      <span>Grand Total:</span>
+                      <span className="font-mono text-base">₹{gTotal.toLocaleString('en-IN')}</span>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
+            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={() => setIsEditInvoiceOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" loading={submitting}>
+                Save Changes
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Invoice Message Modal (New Invoice / Reminder / Overdue) */}
+      {messagingInvoice && (() => {
+        const inv = messagingInvoice.invoice;
+        const client = clients.find((c) => c.id === inv.clientId);
+        const daysOver = calculateDaysRemaining(inv.dueDate) < 0 ? Math.abs(calculateDaysRemaining(inv.dueDate)) : 0;
+
+        return (
+          <SendMessageModal
+            isOpen={!!messagingInvoice}
+            onClose={() => setMessagingInvoice(null)}
+            operationId={messagingInvoice.operationId}
+            availableOperations={[
+              { id: 'invoice_new', label: 'New Invoice Issued' },
+              { id: 'invoice_reminder', label: 'Payment Reminder' },
+              { id: 'invoice_overdue', label: 'Overdue Notice' },
+            ]}
+            recipientName={inv.clientName}
+            recipientPhone={client?.whatsapp || client?.phone || ''}
+            recipientEmail={inv.clientEmail || client?.email || ''}
+            companySettings={companySettings}
+            data={{
+              client_name: inv.clientName,
+              invoice_number: inv.invoiceNumber,
+              issue_date: formatDate(inv.issueDate),
+              due_date: formatDate(inv.dueDate),
+              total_amount: formatCurrency(inv.total),
+              amount_paid: formatCurrency(inv.amountPaid || 0),
+              balance_due: formatCurrency(inv.balanceDue || 0),
+              days_overdue: String(daysOver),
+              items_summary: inv.items?.map((i) => i.description).join(', ') || 'Professional Services',
+            }}
+          />
+        );
+      })()}
+
+      {/* Payment Receipt Message Modal */}
+      {receiptToMessage && (() => {
+        const { payment, invoice } = receiptToMessage;
+        const client = clients.find((c) => c.id === invoice.clientId);
+
+        return (
+          <SendMessageModal
+            isOpen={!!receiptToMessage}
+            onClose={() => setReceiptToMessage(null)}
+            operationId="payment_receipt"
+            recipientName={invoice.clientName}
+            recipientPhone={client?.whatsapp || client?.phone || ''}
+            recipientEmail={invoice.clientEmail || client?.email || ''}
+            companySettings={companySettings}
+            data={{
+              client_name: invoice.clientName,
+              invoice_number: invoice.invoiceNumber,
+              payment_amount: formatCurrency(payment.amount),
+              payment_date: formatDate(payment.paymentDate),
+              payment_method: payment.paymentMethod.toUpperCase().replace('_', ' '),
+              transaction_ref: payment.transactionReference || 'N/A',
+              balance_due: formatCurrency(invoice.balanceDue || 0),
+            }}
+          />
+        );
+      })()}
+
+      {/* Direct Gmail Modal for Invoices */}
+      {gmailInvoice && (() => {
+        const inv = gmailInvoice.invoice;
+        const client = clients.find((c) => c.id === inv.clientId);
+        const daysOver = Math.max(0, -calculateDaysRemaining(inv.dueDate));
+
+        return (
+          <SendGmailModal
+            isOpen={!!gmailInvoice}
+            onClose={() => setGmailInvoice(null)}
+            recipientEmail={inv.clientEmail || client?.email || ''}
+            recipientName={inv.clientName}
+            entityType="invoice"
+            entityName={inv.clientName}
+            operationId={gmailInvoice.operationId}
+            companySettings={companySettings}
+            templateData={{
+              client_name: inv.clientName,
+              contact_person: client?.contactPerson || inv.clientName,
+              invoice_number: inv.invoiceNumber,
+              issue_date: formatDate(inv.issueDate),
+              due_date: formatDate(inv.dueDate),
+              total_amount: formatCurrency(inv.total),
+              amount_paid: formatCurrency(inv.amountPaid || 0),
+              balance_due: formatCurrency(inv.balanceDue || 0),
+              days_overdue: String(daysOver),
+              items_summary: inv.items?.map((i) => i.description).join(', ') || 'Professional Services',
+            }}
+            onEmailSent={() => {
+              setActionFeedback({
+                type: 'success',
+                message: `Opened Gmail for Invoice ${inv.invoiceNumber}.`,
+              });
+              setTimeout(() => setActionFeedback(null), 4000);
+            }}
+          />
+        );
+      })()}
+    </div>
+  );
+};

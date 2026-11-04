@@ -1,0 +1,345 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Administrator profile record",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "format": "email", "description": "Admin email address" },
+        "displayName": { "type": "string", "description": "Admin display name" },
+        "role": { "type": "string", "description": "User role: admin" },
+        "createdAt": { "type": "string", "description": "ISO timestamp or server timestamp" },
+        "lastLogin": { "type": "string", "description": "ISO timestamp" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Client business profile and contact information",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique Client ID" },
+        "companyName": { "type": "string", "description": "Business or company name", "maxLength": 150 },
+        "contactPerson": { "type": "string", "description": "Full name of contact person", "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "description": "Contact email" },
+        "phone": { "type": "string", "description": "Contact phone number" },
+        "whatsapp": { "type": "string", "description": "WhatsApp number with country code" },
+        "billingAddress": { "type": "string", "description": "Physical billing address", "maxLength": 500 },
+        "domainCredentials": { "type": "string", "description": "Domain credentials, registrar and DNS details" },
+        "hostingCredentials": { "type": "string", "description": "Hosting credentials, server and control panel details" },
+        "emailProvider": { "type": "string", "description": "Email mailbox provider details" },
+        "websiteUrl": { "type": "string", "description": "Client website URL" },
+        "gstin": { "type": "string", "description": "GST Identification Number", "maxLength": 20 },
+        "onboardingDate": { "type": "string", "description": "Onboarding date YYYY-MM-DD" },
+        "status": { "type": "string", "enum": ["active", "inactive", "archived"] },
+        "notes": { "type": "string", "description": "Internal notes", "maxLength": 2000 },
+        "ownerUid": { "type": "string", "description": "Auth UID of the admin creator" },
+        "createdAt": { "type": "string", "description": "Creation timestamp" },
+        "updatedAt": { "type": "string", "description": "Update timestamp" }
+      },
+      "required": ["companyName", "contactPerson", "email", "phone", "status"]
+    },
+    "ServiceCategory": {
+      "title": "ServiceCategory",
+      "description": "Catalog of services offered by the agency",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Category ID" },
+        "name": { "type": "string", "description": "Category name", "maxLength": 100 },
+        "description": { "type": "string", "description": "Category description", "maxLength": 300 },
+        "active": { "type": "boolean", "description": "Active state" },
+        "defaultFrequency": { "type": "string", "enum": ["one-time", "monthly", "quarterly", "half-yearly", "yearly", "custom"] }
+      },
+      "required": ["name", "active"]
+    },
+    "ClientService": {
+      "title": "ClientService",
+      "description": "A subscribed service linked to a specific client",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique Client Service ID" },
+        "clientId": { "type": "string", "description": "ID of parent client" },
+        "clientName": { "type": "string", "description": "Denormalized client company name" },
+        "serviceCategoryId": { "type": "string", "description": "Category ID" },
+        "serviceName": { "type": "string", "description": "Service name", "maxLength": 150 },
+        "description": { "type": "string", "description": "Service description", "maxLength": 500 },
+        "startDate": { "type": "string", "description": "Start date YYYY-MM-DD" },
+        "billingFrequency": { "type": "string", "enum": ["one-time", "monthly", "quarterly", "half-yearly", "yearly", "custom"] },
+        "nextRenewalDate": { "type": "string", "description": "Renewal or next billing date YYYY-MM-DD" },
+        "price": { "type": "number", "description": "Price in INR" },
+        "unitPrice": { "type": "number", "description": "Price per unit or mailbox in INR" },
+        "quantity": { "type": "number", "description": "Quantity or number of units/mailboxes" },
+        "emailAddresses": { "type": "array", "description": "List of specific email addresses registered under this service", "items": { "type": "string" } },
+        "currency": { "type": "string", "description": "Currency code default INR" },
+        "status": { "type": "string", "enum": ["active", "paused", "cancelled", "completed", "renewed"] },
+        "reminderDays": { "type": "string", "description": "Comma-separated days before renewal e.g. 30,15,7,3,1,0" },
+        "domainName": { "type": "string", "description": "Conditional: Domain name" },
+        "hostingProvider": { "type": "string", "description": "Conditional: Hosting provider" },
+        "emailProvider": { "type": "string", "description": "Conditional: Email provider" },
+        "numberOfMailboxes": { "type": "number", "description": "Conditional: Mailbox count" },
+        "websiteUrl": { "type": "string", "description": "Conditional: Website URL" },
+        "notes": { "type": "string", "description": "Internal notes" },
+        "ownerUid": { "type": "string", "description": "Auth UID of the admin" },
+        "createdAt": { "type": "string", "description": "Creation timestamp" },
+        "updatedAt": { "type": "string", "description": "Update timestamp" }
+      },
+      "required": ["clientId", "serviceName", "billingFrequency", "price", "status"]
+    },
+    "ServiceRenewalHistory": {
+      "title": "ServiceRenewalHistory",
+      "description": "Historical audit record of an executed renewal",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Record ID" },
+        "serviceId": { "type": "string", "description": "Subscribed service ID" },
+        "clientId": { "type": "string", "description": "Client ID" },
+        "previousRenewalDate": { "type": "string", "description": "Old renewal date" },
+        "newRenewalDate": { "type": "string", "description": "New renewal date" },
+        "renewalAmount": { "type": "number", "description": "Amount paid/billed for renewal" },
+        "renewedAt": { "type": "string", "description": "Timestamp of renewal action" },
+        "notes": { "type": "string", "description": "Renewal notes" }
+      },
+      "required": ["serviceId", "clientId", "newRenewalDate", "renewalAmount"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Client invoice document",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Invoice Document ID" },
+        "invoiceNumber": { "type": "string", "description": "Formatted invoice number e.g. WT-2026-27-0001" },
+        "clientId": { "type": "string", "description": "Parent Client ID" },
+        "clientName": { "type": "string", "description": "Client Company name" },
+        "clientEmail": { "type": "string", "description": "Client email" },
+        "clientAddress": { "type": "string", "description": "Client billing address" },
+        "clientGstin": { "type": "string", "description": "Client GSTIN" },
+        "issueDate": { "type": "string", "description": "Invoice date YYYY-MM-DD" },
+        "dueDate": { "type": "string", "description": "Due date YYYY-MM-DD" },
+        "items": { "type": "string", "description": "JSON serialized line items array" },
+        "subtotal": { "type": "number", "description": "Pre-tax subtotal in INR" },
+        "discount": { "type": "number", "description": "Discount in INR" },
+        "taxableAmount": { "type": "number", "description": "Taxable amount in INR" },
+        "taxType": { "type": "string", "enum": ["none", "cgst_sgst", "igst"] },
+        "taxRate": { "type": "number", "description": "Tax percentage e.g. 18" },
+        "taxAmount": { "type": "number", "description": "Total tax in INR" },
+        "total": { "type": "number", "description": "Grand total in INR" },
+        "amountPaid": { "type": "number", "description": "Sum of recorded payments" },
+        "balanceDue": { "type": "number", "description": "Remaining outstanding balance" },
+        "status": { "type": "string", "enum": ["draft", "sent", "partially_paid", "paid", "overdue", "cancelled"] },
+        "notes": { "type": "string", "description": "Notes on invoice" },
+        "terms": { "type": "string", "description": "Payment terms and conditions" },
+        "ownerUid": { "type": "string", "description": "Admin creator UID" },
+        "createdAt": { "type": "string", "description": "Creation timestamp" },
+        "updatedAt": { "type": "string", "description": "Update timestamp" }
+      },
+      "required": ["invoiceNumber", "clientId", "issueDate", "dueDate", "total", "status"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Recorded transaction against an invoice or client balance",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Payment ID" },
+        "invoiceId": { "type": "string", "description": "Target Invoice ID" },
+        "invoiceNumber": { "type": "string", "description": "Invoice number" },
+        "clientId": { "type": "string", "description": "Client ID" },
+        "amount": { "type": "number", "description": "Payment amount in INR" },
+        "paymentDate": { "type": "string", "description": "Payment date YYYY-MM-DD" },
+        "paymentMethod": { "type": "string", "enum": ["upi", "bank_transfer", "cash", "card", "other"] },
+        "transactionReference": { "type": "string", "description": "UTR, Cheque number or UPI txn ID" },
+        "notes": { "type": "string", "description": "Payment notes" },
+        "type": { "type": "string", "enum": ["payment", "refund"] },
+        "createdAt": { "type": "string", "description": "Creation timestamp" }
+      },
+      "required": ["invoiceId", "clientId", "amount", "paymentDate", "paymentMethod"]
+    },
+    "CompanySettings": {
+      "title": "CompanySettings",
+      "description": "Company profile, invoice numbering format, and system configuration",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string", "description": "WebTechnoz" },
+        "tagline": { "type": "string", "description": "Digital Agency & Development Studio" },
+        "email": { "type": "string", "description": "business email" },
+        "phone": { "type": "string", "description": "business contact number" },
+        "address": { "type": "string", "description": "business address" },
+        "gstin": { "type": "string", "description": "agency GSTIN" },
+        "pan": { "type": "string", "description": "agency PAN" },
+        "bankName": { "type": "string", "description": "bank name" },
+        "accountNumber": { "type": "string", "description": "bank account number" },
+        "ifscCode": { "type": "string", "description": "IFSC code" },
+        "upiId": { "type": "string", "description": "UPI ID for QR payments" },
+        "invoicePrefix": { "type": "string", "description": "WT" },
+        "invoiceYearFormat": { "type": "string", "description": "2026-27" },
+        "nextInvoiceNumber": { "type": "number", "description": "Next sequential integer" },
+        "defaultCurrency": { "type": "string", "description": "INR" },
+        "defaultGstRate": { "type": "number", "description": "Default GST rate 18" },
+        "invoiceTerms": { "type": "string", "description": "Standard terms and conditions" },
+        "reminderDaysOffsets": { "type": "string", "description": "Default reminder offsets e.g. 30,15,7,3,1,0" },
+        "updatedAt": { "type": "string", "description": "Last update timestamp" }
+      },
+      "required": ["companyName", "defaultCurrency"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Chronological audit event record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Event ID" },
+        "clientId": { "type": "string", "description": "Related Client ID optional" },
+        "clientName": { "type": "string", "description": "Related client name" },
+        "actionType": { "type": "string", "description": "client_created, invoice_generated, payment_recorded, service_renewed, etc." },
+        "description": { "type": "string", "description": "Readable description of event" },
+        "timestamp": { "type": "string", "description": "ISO timestamp" }
+      },
+      "required": ["actionType", "description", "timestamp"]
+    },
+    "ReminderRecord": {
+      "title": "ReminderRecord",
+      "description": "Recorded reminder notification event",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Reminder Event ID" },
+        "serviceId": { "type": "string", "description": "Client Service ID" },
+        "clientId": { "type": "string", "description": "Client ID" },
+        "clientName": { "type": "string", "description": "Client company name" },
+        "serviceName": { "type": "string", "description": "Service name" },
+        "renewalDate": { "type": "string", "description": "Due renewal date" },
+        "amount": { "type": "number", "description": "Amount due in INR" },
+        "status": { "type": "string", "enum": ["pending", "sent", "snoozed", "dismissed", "completed"] },
+        "snoozedUntil": { "type": "string", "description": "Optional snooze date" },
+        "sentAt": { "type": "string", "description": "Timestamp" }
+      },
+      "required": ["serviceId", "clientId", "renewalDate", "status"]
+    },
+    "MessageTemplate": {
+      "title": "MessageTemplate",
+      "description": "Customizable Email and WhatsApp communication templates for operations",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Operation ID e.g. invoice_new, prospect_followup" },
+        "title": { "type": "string", "description": "Display name of operation" },
+        "category": { "type": "string", "enum": ["prospects", "invoices", "payments", "services", "clients"] },
+        "description": { "type": "string", "description": "Summary of trigger event" },
+        "emailSubject": { "type": "string", "description": "Customizable email subject with variables" },
+        "emailBody": { "type": "string", "description": "Customizable email body text with variables" },
+        "whatsappText": { "type": "string", "description": "Customizable WhatsApp text with variables" },
+        "updatedAt": { "type": "string", "description": "Update timestamp" }
+      },
+      "required": ["id", "title", "category", "emailSubject", "emailBody", "whatsappText"]
+    },
+    "Proposal": {
+      "title": "Proposal",
+      "description": "Multi-page dynamic quotation and commercial proposal document",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Proposal ID" },
+        "proposalNumber": { "type": "string", "description": "Proposal reference number e.g. WT/PROP/2026/001" },
+        "prospectId": { "type": "string", "description": "Target Prospect ID" },
+        "prospectName": { "type": "string", "description": "Prospect or contact name" },
+        "companyName": { "type": "string", "description": "Company name" },
+        "email": { "type": "string", "description": "Email address" },
+        "phone": { "type": "string", "description": "Phone number" },
+        "proposalDate": { "type": "string", "description": "Proposal date YYYY-MM-DD" },
+        "serviceType": { "type": "string", "description": "Service package identifier" },
+        "serviceTypeName": { "type": "string", "description": "Display name of service package" },
+        "projectPrice": { "type": "number", "description": "Quoted investment price in INR" },
+        "projectDuration": { "type": "string", "description": "Estimated timeline" },
+        "websitePages": { "type": "number", "description": "Number of pages in scope" },
+        "status": { "type": "string", "enum": ["draft", "sent", "accepted", "declined", "archived"] },
+        "createdAt": { "type": "string", "description": "Creation timestamp" }
+      },
+      "required": ["id", "proposalNumber", "prospectId", "prospectName", "projectPrice", "status"]
+    },
+    "MasterProposalTemplate": {
+      "title": "MasterProposalTemplate",
+      "description": "Central master template configurations for quotation branding, deliverables and clauses",
+      "type": "object",
+      "properties": {
+        "aboutUs": { "type": "object", "description": "About WebTechnoz content" },
+        "coreServices": { "type": "object", "description": "Core services breakdown" },
+        "whyWebTechnoz": { "type": "object", "description": "Strategic differentiators" },
+        "portfolioProjects": { "type": "array", "description": "Recent project case studies" },
+        "updatedAt": { "type": "string", "description": "Update timestamp" }
+      }
+    },
+    "SecurityAuditLog": {
+      "title": "SecurityAuditLog",
+      "description": "Immutable audit events recording authentication, password changes, and access security",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Security Log ID" },
+        "eventType": { "type": "string", "description": "Type of authentication or security event" },
+        "email": { "type": "string", "description": "Email address associated with event" },
+        "timestamp": { "type": "string", "description": "ISO timestamp" },
+        "status": { "type": "string", "enum": ["success", "warning", "failure"] },
+        "details": { "type": "string", "description": "Event diagnostic or audit details" },
+        "userAgent": { "type": "string", "description": "Client user agent identifier" }
+      },
+      "required": ["id", "eventType", "email", "timestamp", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Administrator user profiles"
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Authorized administrator records"
+    },
+    "/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/Client" },
+      "description": "Clients directory and onboarding records"
+    },
+    "/serviceCategories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ServiceCategory" },
+      "description": "Catalog of agency service offerings"
+    },
+    "/clientServices/{serviceId}": {
+      "schema": { "$ref": "#/entities/ClientService" },
+      "description": "Subscribed services per client"
+    },
+    "/serviceRenewalHistory/{renewalId}": {
+      "schema": { "$ref": "#/entities/ServiceRenewalHistory" },
+      "description": "Historical renewals log"
+    },
+    "/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Invoices generated for clients"
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Financial payment and refund transactions"
+    },
+    "/companySettings/{settingId}": {
+      "schema": { "$ref": "#/entities/CompanySettings" },
+      "description": "Company profile and system configurations"
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Audit trail and activity log"
+    },
+    "/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/ReminderRecord" },
+      "description": "Scheduled and active renewal reminders"
+    },
+    "/messageTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/MessageTemplate" },
+      "description": "Customized message templates for email and WhatsApp"
+    },
+    "/proposals/{proposalId}": {
+      "schema": { "$ref": "#/entities/Proposal" },
+      "description": "Generated and drafted commercial proposals"
+    },
+    "/proposalTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/MasterProposalTemplate" },
+      "description": "Master proposal template configurations"
+    },
+    "/securityAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/SecurityAuditLog" },
+      "description": "Audit trail of login, access attempts, and authentication events"
+    }
+  }
+}

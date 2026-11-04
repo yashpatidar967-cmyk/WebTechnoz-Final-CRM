@@ -1,0 +1,1315 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  HRMSEmployee,
+  PayrollEntry,
+  HRMSPolicy,
+  AttendanceRecord,
+  OvertimeRecord,
+  AllowanceItem,
+  DeductionItem,
+  SalaryDeduction,
+  SalarySlipRecord,
+  ManualDeductionCategory,
+} from '../../../modules/hrms/types';
+import { CompanySettings } from '../../../types';
+import { hrmsRepo } from '../../../modules/hrms/storage/hrmsRepository';
+import { calculateEmployeePayroll } from '../../../modules/hrms/services/payrollEngine';
+import { formatINR } from '../../../modules/hrms/utils/numberToWords';
+import { PayslipModal } from './PayslipModal';
+import {
+  IndianRupee,
+  Calendar,
+  CheckCircle2,
+  FileText,
+  Download,
+  Play,
+  RotateCcw,
+  Edit2,
+  X,
+  CreditCard,
+  Building,
+  AlertTriangle,
+  Plus,
+  Trash2,
+  History,
+  Printer,
+  ChevronLeft,
+  ChevronRight,
+  ShieldCheck,
+  Users,
+  Search,
+} from 'lucide-react';
+import { Button } from '../../ui/Button';
+import jsPDF from 'jspdf';
+import { toCanvas } from 'html-to-image';
+
+interface PayrollDeductionsViewProps {
+  employees: HRMSEmployee[];
+  policy: HRMSPolicy;
+  companySettings: CompanySettings;
+  onRefresh: () => void;
+}
+
+export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
+  employees,
+  policy,
+  companySettings,
+  onRefresh,
+}) => {
+  const [selectedMonthYear, setSelectedMonthYear] = useState('2026-03');
+  const [activeTab, setActiveTab] = useState<'payroll' | 'history'>('payroll');
+  const [payrollEntries, setPayrollEntries] = useState<PayrollEntry[]>([]);
+  const [salaryDeductions, setSalaryDeductions] = useState<SalaryDeduction[]>([]);
+  const [salarySlips, setSalarySlips] = useState<SalarySlipRecord[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  // Payslip view modal
+  const [activePayslipEntry, setActivePayslipEntry] = useState<PayrollEntry | null>(null);
+  const [activeSlipRecord, setActiveSlipRecord] = useState<SalarySlipRecord | null>(null);
+  const [allVersionsForActive, setAllVersionsForActive] = useState<SalarySlipRecord[]>([]);
+
+  // Manual Deductions Modal State
+  const [isDeductionModalOpen, setIsDeductionModalOpen] = useState(false);
+  const [deductionEmpId, setDeductionEmpId] = useState('');
+  const [deductionCategory, setDeductionCategory] = useState<ManualDeductionCategory>('advance_salary');
+  const [deductionTitle, setDeductionTitle] = useState('');
+  const [deductionAmount, setDeductionAmount] = useState<number>(0);
+  const [deductionReason, setDeductionReason] = useState('');
+
+  // Bulk Slip Generation Modal State
+  const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
+  const [selectedBulkEmpIds, setSelectedBulkEmpIds] = useState<Set<string>>(new Set());
+  const [isGeneratingBulk, setIsGeneratingBulk] = useState(false);
+  const [isGeneratingBooklet, setIsGeneratingBooklet] = useState(false);
+
+  // Search in History
+  const [historySearch, setHistorySearch] = useState('');
+
+  const loadData = async () => {
+    setLoading(true);
+    const [entries, deductions, slips] = await Promise.all([
+      hrmsRepo.getPayrollEntries(selectedMonthYear),
+      hrmsRepo.getSalaryDeductions(selectedMonthYear),
+      hrmsRepo.getSalarySlips(selectedMonthYear),
+    ]);
+
+    setPayrollEntries(entries);
+    setSalaryDeductions(deductions);
+    setSalarySlips(slips);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    loadData();
+  }, [selectedMonthYear]);
+
+  // Active employees
+  const activeEmployees = useMemo(() => {
+    return employees.filter((e) => e.employmentStatus === 'Active');
+  }, [employees]);
+
+  // Check if any saved payroll is outdated
+  const hasOutdatedEntries = useMemo(() => {
+    return payrollEntries.some((e) => e.isSaved && e.isOutdated);
+  }, [payrollEntries]);
+
+  // Month navigation
+  const handlePrevMonth = () => {
+    const [y, m] = selectedMonthYear.split('-').map(Number);
+    const prevDate = new Date(y, m - 2, 1);
+    const py = prevDate.getFullYear();
+    const pm = String(prevDate.getMonth() + 1).padStart(2, '0');
+    setSelectedMonthYear(`${py}-${pm}`);
+  };
+
+  const handleNextMonth = () => {
+    const [y, m] = selectedMonthYear.split('-').map(Number);
+    const nextDate = new Date(y, m, 1);
+    const ny = nextDate.getFullYear();
+    const nm = String(nextDate.getMonth() + 1).padStart(2, '0');
+    setSelectedMonthYear(`${ny}-${nm}`);
+  };
+
+  // Compile / Recalculate Payroll for selected month
+  const handleCalculateOrRecalculatePayroll = async () => {
+    setLoading(true);
+    const [attendanceRecords, overtimeRecords, existingEntries, manualDeds] = await Promise.all([
+      hrmsRepo.getAttendanceByMonth(selectedMonthYear),
+      hrmsRepo.getOvertimeRecords(selectedMonthYear),
+      hrmsRepo.getPayrollEntries(selectedMonthYear),
+      hrmsRepo.getSalaryDeductions(selectedMonthYear),
+    ]);
+
+    const existingMap = new Map(existingEntries.map((e) => [e.employeeId, e]));
+    const compiled: PayrollEntry[] = [];
+
+    for (const emp of activeEmployees) {
+      const existing = existingMap.get(emp.id);
+
+      const entry = calculateEmployeePayroll(
+        emp,
+        selectedMonthYear,
+        attendanceRecords,
+        overtimeRecords,
+        policy,
+        existing?.allowances || [],
+        existing?.otherDeductions || [],
+        manualDeds
+      );
+
+      // If previously saved, retain saved timestamp and clear outdated flag
+      if (existing && existing.isSaved) {
+        entry.isSaved = true;
+        entry.isOutdated = false;
+        entry.savedAt = existing.savedAt;
+        entry.paidAt = existing.paidAt;
+        entry.paymentReference = existing.paymentReference;
+      }
+
+      compiled.push(entry);
+    }
+
+    await hrmsRepo.savePayrollBatch(compiled);
+    await loadData();
+    setStatusMessage(`Payroll calculated and updated for ${compiled.length} employees (${selectedMonthYear}).`);
+    setTimeout(() => setStatusMessage(null), 4000);
+  };
+
+  // Action 1: Save Payroll Snapshot
+  const handleSavePayrollSnapshot = async () => {
+    setLoading(true);
+    const updated = payrollEntries.map((e) => ({
+      ...e,
+      isSaved: true,
+      isOutdated: false,
+      savedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }));
+
+    await hrmsRepo.savePayrollBatch(updated);
+    await loadData();
+    setStatusMessage(
+      `Payroll calculation snapshot saved for ${updated.length} employees. Ready to generate official salary slips.`
+    );
+    setTimeout(() => setStatusMessage(null), 4000);
+  };
+
+  // Action 2: Generate Salary Slip for single employee
+  const handleOpenSalarySlip = async (entry: PayrollEntry) => {
+    // If not saved yet, save snapshot first
+    if (!entry.isSaved) {
+      entry.isSaved = true;
+      entry.savedAt = new Date().toISOString();
+      await hrmsRepo.savePayrollEntry(entry);
+    }
+
+    // Check if slip already exists in database
+    const slips = await hrmsRepo.getSalarySlips(entry.monthYear, entry.employeeId);
+    let slip = slips.find((s) => s.status === 'Active');
+
+    if (!slip) {
+      // Create new official salary slip with unique sequence number
+      slip = await hrmsRepo.generateSalarySlip(entry);
+    }
+
+    setActivePayslipEntry(entry);
+    setActiveSlipRecord(slip);
+    setAllVersionsForActive(slips);
+  };
+
+  // Regenerate Salary Slip (bumps version: v1 -> v2)
+  const handleRegenerateSlip = async (reason: string) => {
+    if (!activePayslipEntry) return;
+    const newSlip = await hrmsRepo.generateSalarySlip(activePayslipEntry, reason);
+    const updatedSlips = await hrmsRepo.getSalarySlips(activePayslipEntry.monthYear, activePayslipEntry.employeeId);
+    setActiveSlipRecord(newSlip);
+    setAllVersionsForActive(updatedSlips);
+    await loadData();
+    setStatusMessage(`Generated new revision v${newSlip.version} (Slip: ${newSlip.payslipNumber}).`);
+    setTimeout(() => setStatusMessage(null), 4000);
+  };
+
+  // Bulk Generation Modal Open
+  const handleOpenBulkModal = () => {
+    // Default to all active employees
+    setSelectedBulkEmpIds(new Set(activeEmployees.map((e) => e.id)));
+    setIsBulkModalOpen(true);
+  };
+
+  // Execute Bulk Slip Generation
+  const handleExecuteBulkGeneration = async () => {
+    setIsGeneratingBulk(true);
+    const generatedSlips: SalarySlipRecord[] = [];
+
+    for (const emp of activeEmployees) {
+      if (!selectedBulkEmpIds.has(emp.id)) continue;
+
+      let entry = payrollEntries.find((e) => e.employeeId === emp.id);
+      if (!entry) {
+        // Calculate on the fly
+        const [att, ot, manualDeds] = await Promise.all([
+          hrmsRepo.getAttendanceByMonth(selectedMonthYear),
+          hrmsRepo.getOvertimeRecords(selectedMonthYear),
+          hrmsRepo.getSalaryDeductions(selectedMonthYear),
+        ]);
+        entry = calculateEmployeePayroll(emp, selectedMonthYear, att, ot, policy, [], [], manualDeds);
+      }
+
+      entry.isSaved = true;
+      entry.isOutdated = false;
+      entry.savedAt = new Date().toISOString();
+      await hrmsRepo.savePayrollEntry(entry);
+
+      const slip = await hrmsRepo.generateSalarySlip(entry, 'Bulk Generation Batch');
+      generatedSlips.push(slip);
+    }
+
+    setIsGeneratingBulk(false);
+    setIsBulkModalOpen(false);
+    await loadData();
+    setStatusMessage(`Successfully generated ${generatedSlips.length} official salary slips for ${selectedMonthYear}.`);
+    setTimeout(() => setStatusMessage(null), 5000);
+  };
+
+  // Helper to generate identical HTML matching PayslipModal UI
+  const createPayslipHTML = (entry: PayrollEntry, slip: SalarySlipRecord): string => {
+    const monthName = new Date(`${entry.monthYear}-01`).toLocaleString('en-US', {
+      month: 'long',
+      year: 'numeric',
+    });
+    const generatedAt = slip.generatedAt
+      ? new Date(slip.generatedAt).toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        })
+      : new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+
+    const manualDeds =
+      entry.manualDeductions && entry.manualDeductions.length > 0
+        ? entry.manualDeductions
+            .map(
+              (d) => `
+          <div style="display:flex; justify-content:space-between;">
+            <span style="color:#475569;">${d.title}</span>
+            <span style="font-family:monospace; font-weight:500; color:#e11d48;">${formatINR(d.amount)}</span>
+          </div>
+        `
+            )
+            .join('')
+        : `
+          <div style="display:flex; justify-content:space-between; color:#94a3b8;">
+            <span>Advance / Manual Recovery</span>
+            <span style="font-family:monospace;">₹0</span>
+          </div>
+        `;
+
+    const statDeds = entry.otherDeductions?.reduce((s, d) => s + d.amount, 0) || 0;
+
+    return `
+      <div style="padding:32px; font-family:Inter,system-ui,sans-serif; font-size:12px; background:#ffffff; color:#0f172a; line-height:1.5;">
+        <div style="text-align:center; padding-bottom:16px; border-bottom:1px solid #e2e8f0;">
+          <h2 style="font-size:20px; font-weight:700; margin:0; color:#0f172a; letter-spacing:-0.025em;">
+            ${companySettings.companyName || 'WebTechnoz Solutions'}
+          </h2>
+          <p style="color:#64748b; font-size:11px; margin:4px 0 0 0;">
+            ${companySettings.address || 'Plot 42, Tech Park Central, Vijay Nagar, Indore, MP 452010'}
+          </p>
+          <p style="color:#64748b; font-size:11px; margin:2px 0 0 0;">
+            Email: ${companySettings.email || 'contact@webtechnoz.com'} | Phone: ${companySettings.phone || '+91 98765 43210'}
+          </p>
+          <div style="margin-top:12px; display:flex; align-items:center; justify-content:center; gap:12px;">
+            <span style="background:#eff6ff; color:#1d4ed8; padding:4px 12px; border-radius:4px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; font-size:11px; border:1px solid #bfdbfe;">
+              Official Salary Slip for ${monthName}
+            </span>
+            <span style="font-family:monospace; color:#64748b; font-size:11px;">
+              No: <strong style="color:#0f172a;">${slip.payslipNumber}</strong> (v${slip.version})
+            </span>
+          </div>
+        </div>
+
+        <div style="margin-top:20px; display:grid; grid-template-columns:1fr 1fr; gap:16px; background:#f8fafc; padding:16px; border-radius:8px; border:1px solid #e2e8f0; font-size:11px;">
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            <div><span style="color:#64748b;">Employee ID: </span><strong style="font-family:monospace;">${entry.employeeId}</strong></div>
+            <div><span style="color:#64748b;">Employee Name: </span><strong style="color:#0f172a;">${entry.employeeName}</strong></div>
+            <div><span style="color:#64748b;">Designation: </span><span>${entry.employeeDesignation}</span></div>
+            <div><span style="color:#64748b;">Department: </span><span>${entry.department}</span></div>
+            <div><span style="color:#64748b;">Date of Joining: </span><span>${entry.dateOfJoining || 'N/A'}</span></div>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            <div><span style="color:#64748b;">Bank Name: </span><span>${entry.bankName || 'ICICI Bank'}</span></div>
+            <div><span style="color:#64748b;">Account Number: </span><strong style="font-family:monospace;">${entry.bankAccount || 'N/A'}</strong></div>
+            <div><span style="color:#64748b;">IFSC Code: </span><span style="font-family:monospace;">${entry.ifscCode || 'N/A'}</span></div>
+            <div><span style="color:#64748b;">PAN Number: </span><span style="font-family:monospace;">${entry.panNumber || 'N/A'}</span></div>
+            <div><span style="color:#64748b;">Generation Date: </span><span>${generatedAt}</span></div>
+          </div>
+        </div>
+
+        <div style="margin-top:20px; background:#f8fafc; padding:10px; border-radius:8px; border:1px solid #e2e8f0; text-align:center; font-family:monospace; font-size:11px; color:#334155; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-around; gap:8px;">
+          <span>Calendar: <strong>${entry.calendarDays}d</strong></span>
+          <span>·</span>
+          <span style="color:#047857; font-weight:700;">Present: <strong>${entry.presentDays}d</strong></span>
+          <span>·</span>
+          <span style="color:#1d4ed8;">Paid Leave: <strong>${entry.paidLeaveDays}d</strong></span>
+          <span>·</span>
+          <span style="color:#b45309;">Half Day: <strong>${entry.halfDays}d</strong></span>
+          <span>·</span>
+          <span style="color:#be123c;">Unpaid / Absent: <strong>${entry.unpaidLeaveDays + entry.absentDays}d</strong></span>
+          <span>·</span>
+          <span>Overtime: <strong>${entry.totalOvertimeHours}h</strong></span>
+        </div>
+
+        <div style="margin-top:20px; display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+          <div style="border:1px solid #e2e8f0; border-radius:8px; overflow:hidden;">
+            <div style="background:#eff6ff; padding:8px 12px; font-weight:700; color:#1e3a8a; border-bottom:1px solid #bfdbfe; display:flex; justify-content:space-between;">
+              <span>EARNINGS</span>
+              <span>AMOUNT</span>
+            </div>
+            <div style="padding:12px; display:flex; flex-direction:column; gap:8px; font-size:11px;">
+              <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Base Salary</span><span style="font-family:monospace; font-weight:500;">${formatINR(entry.monthlyBaseSalary)}</span></div>
+              <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">HRA & Allowances</span><span style="font-family:monospace; font-weight:500;">${formatINR(entry.totalAllowances)}</span></div>
+              <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Overtime Pay (${entry.totalOvertimeHours} hrs)</span><span style="font-family:monospace; font-weight:500;">${formatINR(entry.overtimePay)}</span></div>
+              <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Bonuses / Incentives</span><span style="font-family:monospace; font-weight:500;">${formatINR(entry.bonuses || 0)}</span></div>
+              <div style="padding-top:8px; border-top:1px solid #e2e8f0; display:flex; justify-content:space-between; font-weight:700; color:#0f172a;">
+                <span>Gross Earnings</span>
+                <span style="font-family:monospace;">${formatINR(entry.grossEarnings)}</span>
+              </div>
+            </div>
+          </div>
+
+          <div style="border:1px solid #e2e8f0; border-radius:8px; overflow:hidden;">
+            <div style="background:#fff1f2; padding:8px 12px; font-weight:700; color:#881337; border-bottom:1px solid #fecdd3; display:flex; justify-content:space-between;">
+              <span>DEDUCTIONS</span>
+              <span>AMOUNT</span>
+            </div>
+            <div style="padding:12px; display:flex; flex-direction:column; gap:8px; font-size:11px;">
+              <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Unpaid / LOP Deduction</span><span style="font-family:monospace; font-weight:500; color:#e11d48;">${formatINR(entry.unpaidDeduction)}</span></div>
+              <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Half Day Deduction</span><span style="font-family:monospace; font-weight:500; color:#e11d48;">${formatINR(entry.halfDayDeduction)}</span></div>
+              ${manualDeds}
+              <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Provident Fund & PT</span><span style="font-family:monospace; font-weight:500; color:#e11d48;">${formatINR(statDeds)}</span></div>
+              <div style="padding-top:8px; border-top:1px solid #e2e8f0; display:flex; justify-content:space-between; font-weight:700; color:#0f172a;">
+                <span>Total Deductions</span>
+                <span style="font-family:monospace; color:#e11d48;">${formatINR(entry.totalDeductions)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top:20px; background:#ecfdf5; border:2px solid #6ee7b7; padding:16px; border-radius:12px; display:flex; align-items:center; justify-content:space-between;">
+          <div>
+            <div style="font-size:11px; font-weight:700; color:#065f46; text-transform:uppercase; letter-spacing:0.05em;">
+              NET TAKE HOME PAYABLE:
+            </div>
+            <div style="font-size:11px; color:#475569; font-style:italic; margin-top:2px;">
+              (${entry.netPayableInWords || 'Indian Rupees Only'})
+            </div>
+          </div>
+          <div style="font-size:24px; font-weight:900; color:#047857; font-family:monospace;">
+            ${formatINR(entry.netPayable)}
+          </div>
+        </div>
+
+        <div style="margin-top:24px; padding-top:24px; border-top:1px solid #e2e8f0; text-align:center;">
+          <p style="font-size:11px; color:#64748b; font-weight:500; margin:0;">
+            This is a digitally generated document and does not require a signature or a seal.
+          </p>
+        </div>
+      </div>
+    `;
+  };
+
+  // Download Bulk Consolidated PDF booklet
+  const handleDownloadBulkPDFBooklet = async () => {
+    try {
+      const activeSlips = salarySlips.filter((s) => s.status === 'Active');
+      if (activeSlips.length === 0) {
+        alert('No active salary slips have been generated yet for this month.');
+        return;
+      }
+
+      setIsGeneratingBooklet(true);
+      setStatusMessage(`Rendering ${activeSlips.length} official salary slips into high-res PDF booklet...`);
+
+      const doc = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4',
+      });
+
+      const pageWidth = 210;
+      const marginX = 14; // Standard left/right margin (14 mm)
+      const marginTop = 15; // Standard top margin (15 mm)
+      const printWidth = pageWidth - marginX * 2; // 182 mm
+
+      // Offscreen container to rasterize each slip identically with toCanvas
+      const tempContainer = document.createElement('div');
+      tempContainer.style.position = 'fixed';
+      tempContainer.style.left = '-9999px';
+      tempContainer.style.top = '0';
+      tempContainer.style.width = '672px';
+      tempContainer.style.backgroundColor = '#ffffff';
+      tempContainer.style.zIndex = '-9999';
+      document.body.appendChild(tempContainer);
+
+      for (let i = 0; i < activeSlips.length; i++) {
+        const slip = activeSlips[i];
+        const entry = slip.snapshot;
+
+        tempContainer.innerHTML = createPayslipHTML(entry, slip);
+
+        const canvas = await toCanvas(tempContainer, {
+          backgroundColor: '#ffffff',
+          pixelRatio: 3,
+          skipFonts: true,
+          cacheBust: true,
+        });
+
+        const imgData = canvas.toDataURL('image/png', 1.0);
+        const printHeight = (canvas.height * printWidth) / canvas.width;
+
+        if (i > 0) doc.addPage();
+        doc.addImage(imgData, 'PNG', marginX, marginTop, printWidth, printHeight, undefined, 'FAST');
+      }
+
+      document.body.removeChild(tempContainer);
+
+      doc.save(`SalarySlips_Batch_${selectedMonthYear}.pdf`);
+      setStatusMessage('Salary slip booklet downloaded successfully.');
+    } catch (err) {
+      console.error('Error generating bulk PDF:', err);
+      alert('Failed to generate PDF booklet. Please try again.');
+    } finally {
+      setIsGeneratingBooklet(false);
+      setTimeout(() => setStatusMessage(null), 4000);
+    }
+  };
+
+  // Add Manual Salary Deduction Submit
+  const handleSaveDeduction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!deductionEmpId) {
+      alert('Select an employee.');
+      return;
+    }
+    if (deductionAmount <= 0) {
+      alert('Enter a valid deduction amount.');
+      return;
+    }
+    if (!deductionTitle.trim()) {
+      alert('Provide a title for this deduction.');
+      return;
+    }
+
+    const newDeduction: SalaryDeduction = {
+      id: `ded-${Date.now()}`,
+      employeeId: deductionEmpId,
+      monthYear: selectedMonthYear,
+      category: deductionCategory,
+      title: deductionTitle,
+      amount: deductionAmount,
+      reason: deductionReason,
+      recordedAt: new Date().toISOString(),
+    };
+
+    await hrmsRepo.saveSalaryDeduction(newDeduction);
+    setIsDeductionModalOpen(false);
+    setDeductionTitle('');
+    setDeductionAmount(0);
+    setDeductionReason('');
+    await handleCalculateOrRecalculatePayroll();
+  };
+
+  // Delete Manual Deduction
+  const handleDeleteDeduction = async (id: string) => {
+    await hrmsRepo.deleteSalaryDeduction(id);
+    await handleCalculateOrRecalculatePayroll();
+  };
+
+  // Total Summary Metrics
+  const totalGrossPayroll = useMemo(() => {
+    return payrollEntries.reduce((sum, e) => sum + e.grossEarnings, 0);
+  }, [payrollEntries]);
+
+  const totalNetPayroll = useMemo(() => {
+    return payrollEntries.reduce((sum, e) => sum + e.netPayable, 0);
+  }, [payrollEntries]);
+
+  const totalManualDeductionsSum = useMemo(() => {
+    return salaryDeductions.reduce((sum, d) => sum + d.amount, 0);
+  }, [salaryDeductions]);
+
+  // Filtered History
+  const filteredSlips = useMemo(() => {
+    return salarySlips.filter((s) => {
+      const q = historySearch.toLowerCase();
+      return (
+        s.employeeName.toLowerCase().includes(q) ||
+        s.employeeId.toLowerCase().includes(q) ||
+        s.payslipNumber.toLowerCase().includes(q)
+      );
+    });
+  }, [salarySlips, historySearch]);
+
+  return (
+    <div className="space-y-6">
+      {/* Metrics Bar */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Net Payable</p>
+            <h3 className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+              {formatINR(totalNetPayroll)}
+            </h3>
+            <p className="text-[11px] text-slate-500 mt-1">{activeEmployees.length} active employees</p>
+          </div>
+          <div className="p-3 bg-emerald-50 dark:bg-emerald-950/60 rounded-xl text-emerald-600 dark:text-emerald-400">
+            <IndianRupee className="w-6 h-6" />
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Gross Payroll Amount</p>
+            <h3 className="text-2xl font-bold text-slate-900 dark:text-white mt-1">
+              {formatINR(totalGrossPayroll)}
+            </h3>
+            <p className="text-[11px] text-slate-500 mt-1">Base + Overtime + Allowances</p>
+          </div>
+          <div className="p-3 bg-blue-50 dark:bg-blue-950/60 rounded-xl text-blue-600 dark:text-blue-400">
+            <Building className="w-6 h-6" />
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Manual Deductions (Advances)</p>
+            <h3 className="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1">
+              {formatINR(totalManualDeductionsSum)}
+            </h3>
+            <p className="text-[11px] text-slate-500 mt-1">{salaryDeductions.length} recorded items</p>
+          </div>
+          <div className="p-3 bg-rose-50 dark:bg-rose-950/60 rounded-xl text-rose-600 dark:text-rose-400">
+            <CreditCard className="w-6 h-6" />
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Generated Salary Slips</p>
+            <h3 className="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mt-1">
+              {salarySlips.filter((s) => s.status === 'Active').length} / {activeEmployees.length}
+            </h3>
+            <p className="text-[11px] text-slate-500 mt-1">Unique numbered official slips</p>
+          </div>
+          <div className="p-3 bg-indigo-50 dark:bg-indigo-950/60 rounded-xl text-indigo-600 dark:text-indigo-400">
+            <FileText className="w-6 h-6" />
+          </div>
+        </div>
+      </div>
+
+      {/* Outdated Payroll Banner (If attendance/overtime changed after save) */}
+      {hasOutdatedEntries && (
+        <div className="p-4 bg-amber-50 border-2 border-amber-300 dark:bg-amber-950/60 dark:border-amber-700 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-900 dark:text-amber-200">
+          <div className="flex items-center gap-3">
+            <AlertTriangle className="w-6 h-6 text-amber-600 shrink-0" />
+            <div>
+              <h4 className="font-bold text-xs uppercase tracking-wide">
+                Saved Payroll Outdated By Recent Attendance or Overtime Changes
+              </h4>
+              <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-0.5">
+                Attendance records or overtime shifts for {selectedMonthYear} were modified after this payroll was
+                saved. Recalculate to update figures before issuing salary slips.
+              </p>
+            </div>
+          </div>
+          <Button
+            variant="primary"
+            size="sm"
+            icon={<RotateCcw className="w-3.5 h-3.5" />}
+            onClick={handleCalculateOrRecalculatePayroll}
+          >
+            Recalculate & Sync
+          </Button>
+        </div>
+      )}
+
+      {/* Status Alert Banner */}
+      {statusMessage && (
+        <div className="p-3 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/60 dark:border-emerald-800 dark:text-emerald-300 flex items-center justify-between text-xs font-medium animate-in fade-in duration-200">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{statusMessage}</span>
+          </div>
+          <button onClick={() => setStatusMessage(null)} className="text-slate-400 hover:text-slate-600">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Main Container */}
+      <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs overflow-hidden">
+        {/* Navigation & Toolbar */}
+        <div className="p-4 border-b border-[#E2E8F0] dark:border-[#334155] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            {/* View switcher */}
+            <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
+              <button
+                onClick={() => setActiveTab('payroll')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                  activeTab === 'payroll'
+                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                }`}
+              >
+                Monthly Payroll Processing
+              </button>
+              <button
+                onClick={() => setActiveTab('history')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                  activeTab === 'history'
+                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                }`}
+              >
+                Salary Slip History ({salarySlips.length})
+              </button>
+            </div>
+
+            {/* Month Navigator */}
+            <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg p-1 border border-slate-200 dark:border-slate-700">
+              <button
+                onClick={handlePrevMonth}
+                className="p-1 rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition-colors"
+                title="Previous Month"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <span className="px-3 text-xs font-bold text-slate-900 dark:text-white">
+                {new Date(`${selectedMonthYear}-01`).toLocaleString('en-US', {
+                  month: 'long',
+                  year: 'numeric',
+                })}
+              </span>
+              <button
+                onClick={handleNextMonth}
+                className="p-1 rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition-colors"
+                title="Next Month"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<Plus className="w-3.5 h-3.5" />}
+              onClick={() => {
+                setDeductionEmpId(activeEmployees[0]?.id || '');
+                setIsDeductionModalOpen(true);
+              }}
+              title="Add manual deduction, advance recovery, or loan"
+            >
+              Add Deduction
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<RotateCcw className="w-3.5 h-3.5" />}
+              onClick={handleCalculateOrRecalculatePayroll}
+              title="Calculate or sync fresh payroll from attendance"
+            >
+              Recalculate
+            </Button>
+
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<ShieldCheck className="w-3.5 h-3.5" />}
+              onClick={handleSavePayrollSnapshot}
+              title="Save current payroll calculation snapshot"
+            >
+              Save Payroll
+            </Button>
+
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<Users className="w-3.5 h-3.5" />}
+              onClick={handleOpenBulkModal}
+              title="Generate official salary slips for all active employees"
+            >
+              Generate Slips (Bulk)
+            </Button>
+          </div>
+        </div>
+
+        {/* Tab 1: Monthly Payroll Processing */}
+        {activeTab === 'payroll' && (
+          <div>
+            {/* Table */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 font-semibold">
+                  <tr>
+                    <th className="py-3 px-4">Employee</th>
+                    <th className="py-3 px-3 text-center">Attendance / Days</th>
+                    <th className="py-3 px-3 text-right">Base Salary</th>
+                    <th className="py-3 px-3 text-right">Overtime Pay</th>
+                    <th className="py-3 px-3 text-right">Allowances</th>
+                    <th className="py-3 px-3 text-right text-rose-600 dark:text-rose-400">
+                      Attendance Cuts
+                    </th>
+                    <th className="py-3 px-3 text-right text-rose-600 dark:text-rose-400">
+                      Manual Deductions
+                    </th>
+                    <th className="py-3 px-3 text-right font-bold text-slate-900 dark:text-white">
+                      Gross Salary
+                    </th>
+                    <th className="py-3 px-3 text-right font-bold text-emerald-700 dark:text-emerald-400">
+                      Net Payable
+                    </th>
+                    <th className="py-3 px-4 text-center">Snapshot State</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+                  {payrollEntries.length === 0 ? (
+                    <tr>
+                      <td colSpan={11} className="py-12 text-center text-slate-400">
+                        <p className="font-semibold text-sm">No payroll compiled for {selectedMonthYear}.</p>
+                        <p className="text-xs mt-1">Click "Recalculate" to compile from monthly attendance records.</p>
+                      </td>
+                    </tr>
+                  ) : (
+                    payrollEntries.map((entry) => {
+                      const empDeductions = salaryDeductions.filter((d) => d.employeeId === entry.employeeId);
+                      const attDeductionsTotal = entry.unpaidDeduction + entry.halfDayDeduction;
+
+                      return (
+                        <tr
+                          key={entry.employeeId}
+                          className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
+                        >
+                          {/* Employee Details */}
+                          <td className="py-3 px-4">
+                            <div className="font-bold text-slate-900 dark:text-white">{entry.employeeName}</div>
+                            <div className="text-[10px] text-slate-400 font-mono">
+                              {entry.employeeId} · {entry.department}
+                            </div>
+                          </td>
+
+                          {/* Attendance breakdown */}
+                          <td className="py-3 px-3 text-center">
+                            <span className="font-mono font-bold text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded text-[11px]">
+                              {entry.payableDays} / {entry.calendarDays}d
+                            </span>
+                            <div className="text-[10px] text-slate-400 mt-0.5">
+                              P: {entry.presentDays} | PL: {entry.paidLeaveDays} | LOP: {entry.unpaidLeaveDays + entry.absentDays}
+                            </div>
+                          </td>
+
+                          {/* Base Salary */}
+                          <td className="py-3 px-3 text-right font-mono font-medium">
+                            {formatINR(entry.monthlyBaseSalary)}
+                          </td>
+
+                          {/* Overtime Pay */}
+                          <td className="py-3 px-3 text-right font-mono">
+                            {entry.overtimePay > 0 ? (
+                              <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                                +{formatINR(entry.overtimePay)}
+                                <span className="block text-[9px] text-slate-400">({entry.totalOvertimeHours}h)</span>
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">₹0</span>
+                            )}
+                          </td>
+
+                          {/* Allowances */}
+                          <td className="py-3 px-3 text-right font-mono text-slate-600 dark:text-slate-300">
+                            +{formatINR(entry.totalAllowances)}
+                          </td>
+
+                          {/* Automated Attendance Deductions */}
+                          <td className="py-3 px-3 text-right font-mono text-rose-600 dark:text-rose-400">
+                            {attDeductionsTotal > 0 ? (
+                              <span>-{formatINR(attDeductionsTotal)}</span>
+                            ) : (
+                              <span className="text-slate-400">₹0</span>
+                            )}
+                          </td>
+
+                          {/* Manual Deductions (Advances, Loans, Penalties) */}
+                          <td className="py-3 px-3 text-right font-mono text-rose-600 dark:text-rose-400">
+                            {entry.totalManualDeductions > 0 ? (
+                              <button
+                                onClick={() => {
+                                  setDeductionEmpId(entry.employeeId);
+                                  setIsDeductionModalOpen(true);
+                                }}
+                                className="hover:underline font-bold"
+                                title="Click to view or manage manual deductions"
+                              >
+                                -{formatINR(entry.totalManualDeductions)}
+                              </button>
+                            ) : (
+                              <span className="text-slate-400">₹0</span>
+                            )}
+                          </td>
+
+                          {/* Gross Salary */}
+                          <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 dark:text-white">
+                            {formatINR(entry.grossEarnings)}
+                          </td>
+
+                          {/* Net Payable */}
+                          <td className="py-3 px-3 text-right font-mono font-black text-emerald-600 dark:text-emerald-400 text-sm">
+                            {formatINR(entry.netPayable)}
+                          </td>
+
+                          {/* Snapshot State */}
+                          <td className="py-3 px-4 text-center">
+                            {entry.isOutdated ? (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 flex items-center justify-center gap-1">
+                                <AlertTriangle className="w-3 h-3 text-amber-600" />
+                                Outdated
+                              </span>
+                            ) : entry.isSaved ? (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
+                                Saved Snapshot
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                                Calculated
+                              </span>
+                            )}
+                          </td>
+
+                          {/* Action: Generate / View Salary Slip */}
+                          <td className="py-3 px-4 text-right">
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              icon={<FileText className="w-3.5 h-3.5" />}
+                              onClick={() => handleOpenSalarySlip(entry)}
+                            >
+                              Generate Slip
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Manual Deductions Summary Table for this Month */}
+            {salaryDeductions.length > 0 && (
+              <div className="p-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/40">
+                <div className="flex items-center justify-between mb-2">
+                  <h4 className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
+                    <CreditCard className="w-4 h-4 text-rose-500" />
+                    Manual Deductions & Advance Salary Recoveries ({selectedMonthYear})
+                  </h4>
+                  <span className="text-[11px] text-slate-500">
+                    Total: <strong className="text-rose-600">{formatINR(totalManualDeductionsSum)}</strong>
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {salaryDeductions.map((d) => {
+                    const emp = employees.find((e) => e.id === d.employeeId);
+                    return (
+                      <div
+                        key={d.id}
+                        className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg flex items-center justify-between text-xs"
+                      >
+                        <div>
+                          <div className="font-semibold text-slate-900 dark:text-white">{d.title}</div>
+                          <div className="text-[10px] text-slate-500">
+                            {emp?.fullName || d.employeeId} · {d.reason}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-rose-600">-{formatINR(d.amount)}</span>
+                          <button
+                            onClick={() => handleDeleteDeduction(d.id)}
+                            className="text-slate-400 hover:text-rose-600 p-1"
+                            title="Remove deduction"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab 2: Salary Slip History */}
+        {activeTab === 'history' && (
+          <div>
+            {/* Top Toolbar in History */}
+            <div className="p-3 bg-slate-50 dark:bg-slate-900/50 border-b border-[#E2E8F0] dark:border-[#334155] flex flex-wrap items-center justify-between gap-3">
+              <div className="relative flex-1 min-w-[220px] max-w-sm">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search by slip number, name, or EMP ID..."
+                  value={historySearch}
+                  onChange={(e) => setHistorySearch(e.target.value)}
+                  className="w-full pl-8 pr-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={<Download className="w-3.5 h-3.5" />}
+                  onClick={handleDownloadBulkPDFBooklet}
+                  disabled={isGeneratingBooklet}
+                  title="Download all active slips for this month as a consolidated multi-page PDF"
+                >
+                  {isGeneratingBooklet
+                    ? 'Generating Batch PDF...'
+                    : `Download Batch PDF (${salarySlips.filter((s) => s.status === 'Active').length})`}
+                </Button>
+              </div>
+            </div>
+
+            {/* History Table */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 font-semibold">
+                  <tr>
+                    <th className="py-3 px-4">Slip Number</th>
+                    <th className="py-3 px-4">Employee</th>
+                    <th className="py-3 px-4">Month / Year</th>
+                    <th className="py-3 px-4 text-center">Version</th>
+                    <th className="py-3 px-4 text-right">Net Payable</th>
+                    <th className="py-3 px-4 text-center">Status</th>
+                    <th className="py-3 px-4">Generated Date</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+                  {filteredSlips.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-12 text-center text-slate-400">
+                        No salary slips generated yet for {selectedMonthYear}.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredSlips.map((slip) => (
+                      <tr key={slip.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                        <td className="py-3 px-4 font-mono font-bold text-blue-600 dark:text-blue-400">
+                          {slip.payslipNumber}
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-slate-900 dark:text-white">{slip.employeeName}</div>
+                          <div className="text-[10px] text-slate-400 font-mono">{slip.employeeId}</div>
+                        </td>
+                        <td className="py-3 px-4 font-medium text-slate-800 dark:text-slate-200">
+                          {slip.monthYear}
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <span className="font-mono font-bold bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded text-[10px]">
+                            v{slip.version}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                          {formatINR(slip.snapshot.netPayable)}
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              slip.status === 'Active'
+                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                                : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                            }`}
+                          >
+                            {slip.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-[11px] text-slate-400 font-mono">
+                          {slip.generatedAt.slice(0, 10)}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setActivePayslipEntry(slip.snapshot);
+                              setActiveSlipRecord(slip);
+                              setAllVersionsForActive(
+                                salarySlips.filter((s) => s.employeeId === slip.employeeId && s.monthYear === slip.monthYear)
+                              );
+                            }}
+                          >
+                            View Slip
+                          </Button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Manual Deduction Modal */}
+      {isDeductionModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs">
+          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-xl w-full max-w-md overflow-hidden animate-in fade-in duration-200">
+            <div className="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-sm text-[#0F172A] dark:text-white">Add Salary Deduction / Advance Recovery</h3>
+                <p className="text-[11px] text-slate-500">Applicable for month: {selectedMonthYear}</p>
+              </div>
+              <button
+                onClick={() => setIsDeductionModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveDeduction} className="p-6 space-y-4 text-xs">
+              <div>
+                <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
+                  Employee *
+                </label>
+                <select
+                  value={deductionEmpId}
+                  onChange={(e) => setDeductionEmpId(e.target.value)}
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs"
+                  required
+                >
+                  {activeEmployees.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.id} · {e.fullName} ({e.department})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
+                  Deduction Category *
+                </label>
+                <select
+                  value={deductionCategory}
+                  onChange={(e) => setDeductionCategory(e.target.value as ManualDeductionCategory)}
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs"
+                >
+                  <option value="advance_salary">Advance Salary Recovery</option>
+                  <option value="loan_recovery">Company Loan Repayment</option>
+                  <option value="damage_penalty">Equipment Damage / Security Recovery</option>
+                  <option value="tax_tds">Tax Deducted at Source (TDS)</option>
+                  <option value="other">Other Authorized Deduction</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
+                    Title / Head *
+                  </label>
+                  <input
+                    type="text"
+                    value={deductionTitle}
+                    onChange={(e) => setDeductionTitle(e.target.value)}
+                    placeholder="e.g. Advance recovery 1/2"
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
+                    Amount (₹ INR) *
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={deductionAmount || ''}
+                    onChange={(e) => setDeductionAmount(parseFloat(e.target.value) || 0)}
+                    placeholder="5000"
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-mono font-bold"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
+                  Reason / Approval Note
+                </label>
+                <textarea
+                  rows={2}
+                  value={deductionReason}
+                  onChange={(e) => setDeductionReason(e.target.value)}
+                  placeholder="e.g. As agreed in employee advance requisition form"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2.5 text-xs"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-700">
+                <Button variant="outline" size="sm" type="button" onClick={() => setIsDeductionModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button variant="primary" size="sm" type="submit">
+                  Record Deduction
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk Salary Slip Generation Modal */}
+      {isBulkModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs">
+          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-xl w-full max-w-lg overflow-hidden animate-in fade-in duration-200">
+            <div className="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-sm text-[#0F172A] dark:text-white">
+                  Bulk Salary Slip Generation ({selectedMonthYear})
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Generates unique sequentially numbered salary slips for selected active employees.
+                </p>
+              </div>
+              <button
+                onClick={() => setIsBulkModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 text-xs">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-700">
+                <span className="font-semibold text-slate-700 dark:text-slate-300">
+                  Select Employees ({selectedBulkEmpIds.size} of {activeEmployees.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (selectedBulkEmpIds.size === activeEmployees.length) {
+                      setSelectedBulkEmpIds(new Set());
+                    } else {
+                      setSelectedBulkEmpIds(new Set(activeEmployees.map((e) => e.id)));
+                    }
+                  }}
+                  className="text-blue-600 dark:text-blue-400 text-[11px] hover:underline"
+                >
+                  {selectedBulkEmpIds.size === activeEmployees.length ? 'Deselect All' : 'Select All'}
+                </button>
+              </div>
+
+              {/* Employee Checklist */}
+              <div className="max-h-60 overflow-y-auto space-y-2">
+                {activeEmployees.map((emp) => {
+                  const isChecked = selectedBulkEmpIds.has(emp.id);
+                  const entry = payrollEntries.find((e) => e.employeeId === emp.id);
+                  const isMissingAttendance = !entry || (entry.presentDays === 0 && entry.paidLeaveDays === 0);
+
+                  return (
+                    <label
+                      key={emp.id}
+                      className={`flex items-center justify-between p-2.5 rounded-lg border cursor-pointer transition-colors ${
+                        isChecked
+                          ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800'
+                          : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 opacity-70'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={(e) => {
+                            const newSet = new Set(selectedBulkEmpIds);
+                            if (e.target.checked) newSet.add(emp.id);
+                            else newSet.delete(emp.id);
+                            setSelectedBulkEmpIds(newSet);
+                          }}
+                          className="rounded text-blue-600"
+                        />
+                        <div>
+                          <span className="font-bold text-slate-900 dark:text-white">{emp.fullName}</span>
+                          <span className="text-[10px] text-slate-400 block font-mono">
+                            {emp.id} · {emp.designation}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="text-right">
+                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                          {entry ? formatINR(entry.netPayable) : 'Not calculated'}
+                        </span>
+                        {isMissingAttendance && (
+                          <span className="block text-[10px] text-amber-600 font-semibold">
+                            Check attendance
+                          </span>
+                        )}
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+
+              {/* Footer Actions */}
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-700">
+                <Button variant="outline" size="sm" onClick={() => setIsBulkModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={selectedBulkEmpIds.size === 0 || isGeneratingBulk}
+                  onClick={handleExecuteBulkGeneration}
+                >
+                  {isGeneratingBulk
+                    ? 'Generating Slips...'
+                    : `Generate ${selectedBulkEmpIds.size} Salary Slips`}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Official Payslip Modal */}
+      {activePayslipEntry && (
+        <PayslipModal
+          entry={activePayslipEntry}
+          slipRecord={activeSlipRecord}
+          employee={employees.find((e) => e.id === activePayslipEntry.employeeId)}
+          companySettings={companySettings}
+          onClose={() => {
+            setActivePayslipEntry(null);
+            setActiveSlipRecord(null);
+          }}
+          onRegenerate={handleRegenerateSlip}
+          availableVersions={allVersionsForActive}
+          onSelectVersion={(v) => {
+            setActiveSlipRecord(v);
+            setActivePayslipEntry(v.snapshot);
+          }}
+        />
+      )}
+    </div>
+  );
+};

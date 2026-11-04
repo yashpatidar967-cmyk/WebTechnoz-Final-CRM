@@ -1,0 +1,848 @@
+import React, { useState, useMemo } from 'react';
+import {
+  HRMSEmployee,
+  EmploymentStatus,
+  EmploymentType,
+} from '../../../modules/hrms/types';
+import { hrmsRepo } from '../../../modules/hrms/storage/hrmsRepository';
+import { formatINR } from '../../../modules/hrms/utils/numberToWords';
+import {
+  Users,
+  UserPlus,
+  Search,
+  Filter,
+  Edit,
+  UserX,
+  UserCheck,
+  CheckCircle,
+  Building2,
+  Briefcase,
+  Calendar,
+  IndianRupee,
+  Phone,
+  Mail,
+  X,
+  Eye,
+} from 'lucide-react';
+import { Button } from '../../ui/Button';
+
+interface EmployeeDirectoryViewProps {
+  employees: HRMSEmployee[];
+  onRefresh: () => void;
+}
+
+export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
+  employees,
+  onRefresh,
+}) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [departmentFilter, setDepartmentFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | EmploymentStatus>('ALL');
+  const [typeFilter, setTypeFilter] = useState<'ALL' | EmploymentType>('ALL');
+
+  // Modals
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingEmployee, setEditingEmployee] = useState<HRMSEmployee | null>(null);
+  const [viewingEmployee, setViewingEmployee] = useState<HRMSEmployee | null>(null);
+
+  // Form State
+  const [formData, setFormData] = useState({
+    id: '',
+    fullName: '',
+    email: '',
+    phone: '',
+    department: 'Engineering',
+    designation: '',
+    dateOfJoining: new Date().toISOString().split('T')[0],
+    employmentType: 'Full-time' as EmploymentType,
+    employmentStatus: 'Active' as EmploymentStatus,
+    monthlyBaseSalary: 50000,
+    salaryEffectiveDate: new Date().toISOString().split('T')[0],
+    standardWorkingDays: 26,
+    standardDailyHours: 8,
+    overtimeEligible: true,
+    overtimeMultiplier: 1.5,
+    paidLeaveEntitlement: 18,
+    bankName: '',
+    accountNumber: '',
+    ifscCode: '',
+    panNumber: '',
+    upiId: '',
+    notes: '',
+  });
+
+  const departments = useMemo(() => {
+    const set = new Set(employees.map((e) => e.department).filter(Boolean));
+    return ['ALL', ...Array.from(set)];
+  }, [employees]);
+
+  const filteredEmployees = useMemo(() => {
+    return employees.filter((emp) => {
+      const matchesSearch =
+        emp.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        emp.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        emp.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        emp.designation.toLowerCase().includes(searchQuery.toLowerCase());
+
+      const matchesDept = departmentFilter === 'ALL' || emp.department === departmentFilter;
+      const matchesStatus = statusFilter === 'ALL' || emp.employmentStatus === statusFilter;
+      const matchesType = typeFilter === 'ALL' || emp.employmentType === typeFilter;
+
+      return matchesSearch && matchesDept && matchesStatus && matchesType;
+    });
+  }, [employees, searchQuery, departmentFilter, statusFilter, typeFilter]);
+
+  // Quick stats
+  const activeCount = employees.filter((e) => e.employmentStatus === 'Active').length;
+  const totalSalarySpend = employees
+    .filter((e) => e.employmentStatus === 'Active')
+    .reduce((acc, curr) => acc + (curr.monthlyBaseSalary || 0), 0);
+
+  const handleOpenAdd = () => {
+    setEditingEmployee(null);
+    setFormData({
+      id: '',
+      fullName: '',
+      email: '',
+      phone: '',
+      department: 'Engineering',
+      designation: '',
+      dateOfJoining: new Date().toISOString().split('T')[0],
+      employmentType: 'Full-time',
+      employmentStatus: 'Active',
+      monthlyBaseSalary: 50000,
+      salaryEffectiveDate: new Date().toISOString().split('T')[0],
+      standardWorkingDays: 26,
+      standardDailyHours: 8,
+      overtimeEligible: true,
+      overtimeMultiplier: 1.5,
+      paidLeaveEntitlement: 18,
+      bankName: '',
+      accountNumber: '',
+      ifscCode: '',
+      panNumber: '',
+      upiId: '',
+      notes: '',
+    });
+    setIsModalOpen(true);
+  };
+
+  const handleOpenEdit = (emp: HRMSEmployee) => {
+    setEditingEmployee(emp);
+    setFormData({
+      id: emp.id,
+      fullName: emp.fullName,
+      email: emp.email,
+      phone: emp.phone,
+      department: emp.department,
+      designation: emp.designation,
+      dateOfJoining: emp.dateOfJoining,
+      employmentType: emp.employmentType,
+      employmentStatus: emp.employmentStatus,
+      monthlyBaseSalary: emp.monthlyBaseSalary,
+      salaryEffectiveDate: emp.salaryEffectiveDate,
+      standardWorkingDays: emp.standardWorkingDays,
+      standardDailyHours: emp.standardDailyHours,
+      overtimeEligible: emp.overtimeEligible,
+      overtimeMultiplier: emp.overtimeMultiplier,
+      paidLeaveEntitlement: emp.paidLeaveEntitlement,
+      bankName: emp.bankDetails?.bankName || '',
+      accountNumber: emp.bankDetails?.accountNumber || '',
+      ifscCode: emp.bankDetails?.ifscCode || '',
+      panNumber: emp.bankDetails?.panNumber || '',
+      upiId: emp.bankDetails?.upiId || '',
+      notes: emp.notes || '',
+    });
+    setIsModalOpen(true);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formData.fullName.trim()) return;
+
+    await hrmsRepo.saveEmployee({
+      id: editingEmployee ? editingEmployee.id : '',
+      fullName: formData.fullName,
+      email: formData.email,
+      phone: formData.phone,
+      department: formData.department,
+      designation: formData.designation,
+      dateOfJoining: formData.dateOfJoining,
+      employmentType: formData.employmentType,
+      employmentStatus: formData.employmentStatus,
+      monthlyBaseSalary: Number(formData.monthlyBaseSalary),
+      salaryEffectiveDate: formData.salaryEffectiveDate,
+      standardWorkingDays: Number(formData.standardWorkingDays),
+      standardDailyHours: Number(formData.standardDailyHours),
+      overtimeEligible: formData.overtimeEligible,
+      overtimeMultiplier: Number(formData.overtimeMultiplier),
+      paidLeaveEntitlement: Number(formData.paidLeaveEntitlement),
+      bankDetails: {
+        bankName: formData.bankName,
+        accountNumber: formData.accountNumber,
+        ifscCode: formData.ifscCode,
+        panNumber: formData.panNumber,
+        upiId: formData.upiId,
+      },
+      notes: formData.notes,
+      createdAt: editingEmployee?.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+
+    setIsModalOpen(false);
+    onRefresh();
+  };
+
+  const handleToggleStatus = async (emp: HRMSEmployee) => {
+    const nextStatus = emp.employmentStatus === 'Active' ? 'Inactive' : 'Active';
+    const msg =
+      nextStatus === 'Inactive'
+        ? `Deactivate ${emp.fullName}? Historical attendance and payroll records will be safely preserved.`
+        : `Reactivate ${emp.fullName}?`;
+
+    if (window.confirm(msg)) {
+      await hrmsRepo.setEmployeeStatus(emp.id, nextStatus);
+      onRefresh();
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Top Metric Bar */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
+          <div className="flex items-center justify-between text-[#64748B] dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">
+            <span>Total Staff</span>
+            <Users className="w-4 h-4 text-blue-500" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-2xl font-bold text-[#0F172A] dark:text-white">
+              {employees.length}
+            </span>
+            <span className="text-xs text-slate-500 font-medium">registered</span>
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
+          <div className="flex items-center justify-between text-[#64748B] dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">
+            <span>Active Employees</span>
+            <CheckCircle className="w-4 h-4 text-emerald-500" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+              {activeCount}
+            </span>
+            <span className="text-xs text-slate-500 font-medium">on payroll</span>
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
+          <div className="flex items-center justify-between text-[#64748B] dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">
+            <span>Monthly Commitment</span>
+            <IndianRupee className="w-4 h-4 text-indigo-500" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-2xl font-bold text-[#0F172A] dark:text-white">
+              {formatINR(totalSalarySpend)}
+            </span>
+            <span className="text-xs text-slate-500 font-medium">base/mo</span>
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
+          <div className="flex items-center justify-between text-[#64748B] dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">
+            <span>Departments</span>
+            <Building2 className="w-4 h-4 text-amber-500" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-2xl font-bold text-[#0F172A] dark:text-white">
+              {departments.length - 1}
+            </span>
+            <span className="text-xs text-slate-500 font-medium">functional units</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Action and Filter Toolbar */}
+      <div className="bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-3 flex-1">
+          {/* Search */}
+          <div className="relative min-w-[220px] flex-1 max-w-sm">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Search by ID, name, email, designation..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-[#0F172A] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          {/* Department Filter */}
+          <select
+            value={departmentFilter}
+            onChange={(e) => setDepartmentFilter(e.target.value)}
+            className="px-2.5 py-1.5 text-xs rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-[#0F172A] dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            {departments.map((d) => (
+              <option key={d} value={d}>
+                Dept: {d === 'ALL' ? 'All Departments' : d}
+              </option>
+            ))}
+          </select>
+
+          {/* Status Filter */}
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as any)}
+            className="px-2.5 py-1.5 text-xs rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-[#0F172A] dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            <option value="ALL">Status: All Statuses</option>
+            <option value="Active">Active Only</option>
+            <option value="Inactive">Inactive</option>
+            <option value="Resigned">Resigned</option>
+          </select>
+        </div>
+
+        <Button
+          variant="primary"
+          size="sm"
+          icon={<UserPlus className="w-4 h-4" />}
+          onClick={handleOpenAdd}
+        >
+          Onboard Employee
+        </Button>
+      </div>
+
+      {/* Directory Table */}
+      <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr className="bg-[#F8FAFC] dark:bg-[#0F172A] border-b border-[#E2E8F0] dark:border-[#334155] text-[#64748B] dark:text-slate-400 uppercase tracking-wider font-semibold">
+                <th className="py-3 px-4">Employee ID</th>
+                <th className="py-3 px-4">Full Name & Contact</th>
+                <th className="py-3 px-4">Department & Role</th>
+                <th className="py-3 px-4">Type & Joined</th>
+                <th className="py-3 px-4">Monthly Salary</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#334155]">
+              {filteredEmployees.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="text-center py-12 text-slate-400">
+                    No employees matching the current filters.
+                  </td>
+                </tr>
+              ) : (
+                filteredEmployees.map((emp) => (
+                  <tr
+                    key={emp.id}
+                    className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                  >
+                    <td className="py-3 px-4 font-mono font-bold text-[#0F172A] dark:text-white">
+                      {emp.id}
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="font-semibold text-[#0F172A] dark:text-white">
+                        {emp.fullName}
+                      </div>
+                      <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
+                        <span>{emp.email}</span>
+                        <span>·</span>
+                        <span>{emp.phone}</span>
+                      </div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="font-medium text-[#0F172A] dark:text-white">
+                        {emp.designation}
+                      </div>
+                      <div className="text-[11px] text-slate-500">{emp.department}</div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="text-slate-700 dark:text-slate-300 font-medium">
+                        {emp.employmentType}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        Joined: {emp.dateOfJoining}
+                      </div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="font-semibold text-[#0F172A] dark:text-white">
+                        {formatINR(emp.monthlyBaseSalary)}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {emp.overtimeEligible ? `OT: ${emp.overtimeMultiplier}x` : 'No OT'} · {emp.paidLeaveEntitlement} PL
+                      </div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${
+                          emp.employmentStatus === 'Active'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                            : emp.employmentStatus === 'Inactive'
+                            ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                            : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                        }`}
+                      >
+                        {emp.employmentStatus}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => setViewingEmployee(emp)}
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+                          title="View Profile & Bank Details"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleOpenEdit(emp)}
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+                          title="Edit Details"
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleToggleStatus(emp)}
+                          className={`p-1.5 rounded-lg transition-colors ${
+                            emp.employmentStatus === 'Active'
+                              ? 'text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50'
+                              : 'text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
+                          }`}
+                          title={emp.employmentStatus === 'Active' ? 'Deactivate' : 'Reactivate'}
+                        >
+                          {emp.employmentStatus === 'Active' ? (
+                            <UserX className="w-4 h-4" />
+                          ) : (
+                            <UserCheck className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Onboard / Edit Modal */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-2xs overflow-y-auto">
+          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-xl w-full max-w-2xl my-8 overflow-hidden animate-in fade-in duration-200">
+            <div className="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-base text-[#0F172A] dark:text-white">
+                  {editingEmployee ? `Edit Employee (${editingEmployee.id})` : 'Onboard New Employee'}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Unique sequential ID will be assigned and preserved across all modules.
+                </p>
+              </div>
+              <button
+                onClick={() => setIsModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSave} className="p-6 space-y-6 max-h-[75vh] overflow-y-auto text-xs">
+              {/* Section 1: Basic Information */}
+              <div>
+                <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider mb-3">
+                  1. Basic Details
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
+                      Full Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Aarav Mehta"
+                      value={formData.fullName}
+                      onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
+                      Email Address *
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      placeholder="aarav@webtechnoz.com"
+                      value={formData.email}
+                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
+                      Phone Number *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="+91 98201 11223"
+                      value={formData.phone}
+                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
+                      Department *
+                    </label>
+                    <select
+                      value={formData.department}
+                      onChange={(e) => setFormData({ ...formData, department: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white"
+                    >
+                      <option value="Engineering">Engineering</option>
+                      <option value="Design">Design</option>
+                      <option value="Quality Assurance">Quality Assurance</option>
+                      <option value="Marketing">Marketing</option>
+                      <option value="Sales">Sales</option>
+                      <option value="Management">Management</option>
+                      <option value="Human Resources">Human Resources</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
+                      Designation *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Senior React Developer"
+                      value={formData.designation}
+                      onChange={(e) => setFormData({ ...formData, designation: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
+                      Date of Joining *
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={formData.dateOfJoining}
+                      onChange={(e) => setFormData({ ...formData, dateOfJoining: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
+                      Employment Type
+                    </label>
+                    <select
+                      value={formData.employmentType}
+                      onChange={(e) =>
+                        setFormData({ ...formData, employmentType: e.target.value as any })
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white"
+                    >
+                      <option value="Full-time">Full-time</option>
+                      <option value="Part-time">Part-time</option>
+                      <option value="Contract">Contract</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
+                      Employment Status
+                    </label>
+                    <select
+                      value={formData.employmentStatus}
+                      onChange={(e) =>
+                        setFormData({ ...formData, employmentStatus: e.target.value as any })
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white"
+                    >
+                      <option value="Active">Active</option>
+                      <option value="Inactive">Inactive</option>
+                      <option value="Resigned">Resigned</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 2: Payroll & Attendance Configurations */}
+              <div className="pt-4 border-t border-slate-200 dark:border-slate-700">
+                <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider mb-3">
+                  2. Payroll & Leave Entitlements
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
+                      Monthly Base Salary (₹) *
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      min={0}
+                      value={formData.monthlyBaseSalary}
+                      onChange={(e) =>
+                        setFormData({ ...formData, monthlyBaseSalary: Number(e.target.value) })
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
+                      Standard Monthly Days
+                    </label>
+                    <input
+                      type="number"
+                      min={20}
+                      max={31}
+                      value={formData.standardWorkingDays}
+                      onChange={(e) =>
+                        setFormData({ ...formData, standardWorkingDays: Number(e.target.value) })
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
+                      Daily Work Hours
+                    </label>
+                    <input
+                      type="number"
+                      min={4}
+                      max={12}
+                      value={formData.standardDailyHours}
+                      onChange={(e) =>
+                        setFormData({ ...formData, standardDailyHours: Number(e.target.value) })
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
+                      Annual Paid Leaves (PL)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={40}
+                      value={formData.paidLeaveEntitlement}
+                      onChange={(e) =>
+                        setFormData({ ...formData, paidLeaveEntitlement: Number(e.target.value) })
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
+                      Overtime Multiplier
+                    </label>
+                    <select
+                      value={formData.overtimeMultiplier}
+                      onChange={(e) =>
+                        setFormData({ ...formData, overtimeMultiplier: Number(e.target.value) })
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white"
+                    >
+                      <option value={1.0}>1.0x (Standard rate)</option>
+                      <option value={1.5}>1.5x (Time and half)</option>
+                      <option value={2.0}>2.0x (Double rate)</option>
+                    </select>
+                  </div>
+                  <div className="flex items-center pt-5">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={formData.overtimeEligible}
+                        onChange={(e) =>
+                          setFormData({ ...formData, overtimeEligible: e.target.checked })
+                        }
+                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4"
+                      />
+                      <span className="text-slate-700 dark:text-slate-300 font-medium">
+                        Eligible for Overtime Pay
+                      </span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 3: Bank Details */}
+              <div className="pt-4 border-t border-slate-200 dark:border-slate-700">
+                <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider mb-3">
+                  3. Bank & Statutory Information
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
+                      Bank Name
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. HDFC Bank"
+                      value={formData.bankName}
+                      onChange={(e) => setFormData({ ...formData, bankName: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
+                      Account Number
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 501004928172"
+                      value={formData.accountNumber}
+                      onChange={(e) =>
+                        setFormData({ ...formData, accountNumber: e.target.value })
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
+                      IFSC Code
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. HDFC0000128"
+                      value={formData.ifscCode}
+                      onChange={(e) => setFormData({ ...formData, ifscCode: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white uppercase font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
+                      PAN / Tax ID (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. ABCDE1234F"
+                      value={formData.panNumber}
+                      onChange={(e) => setFormData({ ...formData, panNumber: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white uppercase font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
+                      UPI ID (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="user@okaxis"
+                      value={formData.upiId}
+                      onChange={(e) => setFormData({ ...formData, upiId: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="pt-4 border-t border-slate-200 dark:border-slate-700 flex items-center justify-end gap-3">
+                <Button variant="ghost" size="sm" onClick={() => setIsModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button variant="primary" size="sm" type="submit">
+                  {editingEmployee ? 'Save Changes' : 'Confirm Onboarding'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* View Detail Modal */}
+      {viewingEmployee && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-2xs overflow-y-auto">
+          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-xl w-full max-w-lg overflow-hidden animate-in fade-in duration-200">
+            <div className="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-base text-[#0F172A] dark:text-white">
+                  {viewingEmployee.fullName}
+                </h3>
+                <p className="text-xs text-slate-500 font-mono">{viewingEmployee.id}</p>
+              </div>
+              <button
+                onClick={() => setViewingEmployee(null)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-3 bg-slate-50 dark:bg-slate-900/50 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800">
+                <div>
+                  <span className="text-slate-500 block">Department</span>
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {viewingEmployee.department}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block">Designation</span>
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {viewingEmployee.designation}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block">Date of Joining</span>
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {viewingEmployee.dateOfJoining}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block">Employment Status</span>
+                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                    {viewingEmployee.employmentStatus}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <h4 className="font-bold text-slate-900 dark:text-white mb-2">Compensation & Work</h4>
+                <div className="grid grid-cols-2 gap-2 text-slate-600 dark:text-slate-300">
+                  <div>Base Salary: <strong className="text-slate-900 dark:text-white">{formatINR(viewingEmployee.monthlyBaseSalary)}</strong></div>
+                  <div>Standard Days: <strong>{viewingEmployee.standardWorkingDays} days/mo</strong></div>
+                  <div>Daily Hours: <strong>{viewingEmployee.standardDailyHours} hrs</strong></div>
+                  <div>Overtime: <strong>{viewingEmployee.overtimeEligible ? `${viewingEmployee.overtimeMultiplier}x rate` : 'Not eligible'}</strong></div>
+                  <div>Leave Entitlement: <strong>{viewingEmployee.paidLeaveEntitlement} PL/year</strong></div>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-700">
+                <h4 className="font-bold text-slate-900 dark:text-white mb-2">Banking Details</h4>
+                <div className="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg border border-slate-200 dark:border-slate-800 font-mono text-[11px] space-y-1">
+                  <div>Bank: <span className="font-bold">{viewingEmployee.bankDetails?.bankName || 'Not configured'}</span></div>
+                  <div>Account: <span className="font-bold">{viewingEmployee.bankDetails?.accountNumber || 'N/A'}</span></div>
+                  <div>IFSC: <span className="font-bold">{viewingEmployee.bankDetails?.ifscCode || 'N/A'}</span></div>
+                  {viewingEmployee.bankDetails?.panNumber && (
+                    <div>PAN: <span className="font-bold">{viewingEmployee.bankDetails.panNumber}</span></div>
+                  )}
+                  {viewingEmployee.bankDetails?.upiId && (
+                    <div>UPI: <span className="font-bold">{viewingEmployee.bankDetails.upiId}</span></div>
+                  )}
+                </div>
+              </div>
+
+              <div className="pt-4 flex justify-end">
+                <Button variant="primary" size="sm" onClick={() => setViewingEmployee(null)}>
+                  Close
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

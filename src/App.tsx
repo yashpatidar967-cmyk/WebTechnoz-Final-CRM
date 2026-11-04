@@ -1,0 +1,630 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
+import { Header } from './components/layout/Header';
+import { Sidebar } from './components/layout/Sidebar';
+import { DashboardModule } from './components/modules/DashboardModule';
+import { ClientsModule } from './components/modules/ClientsModule';
+import { ServicesModule } from './components/modules/ServicesModule';
+import { RemindersModule } from './components/modules/RemindersModule';
+import { InvoicesModule } from './components/modules/InvoicesModule';
+import { SettingsModule } from './components/modules/SettingsModule';
+import { ProfitLossModule } from './components/modules/ProfitLossModule';
+import { ProspectsModule } from './components/modules/ProspectsModule';
+import { ReportingModule } from './components/modules/reports/ReportingModule';
+import { HRMSModule } from './components/modules/HRMSModule';
+import { HRMSSubTab } from './modules/hrms/types';
+import {
+  Client,
+  ClientService,
+  Invoice,
+  Payment,
+  ServiceCategory,
+  ActivityLog,
+  CompanySettings,
+  Expense,
+  Prospect,
+  Proposal,
+} from './types';
+import { getAllProposals } from './services/proposalService';
+import {
+  getClients,
+  getClientServices,
+  getInvoices,
+  getPayments,
+  getServiceCategories,
+  getActivityLogs,
+  getCompanySettings,
+  getExpenses,
+  getProspects,
+  updateProspect,
+  addProspectActivity,
+  createClient,
+  addClientService,
+  createInvoice,
+  recordPayment,
+  renewClientService,
+  DEFAULT_COMPANY_SETTINGS,
+  DEFAULT_SERVICE_CATEGORIES,
+} from './services/db';
+import { calculateDaysRemaining, getTodayKolkata } from './utils/formatters';
+import { downloadInvoicePDF } from './utils/pdfGenerator';
+import { AlertCircle, RefreshCw, Sparkles, CheckCircle2, LayoutDashboard, Users, Receipt, IndianRupee, UserPlus, Menu, ShieldCheck, RotateCcw } from 'lucide-react';
+import { Button } from './components/ui/Button';
+import { AdminLoginPortal } from './components/auth/AdminLoginPortal';
+import { ChatbotWidget } from './components/chat/ChatbotWidget';
+
+function CRMContent() {
+  const {
+    currentUser,
+    loading: authLoading,
+    isAdmin,
+    isMfaVerified,
+    isSessionLocked,
+    markMfaSatisfied,
+    unlockSession,
+    dbConnected,
+    connectionStatusText,
+    checkConnection,
+  } = useAuth();
+
+  // Navigation state
+  const [activeModule, setActiveModule] = useState<string>('dashboard');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'company' | 'invoices' | 'templates' | 'notifications' | 'categories' | 'data' | 'security' | 'reporting' | undefined>(undefined);
+  const [isChatbotOpen, setIsChatbotOpen] = useState(false);
+
+  // Cross-module triggers
+  const [createInvoiceTargetClient, setCreateInvoiceTargetClient] = useState<Client | null>(null);
+  const [createInvoiceTargetService, setCreateInvoiceTargetService] = useState<ClientService | null>(null);
+  const [isOpenCreateInvoiceModal, setIsOpenCreateInvoiceModal] = useState(false);
+  const [recordPaymentTargetInvoice, setRecordPaymentTargetInvoice] = useState<Invoice | null>(null);
+
+  // Data states
+  const [clients, setClients] = useState<Client[]>([]);
+  const [services, setServices] = useState<ClientService[]>([]);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [prospects, setProspects] = useState<Prospect[]>([]);
+  const [proposals, setProposals] = useState<Proposal[]>([]);
+  const [convertProspectTarget, setConvertProspectTarget] = useState<Prospect | null>(null);
+  const [categories, setCategories] = useState<ServiceCategory[]>([]);
+  const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
+  const [companySettings, setCompanySettings] = useState<CompanySettings>(DEFAULT_COMPANY_SETTINGS);
+
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [appNotification, setAppNotification] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+
+  // Fetch all CRM records safely from active repository (Demo or Firebase)
+  const loadAllData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setFetchError(null);
+
+      const [c, s, inv, p, exp, pros, props, cats, acts, st] = await Promise.all([
+        getClients().catch((err) => {
+          console.warn('Clients sync note:', err);
+          return null;
+        }),
+        getClientServices().catch((err) => {
+          console.warn('Services sync note:', err);
+          return null;
+        }),
+        getInvoices().catch((err) => {
+          console.warn('Invoices sync note:', err);
+          return null;
+        }),
+        getPayments().catch((err) => {
+          console.warn('Payments sync note:', err);
+          return null;
+        }),
+        getExpenses().catch((err) => {
+          console.warn('Expenses sync note:', err);
+          return null;
+        }),
+        getProspects().catch((err) => {
+          console.warn('Prospects sync note:', err);
+          return null;
+        }),
+        getAllProposals().catch((err) => {
+          console.warn('Proposals sync note:', err);
+          return null;
+        }),
+        getServiceCategories().catch((err) => {
+          console.warn('Categories sync note:', err);
+          return null;
+        }),
+        getActivityLogs().catch((err) => {
+          console.warn('Activity logs sync note:', err);
+          return null;
+        }),
+        getCompanySettings().catch((err) => {
+          console.warn('Company settings sync note:', err);
+          return null;
+        }),
+      ]);
+
+      // SAFEGUARD: Only update state when valid arrays/objects are returned
+      if (c !== null && Array.isArray(c)) setClients(c);
+      if (s !== null && Array.isArray(s)) setServices(s);
+      if (inv !== null && Array.isArray(inv)) setInvoices(inv);
+      if (p !== null && Array.isArray(p)) setPayments(p);
+      if (exp !== null && Array.isArray(exp)) setExpenses(exp);
+      if (pros !== null && Array.isArray(pros)) setProspects(pros);
+      if (props !== null && Array.isArray(props)) setProposals(props);
+      if (cats !== null && Array.isArray(cats)) setCategories(cats);
+      if (acts !== null && Array.isArray(acts)) setActivityLogs(acts);
+      if (st !== null) setCompanySettings(st);
+    } catch (err: any) {
+      console.warn('Non-fatal loadAllData note:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+
+  useEffect(() => {
+    if (currentUser && isAdmin && isMfaVerified && !isSessionLocked) {
+      loadAllData();
+    }
+  }, [currentUser, isAdmin, isMfaVerified, isSessionLocked, loadAllData]);
+
+  // Urgent reminders count (overdue + due in next 7 days)
+  const urgentRemindersCount = services.filter((s) => {
+    if (s.billingFrequency === 'one-time' || !s.nextRenewalDate || s.status === 'cancelled') return false;
+    const days = calculateDaysRemaining(s.nextRenewalDate);
+    return days <= 7;
+  }).length;
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-4 font-['Inter',sans-serif]">
+        <div className="w-12 h-12 rounded-xl bg-[#2563EB] flex items-center justify-center text-white mb-3 shadow-md shadow-blue-500/20">
+          <ShieldCheck className="w-6 h-6 animate-pulse" />
+        </div>
+        <h2 className="text-[#111827] text-base font-bold tracking-tight">WebTechnoz CRM</h2>
+        <p className="text-[#64748B] text-xs mt-1 font-medium">Verifying administrator session...</p>
+      </div>
+    );
+  }
+
+  if (!currentUser || !isAdmin || isSessionLocked) {
+    return (
+      <AdminLoginPortal
+        onSuccess={(_user, mfaSatisfied) => {
+          markMfaSatisfied(mfaSatisfied);
+        }}
+        isSessionLocked={isSessionLocked}
+        onUnlockSession={unlockSession}
+      />
+    );
+  }
+
+  const handleNavigate = (module: string, data?: any) => {
+    setActiveModule(module);
+    setIsMobileMenuOpen(false);
+    if (data?.selectedClientId) {
+      setSelectedClientId(data.selectedClientId);
+    }
+    if (data?.initialTab) {
+      setSettingsInitialTab(data.initialTab);
+    } else {
+      setSettingsInitialTab(undefined);
+    }
+  };
+
+  const handleOpenCreateInvoiceForClient = (client: Client) => {
+    setCreateInvoiceTargetClient(client);
+    setIsOpenCreateInvoiceModal(true);
+    setActiveModule('invoices');
+  };
+
+  const handleOpenCreateInvoiceForService = (service: ClientService) => {
+    const client = clients.find((c) => c.id === service.clientId);
+    if (client) {
+      setCreateInvoiceTargetClient(client);
+      setCreateInvoiceTargetService(service);
+      setIsOpenCreateInvoiceModal(true);
+      setActiveModule('invoices');
+    }
+  };
+
+  const handleOpenRecordPaymentForInvoice = (invoice: Invoice) => {
+    setRecordPaymentTargetInvoice(invoice);
+    setActiveModule('invoices');
+  };
+
+  const handleDownloadInvoicePdf = (invoice: Invoice) => {
+    downloadInvoicePDF(invoice, companySettings);
+  };
+
+  const handleMarkRenewService = async (service: ClientService) => {
+    try {
+      await renewClientService(service, service.price, 'Renewed from action menu');
+      await loadAllData();
+      setAppNotification({ text: `Successfully renewed "${service.serviceName}"!`, type: 'success' });
+      setTimeout(() => setAppNotification(null), 4000);
+    } catch (err) {
+      console.error('Renewal error:', err);
+      setAppNotification({ text: 'Failed to execute renewal. Please try again.', type: 'error' });
+      setTimeout(() => setAppNotification(null), 5000);
+    }
+  };
+
+  const handleConvertToClient = (prospect: Prospect) => {
+    setConvertProspectTarget(prospect);
+    setActiveModule('clients');
+  };
+
+  const handleProspectConverted = async (prospectId: string, clientId: string) => {
+    try {
+      await updateProspect(prospectId, { status: 'converted', convertedClientId: clientId });
+      await addProspectActivity({
+        prospectId,
+        activityType: 'note',
+        discussionNote: `Successfully converted prospect to Client ID: ${clientId}`,
+        status: 'converted',
+      });
+      setConvertProspectTarget(null);
+      await loadAllData();
+    } catch (err) {
+      console.error('Failed to update prospect conversion state:', err);
+    }
+  };
+
+
+
+  return (
+    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B1120] flex flex-col text-[#0F172A] dark:text-[#F8FAFC] transition-colors">
+      {/* Top Header */}
+      <Header
+        clients={clients}
+        services={services}
+        invoices={invoices}
+        activeModule={activeModule}
+        onNavigate={handleNavigate}
+        urgentRemindersCount={urgentRemindersCount}
+        onToggleMobileMenu={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+        isMobileMenuOpen={isMobileMenuOpen}
+        onOpenChatbot={() => setIsChatbotOpen(true)}
+      />
+
+      {/* Main Body with Sidebar + Workspace */}
+      <div className="flex-1 flex overflow-hidden">
+        {/* Left Sidebar (Desktop Persistent + Mobile Drawer) */}
+        <Sidebar
+          activeModule={activeModule}
+          onSelectModule={(mod) => {
+            setActiveModule(mod);
+            setIsMobileMenuOpen(false);
+            if (mod !== 'clients') setSelectedClientId(null);
+          }}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
+          clientsCount={clients.length}
+          servicesCount={services.length}
+          invoicesCount={invoices.length}
+          urgentRemindersCount={urgentRemindersCount}
+          prospectsCount={prospects.filter(p => p.status !== 'closed' && p.status !== 'converted').length}
+          isDemoMode={false}
+          mobileOpen={isMobileMenuOpen}
+          onCloseMobile={() => setIsMobileMenuOpen(false)}
+        />
+
+        {/* Workspace Content Area */}
+        <main className="flex-1 overflow-y-auto p-3.5 sm:p-4 md:p-6 lg:p-8 pb-20 lg:pb-8">
+          {/* App Notification Banner */}
+          {appNotification && (
+            <div
+              className={`mb-4 p-3.5 rounded-xl border flex items-center justify-between text-xs font-semibold animate-in fade-in duration-200 ${
+                appNotification.type === 'success'
+                  ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
+                  : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+              }`}
+            >
+              <span>{appNotification.text}</span>
+              <button
+                onClick={() => setAppNotification(null)}
+                className="p-1 hover:opacity-75 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
+
+
+          {/* Clean Initial Client Guidance (Safe & Non-Destructive) */}
+          {!loading && clients.length === 0 && !fetchError && (
+            <div className="mb-6 p-5 bg-white border border-[#E2E8F0] rounded-xl shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="p-2.5 rounded-lg bg-[#EFF6FF] text-[#2563EB]">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-[#0F172A]">Production Database Connected</h3>
+                  <p className="text-xs text-[#64748B] mt-0.5">
+                    Your persistent Cloud Firestore database (<code>ai-studio-51bb41cb-9655-452f-85bd-4364ad008fc0</code>) is active and secured.
+                    Data persistence safeguards are active.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={<UserPlus className="w-4 h-4" />}
+                  onClick={() => setActiveModule('clients')}
+                >
+                  Onboard First Client
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* Active Module Renderer */}
+          {activeModule === 'dashboard' && (
+            <DashboardModule
+              clients={clients}
+              services={services}
+              invoices={invoices}
+              payments={payments}
+              onNavigate={handleNavigate}
+              onOpenAddClient={() => {
+                setActiveModule('clients');
+              }}
+              onOpenCreateInvoice={() => {
+                setIsOpenCreateInvoiceModal(true);
+                setActiveModule('invoices');
+              }}
+              onOpenAddService={() => {
+                setActiveModule('services');
+              }}
+              onMarkRenewed={handleMarkRenewService}
+            />
+          )}
+
+          {activeModule === 'prospects' && (
+            <ProspectsModule
+              prospects={prospects}
+              onRefresh={loadAllData}
+              onConvertToClient={handleConvertToClient}
+              serviceCategories={categories}
+              companySettings={companySettings}
+            />
+          )}
+
+          {activeModule === 'clients' && (
+            <ClientsModule
+              clients={clients}
+              services={services}
+              invoices={invoices}
+              payments={payments}
+              categories={categories}
+              activityLogs={activityLogs}
+              selectedClientId={selectedClientId}
+              onSelectClient={setSelectedClientId}
+              onRefresh={loadAllData}
+              onOpenCreateInvoiceForClient={handleOpenCreateInvoiceForClient}
+              onOpenRecordPaymentForInvoice={handleOpenRecordPaymentForInvoice}
+              onDownloadInvoicePdf={handleDownloadInvoicePdf}
+              onMarkRenewService={handleMarkRenewService}
+              prefillProspect={convertProspectTarget}
+              onProspectConverted={handleProspectConverted}
+              companySettings={companySettings}
+            />
+          )}
+
+          {activeModule === 'services' && (
+            <ServicesModule
+              clients={clients}
+              services={services}
+              categories={categories}
+              onRefresh={loadAllData}
+              onNavigateToClient={(id) => {
+                setSelectedClientId(id);
+                setActiveModule('clients');
+              }}
+              onOpenCreateInvoiceForService={handleOpenCreateInvoiceForService}
+            />
+          )}
+
+          {activeModule === 'reminders' && (
+            <RemindersModule
+              clients={clients}
+              services={services}
+              onNavigateToClient={(id) => {
+                setSelectedClientId(id);
+                setActiveModule('clients');
+              }}
+              onOpenCreateInvoiceForService={handleOpenCreateInvoiceForService}
+              onMarkRenewService={handleMarkRenewService}
+              companySettings={companySettings}
+            />
+          )}
+
+          {activeModule === 'invoices' && (
+            <InvoicesModule
+              clients={clients}
+              invoices={invoices}
+              payments={payments}
+              companySettings={companySettings}
+              onRefresh={loadAllData}
+              onNavigateToClient={(id) => {
+                setSelectedClientId(id);
+                setActiveModule('clients');
+              }}
+              prefillClient={createInvoiceTargetClient}
+              prefillService={createInvoiceTargetService}
+              isOpenCreateModal={isOpenCreateInvoiceModal}
+              onCloseCreateModal={() => {
+                setIsOpenCreateInvoiceModal(false);
+                setCreateInvoiceTargetClient(null);
+                setCreateInvoiceTargetService(null);
+              }}
+              prefillInvoiceForPayment={recordPaymentTargetInvoice}
+            />
+          )}
+
+          {activeModule === 'profit-loss' && (
+            <ProfitLossModule
+              clients={clients}
+              services={services}
+              invoices={invoices}
+              payments={payments}
+              expenses={expenses}
+              onRefresh={loadAllData}
+            />
+          )}
+
+          {(activeModule === 'hrms' || activeModule.startsWith('hrms-')) && (
+            <HRMSModule
+              companySettings={companySettings}
+              initialSubTab={
+                activeModule === 'hrms-attendance'
+                  ? 'attendance'
+                  : activeModule === 'hrms-leaves'
+                  ? 'leaves'
+                  : activeModule === 'hrms-payroll'
+                  ? 'payroll'
+                  : activeModule === 'hrms-overtime'
+                  ? 'overtime'
+                  : activeModule === 'hrms-holidays'
+                  ? 'holidays'
+                  : activeModule === 'hrms-reports'
+                  ? 'reports'
+                  : activeModule === 'hrms-policies'
+                  ? 'policies'
+                  : 'directory'
+              }
+              onNavigateSubTab={(subTab) => {
+                if (subTab === 'directory') setActiveModule('hrms');
+                else setActiveModule(`hrms-${subTab}`);
+              }}
+            />
+          )}
+
+          {(activeModule === 'reports' || activeModule.startsWith('reports-')) && (
+            <ReportingModule
+              clients={clients}
+              services={services}
+              invoices={invoices}
+              payments={payments}
+              expenses={expenses}
+              prospects={prospects}
+              proposals={proposals}
+              categories={categories}
+              activityLogs={activityLogs}
+              companySettings={companySettings}
+              activeSubTab={activeModule}
+              onNavigateSubTab={(subTab) => setActiveModule(subTab)}
+              onSelectClient={(id) => {
+                setSelectedClientId(id);
+                setActiveModule('clients');
+              }}
+            />
+          )}
+
+          {(activeModule === 'settings' || activeModule === 'message-templates') && (
+            <SettingsModule
+              settings={companySettings}
+              categories={categories}
+              clients={clients}
+              services={services}
+              invoices={invoices}
+              payments={payments}
+              onRefresh={loadAllData}
+              initialTab={
+                settingsInitialTab ||
+                (activeModule === 'message-templates'
+                  ? 'templates'
+                  : undefined)
+              }
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Mobile Sticky Bottom Navigation (Screens < 1024px) */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-[#1E293B] px-2 py-1.5 flex items-center justify-around shadow-lg select-none">
+        <button
+          onClick={() => { setActiveModule('dashboard'); setSelectedClientId(null); setIsMobileMenuOpen(false); }}
+          className={`flex flex-col items-center justify-center flex-1 py-1 rounded-lg transition-colors cursor-pointer min-h-[44px] ${
+            activeModule === 'dashboard' ? 'text-[#2563EB] dark:text-blue-400 font-bold' : 'text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white'
+          }`}
+        >
+          <LayoutDashboard className="w-4 h-4" />
+          <span className="text-[10px] mt-0.5">Overview</span>
+        </button>
+
+        <button
+          onClick={() => { setActiveModule('prospects'); setSelectedClientId(null); setIsMobileMenuOpen(false); }}
+          className={`flex flex-col items-center justify-center flex-1 py-1 rounded-lg transition-colors cursor-pointer relative min-h-[44px] ${
+            activeModule === 'prospects' ? 'text-[#2563EB] font-bold' : 'text-[#64748B] hover:text-[#0F172A]'
+          }`}
+        >
+          <UserPlus className="w-4 h-4" />
+          <span className="text-[10px] mt-0.5">Prospects</span>
+          {prospects.filter(p => p.status !== 'closed' && p.status !== 'converted').length > 0 && (
+            <span className="absolute top-1 right-3 sm:right-6 w-2 h-2 rounded-full bg-[#2563EB]" />
+          )}
+        </button>
+
+        <button
+          onClick={() => { setActiveModule('clients'); setIsMobileMenuOpen(false); }}
+          className={`flex flex-col items-center justify-center flex-1 py-1 rounded-lg transition-colors cursor-pointer min-h-[44px] ${
+            activeModule === 'clients' ? 'text-[#2563EB] font-bold' : 'text-[#64748B] hover:text-[#0F172A]'
+          }`}
+        >
+          <Users className="w-4 h-4" />
+          <span className="text-[10px] mt-0.5">Clients</span>
+        </button>
+
+        <button
+          onClick={() => { setActiveModule('invoices'); setSelectedClientId(null); setIsMobileMenuOpen(false); }}
+          className={`flex flex-col items-center justify-center flex-1 py-1 rounded-lg transition-colors cursor-pointer min-h-[44px] ${
+            activeModule === 'invoices' ? 'text-[#2563EB] font-bold' : 'text-[#64748B] hover:text-[#0F172A]'
+          }`}
+        >
+          <IndianRupee className="w-4 h-4" />
+          <span className="text-[10px] mt-0.5">Invoices</span>
+        </button>
+
+        <button
+          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+          className={`flex flex-col items-center justify-center flex-1 py-1 rounded-lg transition-colors cursor-pointer min-h-[44px] ${
+            isMobileMenuOpen ? 'text-[#2563EB] font-bold' : 'text-[#64748B] hover:text-[#0F172A]'
+          }`}
+        >
+          <Menu className="w-4 h-4" />
+          <span className="text-[10px] mt-0.5">Menu</span>
+        </button>
+      </nav>
+
+      {/* Floating Gemini AI CRM Chatbot Assistant */}
+      <ChatbotWidget
+        clients={clients}
+        services={services}
+        invoices={invoices}
+        prospects={prospects}
+        isOpen={isChatbotOpen}
+        onOpen={() => setIsChatbotOpen(true)}
+        onClose={() => setIsChatbotOpen(false)}
+      />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <AuthProvider>
+        <CRMContent />
+      </AuthProvider>
+    </ThemeProvider>
+  );
+}

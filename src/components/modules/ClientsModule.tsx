@@ -1,0 +1,2186 @@
+import React, { useState } from 'react';
+import {
+  Users,
+  Plus,
+  Search,
+  Filter,
+  Eye,
+  Edit2,
+  Trash2,
+  Phone,
+  Mail,
+  MapPin,
+  Calendar,
+  Building2,
+  FileText,
+  Briefcase,
+  Receipt,
+  Clock,
+  ExternalLink,
+  ChevronRight,
+  IndianRupee,
+  RefreshCw,
+  PlusCircle,
+  X,
+  CreditCard,
+  Download,
+  MessageSquare,
+} from 'lucide-react';
+import {
+  Client,
+  ClientService,
+  Invoice,
+  Payment,
+  ServiceCategory,
+  ActivityLog,
+  BillingFrequency,
+  ServiceStatus,
+  Prospect,
+  CompanySettings,
+} from '../../types';
+import { formatCurrency, formatDate, getTodayKolkata, calculateDaysRemaining } from '../../utils/formatters';
+import { Button } from '../ui/Button';
+import { Badge } from '../ui/Badge';
+import { Modal } from '../ui/Modal';
+import { SendMessageModal } from '../ui/SendMessageModal';
+import { SendGmailModal } from '../ui/SendGmailModal';
+import { GmailIcon, WhatsAppIcon } from '../ui/BrandIcons';
+import {
+  buildClientDirectEmail,
+  buildClientDirectWhatsApp,
+  openGmailCompose,
+  openWhatsAppDirect,
+} from '../../services/templateService';
+import {
+  createClient,
+  updateClient,
+  deleteClient,
+  addClientService,
+  updateClientService,
+  deleteClientService,
+  DEFAULT_COMPANY_SETTINGS,
+  logActivity,
+} from '../../services/db';
+
+interface ClientsModuleProps {
+  clients: Client[];
+  services: ClientService[];
+  invoices: Invoice[];
+  payments: Payment[];
+  categories: ServiceCategory[];
+  activityLogs: ActivityLog[];
+  selectedClientId?: string | null;
+  onSelectClient: (clientId: string | null) => void;
+  onRefresh: () => Promise<void>;
+  onOpenCreateInvoiceForClient: (client: Client) => void;
+  onOpenRecordPaymentForInvoice: (invoice: Invoice) => void;
+  onDownloadInvoicePdf: (invoice: Invoice) => void;
+  onMarkRenewService: (service: ClientService) => void;
+  prefillProspect?: Prospect | null;
+  onProspectConverted?: (prospectId: string, clientId: string) => Promise<void>;
+  companySettings?: CompanySettings;
+}
+
+export const ClientsModule: React.FC<ClientsModuleProps> = ({
+  clients,
+  services,
+  invoices,
+  payments,
+  categories,
+  activityLogs,
+  selectedClientId,
+  onSelectClient,
+  onRefresh,
+  onOpenCreateInvoiceForClient,
+  onOpenRecordPaymentForInvoice,
+  onDownloadInvoicePdf,
+  onMarkRenewService,
+  prefillProspect,
+  onProspectConverted,
+  companySettings,
+}) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [activeProfileTab, setActiveProfileTab] = useState<'overview' | 'services' | 'invoices' | 'activity'>('overview');
+
+  // Direct Gmail Email Modal state
+  const [emailTargetClient, setEmailTargetClient] = useState<Client | null>(null);
+  const [isClientEmailModalOpen, setIsClientEmailModalOpen] = useState(false);
+
+  // Modals & Action States
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [isAddServiceModalOpen, setIsAddServiceModalOpen] = useState(false);
+  const [editingService, setEditingService] = useState<ClientService | null>(null);
+  const [isEditServiceModalOpen, setIsEditServiceModalOpen] = useState(false);
+  const [editingClient, setEditingClient] = useState<Client | null>(null);
+  const [clientToDelete, setClientToDelete] = useState<Client | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [serviceToDelete, setServiceToDelete] = useState<ClientService | null>(null);
+  const [isDeletingService, setIsDeletingService] = useState(false);
+  const [actionFeedback, setActionFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [messagingClient, setMessagingClient] = useState<Client | null>(null);
+
+  // Form states for Onboarding
+  const [companyName, setCompanyName] = useState('');
+  const [contactPerson, setContactPerson] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [whatsapp, setWhatsapp] = useState('');
+  const [billingAddress, setBillingAddress] = useState('');
+  const [domainCredentials, setDomainCredentials] = useState('');
+  const [hostingCredentials, setHostingCredentials] = useState('');
+  const [emailProvider, setEmailProvider] = useState('');
+  const [websiteUrl, setWebsiteUrl] = useState('');
+  const [onboardingDate, setOnboardingDate] = useState(getTodayKolkata());
+  const [clientStatus, setClientStatus] = useState<'active' | 'inactive'>('active');
+  const [notes, setNotes] = useState('');
+
+  React.useEffect(() => {
+    if (prefillProspect) {
+      setCompanyName(prefillProspect.companyName || prefillProspect.name);
+      setContactPerson(prefillProspect.name);
+      setPhone(prefillProspect.phone);
+      setEmail(prefillProspect.name.toLowerCase().replace(/[^a-z0-9]/g, '') + '@client.in');
+      setNotes(`Converted from Prospect (${prefillProspect.name}). Requirement: ${prefillProspect.requirement}.${prefillProspect.notes ? ' ' + prefillProspect.notes : ''}`);
+      setIsOnboardingOpen(true);
+    }
+  }, [prefillProspect]);
+
+  const selectedClient = clients.find(c => c.id === selectedClientId);
+
+  const filteredClients = clients.filter(c => {
+    const matchesSearch =
+      c.companyName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      c.contactPerson?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      c.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      c.phone?.includes(searchQuery);
+
+    const matchesStatus = statusFilter === 'all' ? true : c.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  const getClientFinancials = (clientId: string) => {
+    const clientInvoices = invoices.filter(inv => inv.clientId === clientId && inv.status !== 'cancelled' && inv.status !== 'draft');
+    const totalInvoiced = clientInvoices.reduce((sum, inv) => sum + (inv.total || 0), 0);
+    const outstandingBalance = clientInvoices.reduce((sum, inv) => sum + (inv.balanceDue || 0), 0);
+
+    const clientPayments = payments.filter(p => p.clientId === clientId);
+    const totalReceived = clientPayments.reduce((sum, p) => (p.type === 'refund' ? sum - p.amount : sum + p.amount), 0);
+    const totalBusinessValue = totalReceived;
+
+    return { totalInvoiced, totalReceived, outstandingBalance, totalBusinessValue };
+  };
+
+  const handleOpenOnboarding = () => {
+    setCompanyName('');
+    setContactPerson('');
+    setEmail('');
+    setPhone('');
+    setWhatsapp('');
+    setBillingAddress('');
+    setDomainCredentials('');
+    setHostingCredentials('');
+    setEmailProvider('');
+    setWebsiteUrl('');
+    setOnboardingDate(getTodayKolkata());
+    setClientStatus('active');
+    setNotes('');
+    setIsOnboardingOpen(true);
+  };
+
+  const handleSaveOnboarding = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!companyName.trim() || !contactPerson.trim() || !email.trim() || !phone.trim()) {
+      alert('Please fill in required fields: Company Name, Contact Person, Email, and Phone');
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      const newClient = await createClient({
+        companyName: companyName.trim(),
+        contactPerson: contactPerson.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        whatsapp: whatsapp.trim() || phone.trim(),
+        billingAddress: billingAddress.trim(),
+        domainCredentials: domainCredentials.trim() || undefined,
+        hostingCredentials: hostingCredentials.trim() || undefined,
+        emailProvider: emailProvider.trim() || undefined,
+        websiteUrl: websiteUrl.trim() || undefined,
+        onboardingDate: onboardingDate || getTodayKolkata(),
+        status: clientStatus,
+        notes: notes.trim(),
+      });
+
+      if (prefillProspect && onProspectConverted) {
+        await onProspectConverted(prefillProspect.id, newClient.id);
+      }
+
+      await onRefresh();
+      setIsOnboardingOpen(false);
+      onSelectClient(newClient.id);
+      setActionFeedback({
+        type: 'success',
+        message: `Client "${newClient.companyName}" added successfully!`,
+      });
+      setTimeout(() => setActionFeedback(null), 4000);
+    } catch (error: any) {
+      console.error('Failed to create client:', error);
+      setActionFeedback({
+        type: 'error',
+        message: error?.message || 'Error saving client. Please check connection and try again.',
+      });
+      setTimeout(() => setActionFeedback(null), 5000);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingClient) return;
+
+    try {
+      setSubmitting(true);
+      await updateClient(editingClient.id, {
+        companyName: editingClient.companyName,
+        contactPerson: editingClient.contactPerson,
+        email: editingClient.email,
+        phone: editingClient.phone,
+        whatsapp: editingClient.whatsapp,
+        billingAddress: editingClient.billingAddress,
+        domainCredentials: editingClient.domainCredentials,
+        hostingCredentials: editingClient.hostingCredentials,
+        emailProvider: editingClient.emailProvider,
+        websiteUrl: editingClient.websiteUrl,
+        status: editingClient.status,
+        notes: editingClient.notes,
+      });
+      await onRefresh();
+      setIsEditOpen(false);
+      setActionFeedback({
+        type: 'success',
+        message: `Client "${editingClient.companyName}" details updated successfully!`,
+      });
+      setTimeout(() => setActionFeedback(null), 4000);
+    } catch (error: any) {
+      console.error('Failed to update client:', error);
+      setActionFeedback({
+        type: 'error',
+        message: error?.message || 'Failed to update client profile.',
+      });
+      setTimeout(() => setActionFeedback(null), 5000);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDirectGmail = (client: Client, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    if (!client.email) {
+      setActionFeedback({
+        type: 'error',
+        message: `No email address recorded for "${client.companyName}". Please edit client to add an email.`,
+      });
+      setTimeout(() => setActionFeedback(null), 4000);
+      return;
+    }
+    const { subject, body } = buildClientDirectEmail(client, companySettings);
+    openGmailCompose(client.email, subject, body);
+    logActivity({
+      clientId: client.id,
+      clientName: client.companyName,
+      actionType: 'client_updated',
+      description: `Opened Gmail compose for ${client.companyName} (${client.email}) with autofilled template.`,
+    }).catch(() => {});
+  };
+
+  const handleDirectWhatsApp = (client: Client, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const phone = client.whatsapp || client.phone;
+    if (!phone) {
+      setActionFeedback({
+        type: 'error',
+        message: `No phone/WhatsApp number recorded for "${client.companyName}". Please edit client to add phone.`,
+      });
+      setTimeout(() => setActionFeedback(null), 4000);
+      return;
+    }
+    const { text } = buildClientDirectWhatsApp(client, companySettings);
+    openWhatsAppDirect(phone, text);
+    logActivity({
+      clientId: client.id,
+      clientName: client.companyName,
+      actionType: 'client_updated',
+      description: `Opened WhatsApp chat for ${client.companyName} (${phone}) with autofilled template.`,
+    }).catch(() => {});
+  };
+
+  const handleOpenDelete = (client: Client, e?: React.MouseEvent) => {
+    if (e) {
+      e.stopPropagation();
+    }
+    setDeleteError(null);
+    setClientToDelete(client);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!clientToDelete) return;
+    try {
+      setIsDeleting(true);
+      setDeleteError(null);
+      const targetId = clientToDelete.id;
+      const targetName = clientToDelete.companyName;
+
+      await deleteClient(targetId, targetName);
+
+      if (selectedClientId === targetId) {
+        onSelectClient(null);
+      }
+      await onRefresh();
+      setClientToDelete(null);
+      setActionFeedback({
+        type: 'success',
+        message: `Client "${targetName}" and associated services have been deleted successfully.`,
+      });
+      setTimeout(() => setActionFeedback(null), 5000);
+    } catch (error: any) {
+      console.error('Delete error:', error);
+      setDeleteError(error?.message || 'Failed to delete client from Firestore. Please try again.');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleConfirmDeleteService = async () => {
+    if (!serviceToDelete) return;
+    try {
+      setIsDeletingService(true);
+      const targetName = serviceToDelete.serviceName;
+      await deleteClientService(serviceToDelete.id, targetName);
+      await onRefresh();
+      setServiceToDelete(null);
+      setActionFeedback({
+        type: 'success',
+        message: `Service "${targetName}" has been removed successfully.`,
+      });
+      setTimeout(() => setActionFeedback(null), 4000);
+    } catch (err: any) {
+      console.error('Failed to delete service:', err);
+      setActionFeedback({
+        type: 'error',
+        message: 'Failed to delete service. Please check connection and try again.',
+      });
+      setTimeout(() => setActionFeedback(null), 5000);
+    } finally {
+      setIsDeletingService(false);
+    }
+  };
+
+  // Quick Service Addition Modal state
+  const [newServiceName, setNewServiceName] = useState('');
+  const [newServiceCategory, setNewServiceCategory] = useState(categories[0]?.id || '');
+  const [newServiceFreq, setNewServiceFreq] = useState<BillingFrequency>('yearly');
+  const [newServiceQuantity, setNewServiceQuantity] = useState<number>(1);
+  const [newServiceUnitPrice, setNewServiceUnitPrice] = useState('10000');
+  const [newServicePrice, setNewServicePrice] = useState('10000');
+  const [newServiceRenewalDate, setNewServiceRenewalDate] = useState(getTodayKolkata());
+  const [newServiceDomain, setNewServiceDomain] = useState('');
+  const [newServiceHosting, setNewServiceHosting] = useState('');
+  const [newServiceEmailProvider, setNewServiceEmailProvider] = useState('');
+  const [newServiceUrl, setNewServiceUrl] = useState('');
+  const [newServiceDescription, setNewServiceDescription] = useState('');
+  const [serviceModalError, setServiceModalError] = useState<string | null>(null);
+
+  const handleQuickQuantityChange = (newQ: number) => {
+    const q = Math.max(1, newQ || 1);
+    setNewServiceQuantity(q);
+    const up = Number(newServiceUnitPrice) || 0;
+    setNewServicePrice(String(Math.round(q * up)));
+  };
+
+  const handleQuickUnitPriceChange = (newUp: string) => {
+    setNewServiceUnitPrice(newUp);
+    const up = Number(newUp) || 0;
+    const q = Math.max(1, newServiceQuantity || 1);
+    setNewServicePrice(String(Math.round(q * up)));
+  };
+
+  const handleQuickTotalPriceChange = (newTot: string) => {
+    setNewServicePrice(newTot);
+    const tot = Number(newTot) || 0;
+    const q = Math.max(1, newServiceQuantity || 1);
+    setNewServiceUnitPrice(String(Math.round(tot / q)));
+  };
+
+  const handleOpenAddServiceModal = () => {
+    setServiceModalError(null);
+    const cat = categories[0];
+    const catId = newServiceCategory || cat?.id || '';
+    setNewServiceCategory(catId);
+    if (!newServiceName) {
+      setNewServiceName(cat?.name || 'Website Maintenance / AMC');
+    }
+    setNewServiceQuantity(1);
+    setNewServiceUnitPrice('10000');
+    setNewServicePrice('10000');
+    setNewServiceDomain('');
+    setNewServiceHosting('');
+    setNewServiceEmailProvider('');
+    setNewServiceUrl('');
+    setNewServiceDescription('');
+    if (!newServiceRenewalDate) {
+      setNewServiceRenewalDate(getTodayKolkata());
+    }
+    setIsAddServiceModalOpen(true);
+  };
+
+  const handleSaveQuickService = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedClient) return;
+
+    if (!newServiceName.trim()) {
+      setServiceModalError('Please enter a service name.');
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      setServiceModalError(null);
+      const catId = newServiceCategory || categories[0]?.id || 'cat_custom';
+      const parsedQty = Math.max(1, Number(newServiceQuantity) || 1);
+      const parsedTotal = Number(newServicePrice) || 0;
+      const parsedUnitPrice = Number(newServiceUnitPrice) || (parsedTotal / parsedQty);
+
+      await addClientService({
+        clientId: selectedClient.id,
+        clientName: selectedClient.companyName,
+        serviceCategoryId: catId,
+        serviceName: newServiceName.trim(),
+        billingFrequency: newServiceFreq,
+        quantity: parsedQty,
+        unitPrice: parsedUnitPrice,
+        price: parsedTotal,
+        currency: 'INR',
+        status: 'active',
+        startDate: getTodayKolkata(),
+        nextRenewalDate: newServiceFreq === 'one-time' ? undefined : (newServiceRenewalDate || getTodayKolkata()),
+        domainName: newServiceDomain.trim() || undefined,
+        hostingProvider: newServiceHosting.trim() || undefined,
+        emailProvider: newServiceEmailProvider.trim() || undefined,
+        websiteUrl: newServiceUrl.trim() || undefined,
+        description: newServiceDescription.trim() || undefined,
+      });
+
+      await onRefresh();
+      setIsAddServiceModalOpen(false);
+      setNewServiceName('');
+      setNewServiceDomain('');
+      setNewServiceHosting('');
+      setNewServiceEmailProvider('');
+      setNewServiceUrl('');
+      setNewServiceDescription('');
+      setServiceModalError(null);
+      setActionFeedback({
+        type: 'success',
+        message: `Service "${newServiceName.trim()}" successfully added to ${selectedClient.companyName}!`,
+      });
+      setTimeout(() => setActionFeedback(null), 4000);
+    } catch (error: any) {
+      console.error('Error adding service:', error);
+      const errMsg = error?.message || 'Failed to add service. Please try again.';
+      setServiceModalError(errMsg);
+      setActionFeedback({
+        type: 'error',
+        message: errMsg,
+      });
+      setTimeout(() => setActionFeedback(null), 5000);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleOpenEditService = (service: ClientService) => {
+    const q = service.quantity || 1;
+    const p = service.price || 0;
+    const up = service.unitPrice !== undefined ? service.unitPrice : (q > 0 ? p / q : p);
+    setEditingService({
+      ...service,
+      quantity: q,
+      unitPrice: Math.round(up),
+      price: p,
+    });
+    setIsEditServiceModalOpen(true);
+  };
+
+  const handleEditQuantityChange = (newQ: number) => {
+    if (!editingService) return;
+    const q = Math.max(1, newQ || 1);
+    const up = Number(editingService.unitPrice) || (Number(editingService.price) || 0) / (Number(editingService.quantity) || 1);
+    const newTot = Math.round(q * up);
+    setEditingService({
+      ...editingService,
+      quantity: q,
+      unitPrice: up,
+      price: newTot,
+    });
+  };
+
+  const handleEditUnitPriceChange = (newUp: number) => {
+    if (!editingService) return;
+    const q = Math.max(1, Number(editingService.quantity) || 1);
+    const newTot = Math.round(q * newUp);
+    setEditingService({
+      ...editingService,
+      unitPrice: newUp,
+      price: newTot,
+    });
+  };
+
+  const handleEditTotalPriceChange = (newTot: number) => {
+    if (!editingService) return;
+    const q = Math.max(1, Number(editingService.quantity) || 1);
+    const up = Math.round(newTot / q);
+    setEditingService({
+      ...editingService,
+      unitPrice: up,
+      price: newTot,
+    });
+  };
+
+  const handleSaveEditService = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingService) return;
+    try {
+      setSubmitting(true);
+      const parsedQty = Math.max(1, Number(editingService.quantity) || 1);
+      const parsedTotal = Number(editingService.price) || 0;
+      const parsedUnitPrice = Number(editingService.unitPrice) || (parsedTotal / parsedQty);
+
+      await updateClientService(editingService.id, {
+        serviceName: editingService.serviceName,
+        serviceCategoryId: editingService.serviceCategoryId,
+        billingFrequency: editingService.billingFrequency,
+        quantity: parsedQty,
+        unitPrice: parsedUnitPrice,
+        price: parsedTotal,
+        nextRenewalDate: editingService.billingFrequency === 'one-time' ? undefined : editingService.nextRenewalDate,
+        domainName: editingService.domainName?.trim() || undefined,
+        hostingProvider: editingService.hostingProvider?.trim() || undefined,
+        emailProvider: editingService.emailProvider?.trim() || undefined,
+        numberOfMailboxes: editingService.numberOfMailboxes ? Number(editingService.numberOfMailboxes) : (editingService.emailProvider ? parsedQty : undefined),
+        websiteUrl: editingService.websiteUrl?.trim() || undefined,
+        description: editingService.description?.trim() || undefined,
+        status: editingService.status,
+      });
+      await onRefresh();
+      setIsEditServiceModalOpen(false);
+      setEditingService(null);
+      setActionFeedback({
+        type: 'success',
+        message: `Service "${editingService.serviceName}" updated successfully!`,
+      });
+      setTimeout(() => setActionFeedback(null), 4000);
+    } catch (error: any) {
+      console.error('Failed to update service:', error);
+      setActionFeedback({
+        type: 'error',
+        message: error?.message || 'Error updating service.',
+      });
+      setTimeout(() => setActionFeedback(null), 5000);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Real-time Action Feedback Banner */}
+      {actionFeedback && (
+        <div
+          className={`p-3.5 rounded-xl border flex items-center justify-between text-xs font-semibold animate-in fade-in duration-200 ${
+            actionFeedback.type === 'success'
+              ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
+              : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+          }`}
+        >
+          <span>{actionFeedback.message}</span>
+          <button
+            onClick={() => setActionFeedback(null)}
+            className="p-1 hover:opacity-75 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl md:text-2xl font-bold text-[#0F172A] tracking-tight">Client Management</h1>
+          <p className="text-xs md:text-sm text-[#64748B] mt-0.5">
+            Centralized client directory, subscribed services, invoices, and activity logs.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            icon={<RefreshCw className="w-4 h-4" />}
+            onClick={onRefresh}
+          >
+            Refresh
+          </Button>
+          <Button
+            variant="primary"
+            icon={<Plus className="w-4 h-4" />}
+            onClick={handleOpenOnboarding}
+          >
+            Add Client
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className={`${selectedClient ? 'lg:col-span-5' : 'lg:col-span-12'} bg-white rounded-xl border border-[#E2E8F0] shadow-2xs overflow-hidden`}>
+          <div className="p-3.5 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-col sm:flex-row gap-2.5 items-center justify-between">
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Search clients..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5 w-full sm:w-auto">
+              {(['all', 'active', 'inactive'] as const).map((st) => (
+                <button
+                  key={st}
+                  onClick={() => setStatusFilter(st)}
+                  className={`px-2.5 py-1 text-xs rounded-lg font-medium capitalize transition-colors cursor-pointer ${
+                    statusFilter === st
+                      ? 'bg-[#2563EB] text-white shadow-2xs'
+                      : 'bg-white text-[#64748B] hover:text-[#0F172A] border border-[#E2E8F0]'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            {filteredClients.length === 0 ? (
+              <div className="p-8 text-center text-xs text-[#64748B]">
+                {clients.length === 0 ? (
+                  <div className="space-y-3">
+                    <p>No clients found in Firestore.</p>
+                    <div className="flex justify-center gap-2">
+                      <Button variant="outline" size="sm" icon={<RefreshCw className="w-3.5 h-3.5" />} onClick={onRefresh}>
+                        Sync with Firestore
+                      </Button>
+                      <Button variant="primary" size="sm" icon={<Plus className="w-3.5 h-3.5" />} onClick={handleOpenOnboarding}>
+                        Add New Client
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <p>No clients match "{searchQuery || statusFilter}".</p>
+                    <button
+                      onClick={() => { setSearchQuery(''); setStatusFilter('all'); }}
+                      className="mt-2 text-[#2563EB] hover:underline cursor-pointer"
+                    >
+                      Clear search filters
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <table className="w-full min-w-[620px] text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
+                    <th className="py-2.5 px-3 font-semibold">Company / Client</th>
+                    <th className="py-2.5 px-3 font-semibold">Phone / Email</th>
+                    {!selectedClient && (
+                      <>
+                        <th className="py-2.5 px-3 font-semibold">Services</th>
+                        <th className="py-2.5 px-3 font-semibold">Onboarded</th>
+                        <th className="py-2.5 px-3 font-semibold text-right">Business Value</th>
+                      </>
+                    )}
+                    <th className="py-2.5 px-2 font-semibold">Status</th>
+                    <th className="py-2.5 px-3 font-semibold text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F5F9]">
+                  {filteredClients.map((client) => {
+                    const isSelected = selectedClient?.id === client.id;
+                    const clientSrvs = services.filter(s => s.clientId === client.id && s.status === 'active');
+                    const { totalBusinessValue } = getClientFinancials(client.id);
+
+                    return (
+                      <tr
+                        key={client.id}
+                        onClick={() => onSelectClient(client.id)}
+                        className={`transition-colors cursor-pointer ${
+                          isSelected ? 'bg-[#EFF6FF] border-l-4 border-l-[#2563EB]' : 'hover:bg-[#F8FAFC]'
+                        }`}
+                      >
+                        <td className="py-3 px-3">
+                          <p className="font-semibold text-[#0F172A] text-xs">{client.companyName}</p>
+                          <p className="text-[#64748B] text-[11px]">{client.contactPerson}</p>
+                        </td>
+                        <td className="py-3 px-3 text-[#64748B]">
+                          {client.phone ? (
+                            <a
+                              href={`tel:${client.phone}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="text-xs font-medium hover:text-[#2563EB] hover:underline inline-flex items-center gap-1 text-[#0F172A]"
+                              title={`Click to call ${client.phone}`}
+                            >
+                              <Phone className="w-2.5 h-2.5 text-[#2563EB]" />
+                              <span>{client.phone}</span>
+                            </a>
+                          ) : (
+                            <p className="text-xs">—</p>
+                          )}
+                          <p className="text-[10px] text-[#94A3B8] truncate max-w-[140px]">{client.email}</p>
+                        </td>
+
+                        {!selectedClient && (
+                          <>
+                            <td className="py-3 px-3">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-[#F1F5F9] text-[#475569]">
+                                {clientSrvs.length} Active
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-[#64748B] font-mono">
+                              {formatDate(client.onboardingDate)}
+                            </td>
+                            <td className="py-3 px-3 text-right font-medium text-[#059669]">
+                              {formatCurrency(totalBusinessValue)}
+                            </td>
+                          </>
+                        )}
+
+                        <td className="py-3 px-2">
+                          <Badge
+                            variant={client.status === 'active' ? 'success' : 'warning'}
+                            size="sm"
+                          >
+                            {client.status}
+                          </Badge>
+                        </td>
+
+                        <td className="py-3 px-3 text-right" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center justify-end gap-1">
+                            {/* Call Client Option */}
+                            {client.phone ? (
+                              <a
+                                href={`tel:${client.phone}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="p-1 rounded text-[#2563EB] hover:bg-[#EFF6FF] cursor-pointer"
+                                title={`Call ${client.companyName} (${client.phone})`}
+                              >
+                                <Phone className="w-3.5 h-3.5" />
+                              </a>
+                            ) : null}
+                            {/* Direct WhatsApp (automatically redirects with autofilled template) */}
+                            {client.phone && (
+                              <button
+                                onClick={(e) => handleDirectWhatsApp(client, e)}
+                                className="p-1 rounded hover:bg-[#ECFDF5] cursor-pointer transition-colors"
+                                title={`Chat with ${client.companyName} on WhatsApp (autofilled template)`}
+                              >
+                                <WhatsAppIcon className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+
+                            {/* Direct Gmail (automatically redirects with autofilled template instead of pop-up) */}
+                            {client.email && (
+                              <button
+                                onClick={(e) => handleDirectGmail(client, e)}
+                                className="p-1 rounded hover:bg-[#EFF6FF] cursor-pointer transition-colors"
+                                title={`Send Email to ${client.companyName} via Gmail (autofilled template)`}
+                              >
+                                <GmailIcon className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+
+                            <button
+                              onClick={() => onSelectClient(client.id)}
+                              className="p-1 rounded text-[#2563EB] hover:bg-[#EFF6FF] cursor-pointer"
+                              title="View Client Details"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => {
+                                setEditingClient(client);
+                                setIsEditOpen(true);
+                              }}
+                              className="p-1 rounded text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] cursor-pointer"
+                              title="Edit Client"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={(e) => handleOpenDelete(client, e)}
+                              className="p-1 rounded text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer"
+                              title="Delete Client"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+
+        {selectedClient && (
+          <div className="lg:col-span-7 bg-white rounded-xl border border-[#E2E8F0] shadow-2xs overflow-hidden flex flex-col">
+            <div className="p-3.5 sm:p-5 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-base sm:text-lg font-bold text-[#0F172A]">{selectedClient.companyName}</h2>
+                  <Badge
+                    variant={selectedClient.status === 'active' ? 'success' : 'warning'}
+                    size="sm"
+                  >
+                    {selectedClient.status}
+                  </Badge>
+                </div>
+                <p className="text-xs text-[#64748B] mt-0.5 flex items-center gap-2 flex-wrap">
+                  <span>Contact: <strong className="text-[#0F172A]">{selectedClient.contactPerson}</strong></span>
+                  <span>·</span>
+                  <span>Onboarded: {formatDate(selectedClient.onboardingDate)}</span>
+                </p>
+              </div>
+
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+                {/* Direct Phone Call */}
+                {selectedClient.phone && (
+                  <a
+                    href={`tel:${selectedClient.phone}`}
+                    className="inline-flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg border border-[#BFDBFE] bg-white text-[#2563EB] hover:bg-[#EFF6FF] text-xs font-semibold transition-colors cursor-pointer"
+                    title={`Call ${selectedClient.contactPerson} (${selectedClient.phone})`}
+                  >
+                    <Phone className="w-3.5 h-3.5 text-[#2563EB]" />
+                    <span className="hidden sm:inline">Call</span>
+                    <span className="sm:hidden">Call</span>
+                  </a>
+                )}
+
+                {/* Direct WhatsApp (automatically redirects to WhatsApp with autofilled template) */}
+                {selectedClient.phone && (
+                  <button
+                    type="button"
+                    onClick={() => handleDirectWhatsApp(selectedClient)}
+                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46] hover:bg-[#D1FAE5] text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
+                    title={`Direct WhatsApp chat with ${selectedClient.companyName} (autofilled template)`}
+                  >
+                    <WhatsAppIcon className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">WhatsApp</span>
+                    <span className="sm:hidden">WA</span>
+                  </button>
+                )}
+
+                {/* Direct Gmail (automatically redirects to Gmail with autofilled template instead of pop-up) */}
+                {selectedClient.email && (
+                  <button
+                    type="button"
+                    onClick={() => handleDirectGmail(selectedClient)}
+                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
+                    title={`Direct Gmail compose to ${selectedClient.email} (autofilled template)`}
+                  >
+                    <GmailIcon className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Gmail</span>
+                    <span className="sm:hidden">Mail</span>
+                  </button>
+                )}
+
+                {/* Message Pop-up Screen (preview/customize message with option to go to either WhatsApp or Gmail) */}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={<MessageSquare className="w-3.5 h-3.5 text-[#2563EB]" />}
+                  onClick={() => setMessagingClient(selectedClient)}
+                  className="text-xs px-2 sm:px-3 text-[#2563EB] border-[#BFDBFE] hover:bg-[#EFF6FF]"
+                  title="Preview & Customize Message Template (WhatsApp / Gmail)"
+                >
+                  <span className="hidden sm:inline">Message Template</span>
+                  <span className="sm:hidden">Template</span>
+                </Button>
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-[#DC2626] border-[#FECACA] hover:bg-[#FEF2F2] hover:border-[#DC2626] text-xs px-2 sm:px-3"
+                  icon={<Trash2 className="w-3.5 h-3.5 text-[#DC2626]" />}
+                  onClick={() => handleOpenDelete(selectedClient)}
+                >
+                  <span className="hidden sm:inline">Delete Client</span>
+                  <span className="sm:hidden">Delete</span>
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={<IndianRupee className="w-3.5 h-3.5" />}
+                  onClick={() => onOpenCreateInvoiceForClient(selectedClient)}
+                  className="text-xs px-2 sm:px-3"
+                >
+                  <span className="hidden sm:inline">Create Invoice</span>
+                  <span className="sm:hidden">Invoice</span>
+                </Button>
+                <button
+                  onClick={() => onSelectClient(null)}
+                  className="p-1.5 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer"
+                  title="Close Profile"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex border-b border-[#E2E8F0] px-3 sm:px-5 bg-white overflow-x-auto no-scrollbar">
+              {(
+                [
+                  { id: 'overview', label: 'Overview', icon: Building2 },
+                  { id: 'services', label: 'Services', icon: Briefcase },
+                  { id: 'invoices', label: 'Invoices', icon: IndianRupee },
+                  { id: 'activity', label: 'Activity Timeline', icon: Clock },
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const isActive = activeProfileTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveProfileTab(tab.id)}
+                    className={`py-3 px-3 sm:px-4 text-xs font-semibold flex items-center gap-1.5 sm:gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      isActive
+                        ? 'border-[#2563EB] text-[#2563EB] bg-[#EFF6FF]/40'
+                        : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="p-5 flex-1">
+              {activeProfileTab === 'overview' && (() => {
+                const clientSrvs = services.filter(s => s.clientId === selectedClient.id);
+                const nextRenewal = clientSrvs
+                  .filter(s => s.nextRenewalDate && s.status === 'active')
+                  .sort((a, b) => (a.nextRenewalDate || '').localeCompare(b.nextRenewalDate || ''))[0];
+                const { totalInvoiced, totalReceived, outstandingBalance, totalBusinessValue } = getClientFinancials(selectedClient.id);
+
+                return (
+                  <div className="space-y-5">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0]">
+                        <span className="text-[10px] uppercase font-semibold text-[#64748B]">Total Invoiced</span>
+                        <p className="text-base font-bold text-[#0F172A] mt-1">{formatCurrency(totalInvoiced)}</p>
+                      </div>
+                      <div className="p-3 bg-[#ECFDF5] rounded-lg border border-[#A7F3D0]">
+                        <span className="text-[10px] uppercase font-semibold text-[#059669]">Total Received</span>
+                        <p className="text-base font-bold text-[#059669] mt-1">{formatCurrency(totalReceived)}</p>
+                      </div>
+                      <div className="p-3 bg-[#FEF2F2] rounded-lg border border-[#FECACA]">
+                        <span className="text-[10px] uppercase font-semibold text-[#DC2626]">Outstanding</span>
+                        <p className="text-base font-bold text-[#DC2626] mt-1">{formatCurrency(outstandingBalance)}</p>
+                      </div>
+                      <div className="p-3 bg-[#EFF6FF] rounded-lg border border-[#BFDBFE]">
+                        <span className="text-[10px] uppercase font-semibold text-[#2563EB]">Business Value</span>
+                        <p className="text-base font-bold text-[#2563EB] mt-1">{formatCurrency(totalBusinessValue)}</p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                      <div className="p-4 rounded-lg border border-[#E2E8F0] space-y-2">
+                        <h4 className="font-semibold text-[#0F172A] flex items-center gap-1.5">
+                          <Users className="w-3.5 h-3.5 text-[#2563EB]" /> Contact Information
+                        </h4>
+                        <p className="text-[#64748B] flex items-center gap-1.5 flex-wrap">
+                          <strong className="text-[#0F172A]">Email:</strong> {selectedClient.email || 'Not Provided'}
+                          {selectedClient.email && (
+                            <button
+                              onClick={() => {
+                                setEmailTargetClient(selectedClient);
+                                setIsClientEmailModalOpen(true);
+                              }}
+                              className="inline-flex items-center gap-1 text-[11px] text-[#2563EB] hover:underline font-medium cursor-pointer ml-1 bg-[#EFF6FF] px-1.5 py-0.5 rounded border border-[#BFDBFE]"
+                              title="Send Email via Gmail"
+                            >
+                              <Mail className="w-2.5 h-2.5" />
+                              Send via Gmail
+                            </button>
+                          )}
+                        </p>
+                        <p className="text-[#64748B] flex items-center gap-1.5 flex-wrap">
+                          <strong className="text-[#0F172A]">Phone:</strong> {selectedClient.phone}
+                          {selectedClient.phone && (
+                            <a
+                              href={`tel:${selectedClient.phone}`}
+                              className="inline-flex items-center gap-1 text-[11px] text-[#2563EB] hover:underline font-medium cursor-pointer ml-1 bg-[#EFF6FF] px-1.5 py-0.5 rounded border border-[#BFDBFE]"
+                              title={`Call ${selectedClient.phone}`}
+                            >
+                              <Phone className="w-2.5 h-2.5" />
+                              Call Now
+                            </a>
+                          )}
+                        </p>
+                        <p className="text-[#64748B]">
+                          <strong className="text-[#0F172A]">WhatsApp:</strong> {selectedClient.whatsapp || selectedClient.phone}
+                        </p>
+                      </div>
+
+                      <div className="p-4 rounded-lg border border-[#E2E8F0] space-y-2">
+                        <h4 className="font-semibold text-[#0F172A] flex items-center gap-1.5">
+                          <FileText className="w-3.5 h-3.5 text-[#2563EB]" /> Billing
+                        </h4>
+                        <p className="text-[#64748B]">
+                          <strong className="text-[#0F172A]">Billing Address:</strong> {selectedClient.billingAddress || 'Not Provided'}
+                        </p>
+                        <p className="text-[#64748B]">
+                          <strong className="text-[#0F172A]">Next Renewal:</strong>{' '}
+                          {nextRenewal ? `${nextRenewal.serviceName} (${formatDate(nextRenewal.nextRenewalDate)})` : 'None scheduled'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {(selectedClient.domainCredentials || selectedClient.hostingCredentials || selectedClient.emailProvider || selectedClient.websiteUrl) && (
+                      <div className="p-4 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] space-y-2 text-xs">
+                        <h4 className="font-semibold text-[#0F172A] flex items-center gap-1.5">
+                          <Briefcase className="w-3.5 h-3.5 text-[#2563EB]" /> Credentials & URLs
+                        </h4>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                          {selectedClient.domainCredentials && (
+                            <div>
+                              <span className="text-[#64748B] block text-[11px]">Domain Credentials:</span>
+                              <span className="font-mono text-[#0F172A] break-all">{selectedClient.domainCredentials}</span>
+                            </div>
+                          )}
+                          {selectedClient.hostingCredentials && (
+                            <div>
+                              <span className="text-[#64748B] block text-[11px]">Hosting Credentials:</span>
+                              <span className="font-mono text-[#0F172A] break-all">{selectedClient.hostingCredentials}</span>
+                            </div>
+                          )}
+                          {selectedClient.emailProvider && (
+                            <div>
+                              <span className="text-[#64748B] block text-[11px]">Email Provider:</span>
+                              <span className="text-[#0F172A]">{selectedClient.emailProvider}</span>
+                            </div>
+                          )}
+                          {selectedClient.websiteUrl && (
+                            <div>
+                              <span className="text-[#64748B] block text-[11px]">Website URL:</span>
+                              <a
+                                href={selectedClient.websiteUrl.startsWith('http') ? selectedClient.websiteUrl : `https://${selectedClient.websiteUrl}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-[#2563EB] hover:underline break-all"
+                              >
+                                {selectedClient.websiteUrl}
+                              </a>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {selectedClient.notes && (
+                      <div className="p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0] text-xs">
+                        <span className="font-semibold text-[#0F172A] block mb-1">Internal Notes:</span>
+                        <p className="text-[#64748B] whitespace-pre-wrap">{selectedClient.notes}</p>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {activeProfileTab === 'services' && (() => {
+                const clientSrvs = services.filter(s => s.clientId === selectedClient.id);
+                return (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-semibold text-[#0F172A] uppercase tracking-wider">
+                        Subscribed Services ({clientSrvs.length})
+                      </h4>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        icon={<PlusCircle className="w-3.5 h-3.5 text-[#2563EB]" />}
+                        onClick={handleOpenAddServiceModal}
+                      >
+                        Add Service
+                      </Button>
+                    </div>
+
+                    {clientSrvs.length === 0 ? (
+                      <div className="p-6 text-center text-xs text-[#64748B] border border-dashed border-[#E2E8F0] rounded-lg">
+                        No services assigned to this client yet. Click "Add Service" above.
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {clientSrvs.map((srv) => (
+                          <div
+                            key={srv.id}
+                            className="p-3.5 rounded-lg border border-[#E2E8F0] hover:border-[#BFDBFE] transition-colors flex items-center justify-between text-xs"
+                          >
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-bold text-[#0F172A]">{srv.serviceName}</span>
+                                {srv.quantity && srv.quantity > 1 && (
+                                  <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold text-[10px]">
+                                    Qty: {srv.quantity}
+                                  </span>
+                                )}
+                                <Badge variant={srv.status === 'active' ? 'success' : 'neutral'} size="sm">
+                                  {srv.status}
+                                </Badge>
+                                <span className="text-[10px] font-medium text-[#64748B] uppercase px-1.5 py-0.5 bg-[#F1F5F9] rounded">
+                                  {srv.billingFrequency}
+                                </span>
+                              </div>
+                              <p className="text-[#64748B]">
+                                Rate: <strong className="text-[#0F172A]">{formatCurrency(srv.price)}</strong>
+                                {srv.quantity && srv.quantity > 1 && (
+                                  <span> ({srv.quantity} × {formatCurrency(srv.unitPrice || Math.round(srv.price / srv.quantity))})</span>
+                                )}
+                                {' '}· Next Renewal: {formatDate(srv.nextRenewalDate)}
+                              </p>
+                              {srv.domainName && (
+                                <p className="text-[11px] text-[#2563EB]">Domain Credentials: {srv.domainName}</p>
+                              )}
+                              {srv.hostingProvider && (
+                                <p className="text-[11px] text-[#64748B]">Hosting Credentials: {srv.hostingProvider}</p>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditService(srv)}
+                                className="px-2.5 py-1 text-xs font-medium rounded-lg text-[#2563EB] hover:bg-[#EFF6FF] border border-[#BFDBFE] flex items-center gap-1 cursor-pointer transition-colors"
+                                title="Edit Service"
+                              >
+                                <Edit2 className="w-3 h-3" /> Edit
+                              </button>
+                              {srv.billingFrequency !== 'one-time' && (
+                                <button
+                                  onClick={() => onMarkRenewService(srv)}
+                                  className="px-2.5 py-1 text-xs font-medium rounded-lg text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1 cursor-pointer transition-colors"
+                                >
+                                  <RefreshCw className="w-3 h-3" /> Renew
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setServiceToDelete(srv)}
+                                className="p-1 rounded text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer"
+                                title="Delete Service"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {activeProfileTab === 'invoices' && (() => {
+                const clientInvoices = invoices.filter(inv => inv.clientId === selectedClient.id);
+                return (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-semibold text-[#0F172A] uppercase tracking-wider">
+                        Invoices ({clientInvoices.length})
+                      </h4>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        icon={<IndianRupee className="w-3.5 h-3.5" />}
+                        onClick={() => onOpenCreateInvoiceForClient(selectedClient)}
+                      >
+                        Create Invoice
+                      </Button>
+                    </div>
+
+                    {clientInvoices.length === 0 ? (
+                      <div className="p-6 text-center text-xs text-[#64748B] border border-dashed border-[#E2E8F0] rounded-lg">
+                        No invoices created for this client yet.
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs border-collapse">
+                          <thead>
+                            <tr className="border-b border-[#E2E8F0] text-[#64748B]">
+                              <th className="py-2 px-2 font-semibold">Invoice #</th>
+                              <th className="py-2 px-2 font-semibold">Date / Due</th>
+                              <th className="py-2 px-2 font-semibold text-right">Total</th>
+                              <th className="py-2 px-2 font-semibold text-right">Paid</th>
+                              <th className="py-2 px-2 font-semibold text-right">Balance</th>
+                              <th className="py-2 px-2 font-semibold">Status</th>
+                              <th className="py-2 px-2 font-semibold text-right">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#F1F5F9]">
+                            {clientInvoices.map((inv) => (
+                              <tr key={inv.id} className="hover:bg-[#F8FAFC]">
+                                <td className="py-2.5 px-2 font-mono font-semibold text-[#2563EB]">
+                                  {inv.invoiceNumber}
+                                </td>
+                                <td className="py-2.5 px-2 text-[#64748B]">
+                                  {formatDate(inv.issueDate)}
+                                </td>
+                                <td className="py-2.5 px-2 text-right font-medium text-[#0F172A]">
+                                  {formatCurrency(inv.total)}
+                                </td>
+                                <td className="py-2.5 px-2 text-right font-medium text-[#059669]">
+                                  {formatCurrency(inv.amountPaid || 0)}
+                                </td>
+                                <td className="py-2.5 px-2 text-right font-medium text-[#DC2626]">
+                                  {formatCurrency(inv.balanceDue || 0)}
+                                </td>
+                                <td className="py-2.5 px-2">
+                                  <Badge
+                                    variant={
+                                      inv.status === 'paid'
+                                        ? 'success'
+                                        : inv.status === 'partially_paid'
+                                        ? 'warning'
+                                        : inv.status === 'overdue'
+                                        ? 'danger'
+                                        : 'neutral'
+                                    }
+                                    size="sm"
+                                  >
+                                    {inv.status}
+                                  </Badge>
+                                </td>
+                                <td className="py-2.5 px-2 text-right">
+                                  <div className="flex items-center justify-end gap-1">
+                                    <button
+                                      onClick={() => onDownloadInvoicePdf(inv)}
+                                      className="p-1 text-[#2563EB] hover:bg-[#EFF6FF] rounded cursor-pointer"
+                                      title="Download PDF"
+                                    >
+                                      <Download className="w-3.5 h-3.5" />
+                                    </button>
+                                    {inv.balanceDue > 0 && inv.status !== 'paid' && (
+                                      <button
+                                        onClick={() => onOpenRecordPaymentForInvoice(inv)}
+                                        className="p-1 text-[#059669] hover:bg-[#ECFDF5] rounded cursor-pointer"
+                                        title="Record Payment"
+                                      >
+                                        <CreditCard className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {activeProfileTab === 'activity' && (() => {
+                const clientActivities = activityLogs.filter(act => act.clientId === selectedClient.id);
+                return (
+                  <div className="space-y-4">
+                    <h4 className="text-xs font-semibold text-[#0F172A] uppercase tracking-wider">
+                      Chronological Activity Timeline
+                    </h4>
+
+                    {clientActivities.length === 0 ? (
+                      <div className="p-6 text-center text-xs text-[#64748B] border border-dashed border-[#E2E8F0] rounded-lg">
+                        No activity recorded for this client yet.
+                      </div>
+                    ) : (
+                      <div className="space-y-3 relative before:absolute before:inset-0 before:left-3 before:w-0.5 before:bg-[#E2E8F0]">
+                        {clientActivities.map((act) => (
+                          <div key={act.id} className="relative flex items-start gap-3 pl-7">
+                            <span className="absolute left-1.5 top-1.5 w-3.5 h-3.5 rounded-full bg-white border-2 border-[#2563EB]" />
+                            <div className="bg-[#F8FAFC] p-3 rounded-lg border border-[#E2E8F0] flex-1 text-xs">
+                              <div className="flex items-center justify-between">
+                                <span className="font-semibold text-[#0F172A] capitalize">
+                                  {act.actionType.replace('_', ' ')}
+                                </span>
+                                <span className="text-[10px] text-[#94A3B8]">
+                                  {new Date(act.timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+                                </span>
+                              </div>
+                              <p className="text-[#64748B] mt-1">{act.description}</p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <Modal
+        isOpen={isOnboardingOpen}
+        onClose={() => setIsOnboardingOpen(false)}
+        title="Onboard New Agency Client"
+        description="Add client details and assign initial digital services."
+        maxWidth="2xl"
+      >
+        <form onSubmit={handleSaveOnboarding} className="space-y-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Company / Business Name *</label>
+              <input
+                type="text"
+                required
+                value={companyName}
+                onChange={(e) => setCompanyName(e.target.value)}
+                placeholder="e.g. Apex Retail Private Limited"
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Contact Person Name *</label>
+              <input
+                type="text"
+                required
+                value={contactPerson}
+                onChange={(e) => setContactPerson(e.target.value)}
+                placeholder="e.g. Rahul Sharma"
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Email Address *</label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="e.g. rahul@apexretail.in"
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Phone Number *</label>
+              <input
+                type="tel"
+                required
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="e.g. 9826012345"
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">WhatsApp Number (Optional)</label>
+              <input
+                type="tel"
+                value={whatsapp}
+                onChange={(e) => setWhatsapp(e.target.value)}
+                placeholder="Defaults to phone number"
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Onboarding Date</label>
+              <input
+                type="date"
+                value={onboardingDate}
+                onChange={(e) => setOnboardingDate(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-[#0F172A] mb-1">Billing Address (Optional)</label>
+            <textarea
+              rows={2}
+              value={billingAddress}
+              onChange={(e) => setBillingAddress(e.target.value)}
+              placeholder="e.g. 402 Silver Tower, MG Road, Indore - 452001"
+              className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+            />
+          </div>
+
+          {/* Client Credentials & URLs */}
+          <div className="p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0] space-y-2">
+            <span className="font-semibold text-[#0F172A] block">Credentials & URLs</span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input
+                type="text"
+                placeholder="Domain Credentials (e.g. Registrar / DNS)"
+                value={domainCredentials}
+                onChange={(e) => setDomainCredentials(e.target.value)}
+                className="px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs"
+              />
+              <input
+                type="text"
+                placeholder="Hosting Credentials (e.g. AWS / cPanel)"
+                value={hostingCredentials}
+                onChange={(e) => setHostingCredentials(e.target.value)}
+                className="px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input
+                type="text"
+                placeholder="Email Provider (e.g. Google Workspace)"
+                value={emailProvider}
+                onChange={(e) => setEmailProvider(e.target.value)}
+                className="px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs"
+              />
+              <input
+                type="text"
+                placeholder="Website URL"
+                value={websiteUrl}
+                onChange={(e) => setWebsiteUrl(e.target.value)}
+                className="px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-[#0F172A] mb-1">Client Status</label>
+            <select
+              value={clientStatus}
+              onChange={(e) => setClientStatus(e.target.value as 'active' | 'inactive')}
+              className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+            >
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-[#0F172A] mb-1">Internal Notes (Optional)</label>
+            <textarea
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="e.g. Key client introduced by referral, prefers email billing."
+              className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+            />
+          </div>
+
+          <div className="pt-4 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setIsOnboardingOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              loading={submitting}
+            >
+              Save Client
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {editingClient && (
+        <Modal
+          isOpen={isEditOpen}
+          onClose={() => setIsEditOpen(false)}
+          title={`Edit Client: ${editingClient.companyName}`}
+          maxWidth="lg"
+        >
+          <form onSubmit={handleSaveEdit} className="space-y-4 text-xs">
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Company Name</label>
+              <input
+                type="text"
+                required
+                value={editingClient.companyName}
+                onChange={(e) => setEditingClient({ ...editingClient, companyName: e.target.value })}
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Contact Person</label>
+              <input
+                type="text"
+                required
+                value={editingClient.contactPerson}
+                onChange={(e) => setEditingClient({ ...editingClient, contactPerson: e.target.value })}
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Email</label>
+                <input
+                  type="email"
+                  required
+                  value={editingClient.email}
+                  onChange={(e) => setEditingClient({ ...editingClient, email: e.target.value })}
+                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Phone</label>
+                <input
+                  type="tel"
+                  required
+                  value={editingClient.phone}
+                  onChange={(e) => setEditingClient({ ...editingClient, phone: e.target.value })}
+                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">WhatsApp</label>
+                <input
+                  type="tel"
+                  value={editingClient.whatsapp || ''}
+                  onChange={(e) => setEditingClient({ ...editingClient, whatsapp: e.target.value })}
+                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Status</label>
+                <select
+                  value={editingClient.status}
+                  onChange={(e) => setEditingClient({ ...editingClient, status: e.target.value as any })}
+                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                >
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Billing Address</label>
+              <textarea
+                rows={2}
+                value={editingClient.billingAddress || ''}
+                onChange={(e) => setEditingClient({ ...editingClient, billingAddress: e.target.value })}
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              />
+            </div>
+
+            {/* Client Credentials & URLs */}
+            <div className="p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0] space-y-2">
+              <span className="font-semibold text-[#0F172A] block">Credentials & URLs</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="Domain Credentials (e.g. Registrar / DNS)"
+                  value={editingClient.domainCredentials || ''}
+                  onChange={(e) => setEditingClient({ ...editingClient, domainCredentials: e.target.value })}
+                  className="px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs"
+                />
+                <input
+                  type="text"
+                  placeholder="Hosting Credentials (e.g. AWS / cPanel)"
+                  value={editingClient.hostingCredentials || ''}
+                  onChange={(e) => setEditingClient({ ...editingClient, hostingCredentials: e.target.value })}
+                  className="px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="Email Provider (e.g. Google Workspace)"
+                  value={editingClient.emailProvider || ''}
+                  onChange={(e) => setEditingClient({ ...editingClient, emailProvider: e.target.value })}
+                  className="px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs"
+                />
+                <input
+                  type="text"
+                  placeholder="Website URL"
+                  value={editingClient.websiteUrl || ''}
+                  onChange={(e) => setEditingClient({ ...editingClient, websiteUrl: e.target.value })}
+                  className="px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Notes</label>
+              <textarea
+                rows={2}
+                value={editingClient.notes || ''}
+                onChange={(e) => setEditingClient({ ...editingClient, notes: e.target.value })}
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              />
+            </div>
+
+            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={() => setIsEditOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" loading={submitting}>
+                Save Changes
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {selectedClient && (
+        <Modal
+          isOpen={isAddServiceModalOpen}
+          onClose={() => setIsAddServiceModalOpen(false)}
+          title={`Add Subscribed Service: ${selectedClient.companyName}`}
+          maxWidth="md"
+        >
+          <form onSubmit={handleSaveQuickService} className="space-y-4 text-xs">
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Service Category</label>
+              <select
+                value={newServiceCategory}
+                onChange={(e) => {
+                  setNewServiceCategory(e.target.value);
+                  const selectedCat = categories.find(c => c.id === e.target.value);
+                  if (selectedCat) {
+                    setNewServiceName(selectedCat.name);
+                    if (selectedCat.defaultFrequency) {
+                      setNewServiceFreq(selectedCat.defaultFrequency);
+                    }
+                  }
+                }}
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              >
+                {categories.filter(c => c.active !== false).map(c => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Service Name *</label>
+              <input
+                type="text"
+                required
+                value={newServiceName}
+                onChange={(e) => setNewServiceName(e.target.value)}
+                placeholder="e.g. Website Hosting (High Performance SSD)"
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Billing Frequency</label>
+                <select
+                  value={newServiceFreq}
+                  onChange={(e) => setNewServiceFreq(e.target.value as BillingFrequency)}
+                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                >
+                  <option value="yearly">Yearly</option>
+                  <option value="monthly">Monthly</option>
+                  <option value="quarterly">Quarterly</option>
+                  <option value="half-yearly">Half-yearly</option>
+                  <option value="one-time">One-time</option>
+                  <option value="custom">Custom</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">
+                  Quantity
+                </label>
+                <div className="flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => handleQuickQuantityChange(Math.max(1, newServiceQuantity - 1))}
+                    className="px-3 py-2 bg-[#F1F5F9] border border-r-0 border-[#E2E8F0] rounded-l-lg hover:bg-[#E2E8F0] text-[#0F172A] font-bold text-sm cursor-pointer"
+                  >
+                    −
+                  </button>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={newServiceQuantity}
+                    onChange={(e) => handleQuickQuantityChange(Math.max(1, parseInt(e.target.value) || 1))}
+                    className="w-full px-2 py-2 text-center bg-white border-y border-[#E2E8F0] focus:outline-none focus:ring-1 focus:ring-[#2563EB] font-bold text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleQuickQuantityChange(newServiceQuantity + 1)}
+                    className="px-3 py-2 bg-[#F1F5F9] border border-l-0 border-[#E2E8F0] rounded-r-lg hover:bg-[#E2E8F0] text-[#0F172A] font-bold text-sm cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">
+                  Unit Price (₹ / unit) *
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  required
+                  value={newServiceUnitPrice}
+                  onChange={(e) => handleQuickUnitPriceChange(e.target.value)}
+                  placeholder="e.g. 1500"
+                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none font-medium"
+                />
+              </div>
+            </div>
+
+            {/* Pricing Auto-Calculation Card */}
+            <div className="p-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg flex items-center justify-between text-xs">
+              <div className="space-y-0.5">
+                <span className="font-semibold text-[#1E40AF]">Calculated Total Price:</span>
+                <p className="text-[11px] text-[#2563EB]">
+                  {newServiceQuantity} {newServiceQuantity === 1 ? 'item / seat' : 'items / seats'} × ₹{Number(newServiceUnitPrice || 0).toLocaleString('en-IN')}
+                  {newServiceFreq !== 'one-time' ? ` / ${newServiceFreq}` : ''}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] text-[#64748B]">Total (₹):</span>
+                <input
+                  type="number"
+                  min="0"
+                  required
+                  value={newServicePrice}
+                  onChange={(e) => handleQuickTotalPriceChange(e.target.value)}
+                  className="w-28 px-2.5 py-1 bg-white border border-[#BFDBFE] rounded-md font-bold text-[#1E40AF] text-right focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                />
+              </div>
+            </div>
+
+            {newServiceFreq !== 'one-time' && (
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Next Renewal Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={newServiceRenewalDate}
+                  onChange={(e) => setNewServiceRenewalDate(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                />
+              </div>
+            )}
+
+            {/* Description / Scope */}
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Description / Scope</label>
+              <textarea
+                rows={2}
+                value={newServiceDescription}
+                onChange={(e) => setNewServiceDescription(e.target.value)}
+                placeholder="Scope of work, inclusions, specifications"
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              />
+            </div>
+
+            {serviceModalError && (
+              <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded-lg text-xs text-[#DC2626] font-medium">
+                {serviceModalError}
+              </div>
+            )}
+
+            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={() => setIsAddServiceModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" loading={submitting}>
+                Save Service
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* MODAL: Edit Service for Client */}
+      {editingService && (
+        <Modal
+          isOpen={isEditServiceModalOpen}
+          onClose={() => {
+            if (!submitting) {
+              setIsEditServiceModalOpen(false);
+              setEditingService(null);
+            }
+          }}
+          title={`Edit Service: ${editingService.serviceName}`}
+          description={`Client: ${selectedClient?.companyName || editingService.clientName}`}
+          maxWidth="lg"
+        >
+          <form onSubmit={handleSaveEditService} className="space-y-4 text-xs">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Service Category</label>
+                <select
+                  value={editingService.serviceCategoryId}
+                  onChange={(e) => {
+                    const catId = e.target.value;
+                    const cat = categories.find(c => c.id === catId);
+                    setEditingService({
+                      ...editingService,
+                      serviceCategoryId: catId,
+                      serviceName: cat ? cat.name : editingService.serviceName,
+                    });
+                  }}
+                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                >
+                  {categories.filter((c) => c.active !== false || c.id === editingService.serviceCategoryId).map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Service Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={editingService.serviceName}
+                  onChange={(e) => setEditingService({ ...editingService, serviceName: e.target.value })}
+                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Billing Frequency</label>
+                <select
+                  value={editingService.billingFrequency}
+                  onChange={(e) => setEditingService({ ...editingService, billingFrequency: e.target.value as BillingFrequency })}
+                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                >
+                  <option value="yearly">Yearly</option>
+                  <option value="monthly">Monthly</option>
+                  <option value="quarterly">Quarterly</option>
+                  <option value="half-yearly">Half-yearly</option>
+                  <option value="one-time">One-time</option>
+                  <option value="custom">Custom</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Quantity</label>
+                <div className="flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => handleEditQuantityChange(Math.max(1, (editingService.quantity || 1) - 1))}
+                    className="px-3 py-2 bg-[#F1F5F9] border border-r-0 border-[#E2E8F0] rounded-l-lg hover:bg-[#E2E8F0] text-[#0F172A] font-bold text-sm cursor-pointer"
+                  >
+                    −
+                  </button>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={editingService.quantity || 1}
+                    onChange={(e) => handleEditQuantityChange(Math.max(1, parseInt(e.target.value) || 1))}
+                    className="w-full px-2 py-2 text-center bg-white border-y border-[#E2E8F0] focus:outline-none focus:ring-1 focus:ring-[#2563EB] font-bold text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleEditQuantityChange((editingService.quantity || 1) + 1)}
+                    className="px-3 py-2 bg-[#F1F5F9] border border-l-0 border-[#E2E8F0] rounded-r-lg hover:bg-[#E2E8F0] text-[#0F172A] font-bold text-sm cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Unit Price (₹ / unit) *</label>
+                <input
+                  type="number"
+                  min="0"
+                  required
+                  value={editingService.unitPrice ?? Math.round((editingService.price || 0) / (editingService.quantity || 1))}
+                  onChange={(e) => handleEditUnitPriceChange(Number(e.target.value) || 0)}
+                  placeholder="e.g. 1500"
+                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none font-medium"
+                />
+              </div>
+            </div>
+
+            {/* Pricing Auto-Calculation Card */}
+            <div className="p-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg flex items-center justify-between text-xs">
+              <div className="space-y-0.5">
+                <span className="font-semibold text-[#1E40AF]">Total Service Price:</span>
+                <p className="text-[11px] text-[#2563EB]">
+                  {editingService.quantity || 1} {(editingService.quantity || 1) === 1 ? 'item / seat' : 'items / seats'} × ₹{Number(editingService.unitPrice ?? Math.round((editingService.price || 0) / (editingService.quantity || 1))).toLocaleString('en-IN')}
+                  {editingService.billingFrequency !== 'one-time' ? ` / ${editingService.billingFrequency}` : ''}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] text-[#64748B]">Total (₹):</span>
+                <input
+                  type="number"
+                  min="0"
+                  required
+                  value={editingService.price}
+                  onChange={(e) => handleEditTotalPriceChange(Number(e.target.value) || 0)}
+                  className="w-28 px-2.5 py-1 bg-white border border-[#BFDBFE] rounded-md font-bold text-[#1E40AF] text-right focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Status</label>
+                <select
+                  value={editingService.status}
+                  onChange={(e) => setEditingService({ ...editingService, status: e.target.value as ServiceStatus })}
+                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                >
+                  <option value="active">Active</option>
+                  <option value="paused">Paused</option>
+                  <option value="cancelled">Cancelled</option>
+                  <option value="completed">Completed</option>
+                </select>
+              </div>
+
+              {editingService.billingFrequency !== 'one-time' && (
+                <div>
+                  <label className="block font-semibold text-[#0F172A] mb-1">Next Renewal Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={editingService.nextRenewalDate || ''}
+                    onChange={(e) => setEditingService({ ...editingService, nextRenewalDate: e.target.value })}
+                    className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Description / Scope</label>
+              <textarea
+                rows={2}
+                value={editingService.description || ''}
+                onChange={(e) => setEditingService({ ...editingService, description: e.target.value })}
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              />
+            </div>
+
+            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setIsEditServiceModalOpen(false);
+                  setEditingService(null);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" loading={submitting}>
+                Save Changes
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Delete Client In-App Confirmation Modal (Does not use window.confirm which fails in sandboxed iframes) */}
+      {clientToDelete && (
+        <Modal
+          isOpen={true}
+          onClose={() => {
+            if (!isDeleting) {
+              setClientToDelete(null);
+              setDeleteError(null);
+            }
+          }}
+          title="Delete Client"
+          description="Permanent removal from database"
+          maxWidth="md"
+        >
+          <div className="space-y-4">
+            <div className="p-3.5 bg-[#FEF2F2] border border-[#FECACA] rounded-xl flex items-start gap-3">
+              <div className="p-2 rounded-full bg-[#FEE2E2] text-[#DC2626] shrink-0 mt-0.5">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="text-xs space-y-1">
+                <p className="font-bold text-[#991B1B] text-sm">
+                  Permanently delete "{clientToDelete.companyName}"?
+                </p>
+                <p className="text-[#B91C1C] leading-relaxed">
+                  This will permanently delete this client record from Cloud Firestore along with all registered services. This action cannot be undone.
+                </p>
+              </div>
+            </div>
+
+            {deleteError && (
+              <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded-lg text-xs text-[#DC2626]">
+                {deleteError}
+              </div>
+            )}
+
+            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={isDeleting}
+                onClick={() => {
+                  setClientToDelete(null);
+                  setDeleteError(null);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                loading={isDeleting}
+                icon={<Trash2 className="w-4 h-4" />}
+                onClick={handleConfirmDelete}
+              >
+                Yes, Delete Client
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Delete Service In-App Confirmation Modal */}
+      {serviceToDelete && (
+        <Modal
+          isOpen={true}
+          onClose={() => {
+            if (!isDeletingService) setServiceToDelete(null);
+          }}
+          title="Delete Service"
+          description="Remove service subscription"
+          maxWidth="md"
+        >
+          <div className="space-y-4">
+            <div className="p-3.5 bg-[#FEF2F2] border border-[#FECACA] rounded-xl flex items-start gap-3">
+              <div className="p-2 rounded-full bg-[#FEE2E2] text-[#DC2626] shrink-0 mt-0.5">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="text-xs space-y-1">
+                <p className="font-bold text-[#991B1B] text-sm">
+                  Remove "{serviceToDelete.serviceName}"?
+                </p>
+                <p className="text-[#B91C1C] leading-relaxed">
+                  This service will be permanently deleted from this client's subscribed services.
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={isDeletingService}
+                onClick={() => setServiceToDelete(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                loading={isDeletingService}
+                icon={<Trash2 className="w-4 h-4" />}
+                onClick={handleConfirmDeleteService}
+              >
+                Yes, Delete Service
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Client Messaging Modal */}
+      {messagingClient && (
+        <SendMessageModal
+          isOpen={!!messagingClient}
+          onClose={() => setMessagingClient(null)}
+          operationId="client_welcome"
+          availableOperations={[
+            { id: 'client_welcome', label: 'Client Onboarding Welcome' },
+          ]}
+          recipientName={messagingClient.contactPerson || messagingClient.companyName}
+          recipientPhone={messagingClient.whatsapp || messagingClient.phone}
+          recipientEmail={messagingClient.email}
+          data={{
+            client_name: messagingClient.companyName,
+            contact_person: messagingClient.contactPerson,
+            onboarding_date: formatDate(messagingClient.onboardingDate),
+          }}
+        />
+      )}
+
+      {/* Direct Gmail Email Modal */}
+      {emailTargetClient && isClientEmailModalOpen && (
+        <SendGmailModal
+          isOpen={isClientEmailModalOpen}
+          onClose={() => {
+            setIsClientEmailModalOpen(false);
+            setEmailTargetClient(null);
+          }}
+          recipientEmail={emailTargetClient.email || ''}
+          recipientName={emailTargetClient.contactPerson || emailTargetClient.companyName}
+          recipientPhone={emailTargetClient.whatsapp || emailTargetClient.phone}
+          entityType="client"
+          entityName={emailTargetClient.companyName}
+          templateData={{
+            client_name: emailTargetClient.companyName,
+            contact_person: emailTargetClient.contactPerson,
+            onboarding_date: formatDate(emailTargetClient.onboardingDate),
+          }}
+          companySettings={companySettings || DEFAULT_COMPANY_SETTINGS}
+          onEmailSent={async (sentDetails) => {
+            try {
+              await logActivity({
+                actionType: 'client_updated',
+                description: `Sent direct email via Gmail to ${sentDetails.recipientName} (${sentDetails.recipientEmail}): "${sentDetails.subject}"`,
+              });
+            } catch (e) {
+              console.warn('Failed to log client email activity:', e);
+            }
+            setActionFeedback({
+              message: `Email successfully sent to ${sentDetails.recipientEmail} via Gmail.`,
+              type: 'success',
+            });
+            setTimeout(() => setActionFeedback(null), 4000);
+          }}
+        />
+      )}
+    </div>
+  );
+};

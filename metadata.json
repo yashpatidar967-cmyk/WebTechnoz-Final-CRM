@@ -1,0 +1,6 @@
+{
+  "name": "WebTechnoz CRM",
+  "description": "Production CRM for WebTechnoz digital agency managing clients, services, renewals, automated reminders, invoicing, and payments.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,12 @@
+# WebTechnoz CRM — AI & Developer Rules
+
+1. FIRESTORE DATABASE ID IS LOCKED:
+   - Always connect to: 'ai-studio-51bb41cb-9655-452f-85bd-4364ad008fc0'
+   - Project: 'midyear-yew-dxjsq'
+   - NEVER use '(default)' database.
+   - NEVER reset or re-seed collections.
+
+2. ZERO DATA LOSS:
+   - On network / quota blip, preserve cached localStorage data.
+   - Never clear client, invoice, service, or payment lists.
+   - Use soft-deletion (status: 'archived').

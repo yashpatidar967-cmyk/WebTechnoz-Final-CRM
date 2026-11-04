@@ -1,0 +1,104 @@
+/**
+ * Converts a number to words according to the Indian numbering system (Lakhs, Crores).
+ * Example: 75250 -> "Seventy-Five Thousand Two Hundred Fifty Rupees Only"
+ */
+export function numberToIndianWords(amount: number): string {
+  if (!amount || isNaN(amount) || amount === 0) {
+    return 'Zero Rupees Only';
+  }
+
+  const rounded = Math.round(amount);
+  const ones = [
+    '',
+    'One',
+    'Two',
+    'Three',
+    'Four',
+    'Five',
+    'Six',
+    'Seven',
+    'Eight',
+    'Nine',
+    'Ten',
+    'Eleven',
+    'Twelve',
+    'Thirteen',
+    'Fourteen',
+    'Fifteen',
+    'Sixteen',
+    'Seventeen',
+    'Eighteen',
+    'Nineteen',
+  ];
+
+  const tens = [
+    '',
+    '',
+    'Twenty',
+    'Thirty',
+    'Forty',
+    'Fifty',
+    'Sixty',
+    'Seventy',
+    'Eighty',
+    'Ninety',
+  ];
+
+  function convertTwoDigits(n: number): string {
+    if (n < 20) return ones[n];
+    const t = Math.floor(n / 10);
+    const o = n % 10;
+    return tens[t] + (o > 0 ? ' ' + ones[o] : '');
+  }
+
+  function convertThreeDigits(n: number): string {
+    let str = '';
+    const h = Math.floor(n / 100);
+    const rem = n % 100;
+    if (h > 0) {
+      str += ones[h] + ' Hundred';
+      if (rem > 0) str += ' and ';
+    }
+    if (rem > 0) {
+      str += convertTwoDigits(rem);
+    }
+    return str;
+  }
+
+  let num = rounded;
+  let words = '';
+
+  const crores = Math.floor(num / 10000000);
+  num %= 10000000;
+
+  const lakhs = Math.floor(num / 100000);
+  num %= 100000;
+
+  const thousands = Math.floor(num / 1000);
+  num %= 1000;
+
+  const hundreds = num;
+
+  if (crores > 0) {
+    words += convertTwoDigits(crores) + ' Crore ';
+  }
+  if (lakhs > 0) {
+    words += convertTwoDigits(lakhs) + ' Lakh ';
+  }
+  if (thousands > 0) {
+    words += convertTwoDigits(thousands) + ' Thousand ';
+  }
+  if (hundreds > 0) {
+    words += convertThreeDigits(hundreds) + ' ';
+  }
+
+  return words.trim() + ' Rupees Only';
+}
+
+export function formatINR(val: number): string {
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  }).format(val || 0);
+}

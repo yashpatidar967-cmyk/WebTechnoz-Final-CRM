@@ -1,0 +1,224 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   Centralized Theme Semantic Tokens (Light & Dark)
+   ========================================================================== */
+
+:root, [data-theme="light"] {
+  --bg-primary: #F8FAFC;
+  --bg-sidebar: #FFFFFF;
+  --bg-header: #FFFFFF;
+  --bg-card: #FFFFFF;
+  --bg-elevated: #FFFFFF;
+  --bg-input: #FFFFFF;
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+  --border-color: #E2E8F0;
+  --accent-primary: #2563EB;
+  --accent-hover: #1D4ED8;
+  --accent-selected: #EFF6FF;
+  --status-success: #16A34A;
+  --status-warning: #D97706;
+  --color-danger: #DC2626;
+
+  color-scheme: light;
+}
+
+.dark, [data-theme="dark"] {
+  --bg-primary: #0B1220;
+  --bg-sidebar: #111827;
+  --bg-header: #111827;
+  --bg-card: #1E293B;
+  --bg-elevated: #253247;
+  --bg-input: #172235;
+  --text-primary: #F8FAFC;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
+  --border-color: #334155;
+  --accent-primary: #3B82F6;
+  --accent-hover: #2563EB;
+  --accent-selected: #1E3A5F;
+  --status-success: #22C55E;
+  --status-warning: #F59E0B;
+  --color-danger: #EF4444;
+
+  color-scheme: dark;
+}
+
+/* ==========================================================================
+   Base Styles & Typography
+   ========================================================================== */
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  color: var(--text-primary);
+  background-color: var(--bg-primary);
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.dark body {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+/* Ensure Headings are always clearly visible in both light and dark mode */
+h1 {
+  color: var(--text-primary);
+}
+
+h2, h3, h4, h5, h6 {
+  color: var(--text-primary);
+}
+
+.dark h1,
+[data-theme="dark"] h1,
+.dark div#root > div > div > main > div > div > div > h1,
+[data-theme="dark"] div#root > div > div > main > div > div > div > h1,
+.dark h1[class*="text-"],
+[data-theme="dark"] h1[class*="text-"] {
+  color: #FFFFFF !important;
+}
+
+.dark h2,
+.dark h3,
+.dark h4,
+.dark h5,
+.dark h6,
+[data-theme="dark"] h2,
+[data-theme="dark"] h3,
+[data-theme="dark"] h4,
+[data-theme="dark"] h5,
+[data-theme="dark"] h6 {
+  color: var(--text-primary);
+}
+
+/* ==========================================================================
+   Centralized Theme Fallback Synchronizations
+   ========================================================================== */
+
+.dark .bg-white {
+  background-color: var(--bg-card);
+}
+
+.dark .bg-\[\#F8FAFC\] {
+  background-color: var(--bg-primary);
+}
+
+.dark .bg-\[\#F1F5F9\] {
+  background-color: var(--bg-elevated);
+}
+
+.dark .text-\[\#0F172A\],
+.dark .text-\[\#111827\] {
+  color: var(--text-primary);
+}
+
+.dark .text-\[\#475569\],
+.dark .text-\[\#334155\] {
+  color: var(--text-secondary);
+}
+
+.dark .text-\[\#64748B\] {
+  color: var(--text-muted);
+}
+
+.dark .border-\[\#E2E8F0\],
+.dark .border-\[\#F1F5F9\],
+.dark .border-\[\#CBD5E1\] {
+  border-color: var(--border-color);
+}
+
+.dark .divide-\[\#F1F5F9\] > :not([hidden]) ~ :not([hidden]),
+.dark .divide-\[\#E2E8F0\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--border-color);
+}
+
+.dark .hover\:bg-\[\#F8FAFC\]:hover,
+.dark .hover\:bg-\[\#F1F5F9\]:hover {
+  background-color: var(--bg-elevated);
+}
+
+.dark .hover\:bg-\[\#EFF6FF\]:hover {
+  background-color: var(--accent-selected);
+}
+
+/* Synchronize Forms, Inputs, Textareas, and Selects in Dark Mode */
+.dark input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="submit"]):not([type="button"]),
+.dark select,
+.dark textarea {
+  background-color: var(--bg-input);
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: var(--text-muted);
+}
+
+.dark input:focus,
+.dark select:focus,
+.dark textarea:focus {
+  background-color: var(--bg-input);
+  border-color: var(--accent-primary);
+}
+
+/* ==========================================================================
+   Recharts Dark Mode Adaptations
+   ========================================================================== */
+.dark .recharts-default-tooltip {
+  background-color: var(--bg-card) !important;
+  border-color: var(--border-color) !important;
+  color: var(--text-primary) !important;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5) !important;
+}
+
+.dark .recharts-tooltip-item {
+  color: var(--text-primary) !important;
+}
+
+.dark .recharts-tooltip-label {
+  color: var(--text-muted) !important;
+}
+
+.dark .recharts-cartesian-grid-horizontal line,
+.dark .recharts-cartesian-grid-vertical line {
+  stroke: var(--border-color) !important;
+}
+
+.dark .recharts-legend-item-text {
+  color: var(--text-secondary) !important;
+}
+
+.dark .recharts-text {
+  fill: var(--text-muted) !important;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+.dark ::-webkit-scrollbar-track {
+  background: #0f172a;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 3px;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
