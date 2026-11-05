@@ -24,7 +24,7 @@ export const DEFAULT_HRMS_POLICY: HRMSPolicy = {
   monthlyAccrualRate: 1.5,
   maxCarryForward: 10,
   weeklyOffDays: [0], // Sunday
-  standardDailyHours: 8,
+  standardDailyHours: 9,
   standardMonthlyWorkingDays: 26,
   halfDayMultiplier: 0.5,
   holidayPayable: true,

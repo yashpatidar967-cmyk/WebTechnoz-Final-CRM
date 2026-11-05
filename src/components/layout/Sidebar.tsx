@@ -23,6 +23,9 @@ import {
   Sparkles,
   CalendarCheck,
   Clock,
+  Calendar,
+  Hourglass,
+  Sliders,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -113,7 +116,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'hrms', label: 'Employee Directory', icon: Users },
         { id: 'hrms-attendance', label: 'Attendance', icon: CalendarCheck },
         { id: 'hrms-leaves', label: 'Leave Management', icon: Clock },
+        { id: 'hrms-holidays', label: 'Holiday Calendar', icon: Calendar },
+        { id: 'hrms-overtime', label: 'Overtime', icon: Hourglass },
         { id: 'hrms-payroll', label: 'Payroll & Slips', icon: IndianRupee },
+        { id: 'hrms-reports', label: 'HR Analytics', icon: BarChart3 },
+        { id: 'hrms-policies', label: 'HR Policies', icon: Sliders },
       ],
     },
     {

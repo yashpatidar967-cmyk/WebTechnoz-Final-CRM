@@ -69,7 +69,7 @@ export function calculateEmployeePayroll(
   const scheduledWorkingDays = Math.max(1, calendarDays - weeklyOffs - publicHolidays);
 
   const standardWorkingDays = employee.standardWorkingDays || policy.standardMonthlyWorkingDays || 26;
-  const standardDailyHours = employee.standardDailyHours || policy.standardDailyHours || 8;
+  const standardDailyHours = employee.standardDailyHours || policy.standardDailyHours || 9;
   const baseSalary = employee.monthlyBaseSalary || 0;
 
   const dailyRate = Math.round(baseSalary / standardWorkingDays);

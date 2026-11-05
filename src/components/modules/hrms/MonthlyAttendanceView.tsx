@@ -123,7 +123,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
 
   const [correctionStatus, setCorrectionStatus] = useState<AttendanceStatus>('P');
   const [correctionReason, setCorrectionReason] = useState('');
-  const [correctionHours, setCorrectionHours] = useState(8);
+  const [correctionHours, setCorrectionHours] = useState(9);
   const [correctionOvertime, setCorrectionOvertime] = useState(0);
 
   // Mark Day For All Modal State
@@ -217,7 +217,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
             employeeId: emp.id,
             date: d.dateStr,
             status: 'P',
-            workedHours: 8,
+            workedHours: 9,
             notes: 'Bulk marked Present by Admin',
             updatedAt: new Date().toISOString(),
           });
@@ -305,7 +305,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
         employeeId: emp.id,
         date: bulkDayDate,
         status: bulkDayStatus,
-        workedHours: bulkDayStatus === 'P' || bulkDayStatus === 'WFH' || bulkDayStatus === 'OD' ? 8 : bulkDayStatus === 'HD' ? 4 : 0,
+        workedHours: bulkDayStatus === 'P' || bulkDayStatus === 'WFH' || bulkDayStatus === 'OD' ? 9 : bulkDayStatus === 'HD' ? 4.5 : 0,
         notes: bulkDayNote || `Marked ${bulkDayStatus} by Admin`,
         updatedAt: new Date().toISOString(),
       });
@@ -333,7 +333,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
     });
     setCorrectionStatus(rec ? rec.status : 'P');
     setCorrectionReason('');
-    setCorrectionHours(rec ? rec.workedHours ?? 8 : 8);
+    setCorrectionHours(rec ? rec.workedHours ?? 9 : 9);
     setCorrectionOvertime(rec ? rec.overtimeHours ?? 0 : 0);
   };
 
@@ -364,7 +364,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
         correctionStatus === 'P' || correctionStatus === 'WFH' || correctionStatus === 'OD'
           ? correctionHours
           : correctionStatus === 'HD'
-          ? 4
+          ? 4.5
           : 0,
       overtimeHours: correctionOvertime,
       correctionReason: correctionReason || 'Updated by Administrator',

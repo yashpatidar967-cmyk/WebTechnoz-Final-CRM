@@ -165,7 +165,7 @@ export async function recordAdminLeave(params: {
         employeeId: params.employeeId,
         date: dateStr,
         status: isPaid ? (params.isHalfDay ? 'HD' : 'PL') : 'UL',
-        workedHours: params.isHalfDay ? 4 : 0,
+        workedHours: params.isHalfDay ? 4.5 : 0,
         notes: `Recorded leave: ${params.reason}`,
         updatedAt: new Date().toISOString(),
       };
@@ -250,7 +250,7 @@ export async function revertAdminLeave(
         employeeId: leave.employeeId,
         date: dateStr,
         status: 'P',
-        workedHours: 8,
+        workedHours: 9,
         notes: `Reverted leave restored to Present`,
         updatedAt: new Date().toISOString(),
       };

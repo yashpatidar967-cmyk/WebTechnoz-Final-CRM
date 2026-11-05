@@ -120,21 +120,28 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
       </div>
 
       {/* Navigation Sub-Tabs Bar */}
-      <div className="bg-white dark:bg-[#1E293B] p-1.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs overflow-x-auto flex items-center gap-1">
+      <div
+        role="tablist"
+        aria-label="HRMS Modules"
+        className="bg-white dark:bg-[#1E293B] p-1.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs overflow-x-auto flex items-center gap-1.5 relative z-10"
+      >
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
           return (
             <button
               key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
               onClick={() => handleTabChange(tab.id)}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer select-none outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                 isActive
-                  ? 'bg-blue-600 text-white shadow-2xs'
+                  ? 'bg-blue-600 text-white shadow-2xs font-bold'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
-              <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-slate-500'}`} />
+              <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-slate-500 dark:text-slate-400'}`} />
               <span>{tab.label}</span>
             </button>
           );

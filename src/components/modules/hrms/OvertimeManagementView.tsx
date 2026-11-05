@@ -67,7 +67,7 @@ export const OvertimeManagementView: React.FC<OvertimeManagementViewProps> = ({
   // Hourly rate calculation helper
   const calculateRate = (emp: HRMSEmployee) => {
     const standardDays = emp.standardWorkingDays || policy.standardMonthlyWorkingDays || 26;
-    const dailyHours = emp.standardDailyHours || policy.standardDailyHours || 8;
+    const dailyHours = emp.standardDailyHours || policy.standardDailyHours || 9;
     return emp.monthlyBaseSalary / (standardDays * dailyHours);
   };
 

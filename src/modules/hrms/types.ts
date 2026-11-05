@@ -22,7 +22,7 @@ export interface HRMSEmployee {
   monthlyBaseSalary: number;
   salaryEffectiveDate: string; // YYYY-MM-DD
   standardWorkingDays: number; // e.g. 26
-  standardDailyHours: number; // e.g. 8
+  standardDailyHours: number; // e.g. 9
   overtimeEligible: boolean;
   overtimeMultiplier: number; // e.g. 1.5
   paidLeaveEntitlement: number; // e.g. 18
@@ -259,7 +259,7 @@ export interface HRMSPolicy {
   monthlyAccrualRate: number; // 1.5
   maxCarryForward: number; // 10
   weeklyOffDays: number[]; // [0] for Sunday, or [0, 6] for Sun & Sat
-  standardDailyHours: number; // 8
+  standardDailyHours: number; // 9
   standardMonthlyWorkingDays: number; // 26
   halfDayMultiplier: number; // 0.5
   holidayPayable: boolean; // true
