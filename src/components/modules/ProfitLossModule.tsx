@@ -4,7 +4,6 @@ import {
   Plus,
   Calendar,
   IndianRupee,
-  Briefcase,
   Users,
   FileText,
   Edit2,
@@ -205,36 +204,6 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
 
   const finalNetProfit = totalRevenue - projectExpenses - otherExpenses - salaries;
 
-  // Service-wise profit calculation
-  const serviceRevenueMap: Record<string, number> = {};
-  const serviceCostMap: Record<string, number> = {};
-
-  activeExpenses
-    .filter((e) => e.type === 'project' && e.serviceId)
-    .forEach((e) => {
-      const sId = e.serviceId!;
-      serviceCostMap[sId] = (serviceCostMap[sId] || 0) + e.amount;
-    });
-
-  activePayments.filter(p => p.type !== 'refund').forEach((p) => {
-    const inv = invoices.find((i) => i.id === p.invoiceId);
-    if (!inv) return;
-
-    inv.items?.forEach((item) => {
-      const matchedService = services.find(
-        (s) =>
-          s.clientId === inv.clientId &&
-          (item.description.toLowerCase().includes(s.serviceName.toLowerCase()) ||
-            s.serviceName.toLowerCase().includes(item.description.toLowerCase()))
-      );
-
-      if (matchedService) {
-        const itemShare = inv.total > 0 ? (item.total / inv.total) * p.amount : p.amount;
-        serviceRevenueMap[matchedService.id] = (serviceRevenueMap[matchedService.id] || 0) + itemShare;
-      }
-    });
-  });
-
   const displayedExpenses = expenses.filter((e) => {
     const eDate = e.expenseDate || '';
     const matchesMonth = selectedMonth === 'all' || eDate.startsWith(selectedMonth);
@@ -248,20 +217,6 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
     if (filter === 'salary') return type === 'salary';
     return true;
   }
-
-  const clientServicesList = services.map((s) => {
-    const client = clients.find((c) => c.id === s.clientId);
-    const rev = Math.round(serviceRevenueMap[s.id] || 0);
-    const cost = serviceCostMap[s.id] || 0;
-    const profit = rev - cost;
-    return {
-      ...s,
-      clientName: client?.companyName || s.clientName,
-      revenueReceived: rev,
-      projectCost: cost,
-      profit,
-    };
-  });
 
   return (
     <div className="space-y-6">
@@ -351,53 +306,7 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
         </div>
       </div>
 
-      {/* Service-Wise Profit Table */}
-      <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xs overflow-hidden">
-        <div className="p-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-          <div className="flex items-center gap-2">
-            <Briefcase className="w-4 h-4 text-[#2563EB]" />
-            <h2 className="text-sm font-semibold text-[#0F172A]">Service-Wise Profit Breakdown</h2>
-          </div>
-          <span className="text-xs text-[#64748B]">Revenue from invoice payments minus direct project costs</span>
-        </div>
 
-        <div className="overflow-x-auto">
-          {clientServicesList.length === 0 ? (
-            <div className="p-8 text-center text-xs text-[#64748B]">
-              No active client services found.
-            </div>
-          ) : (
-            <table className="w-full min-w-[550px] text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
-                  <th className="py-3 px-4 font-semibold">Client Name</th>
-                  <th className="py-3 px-4 font-semibold">Service Name</th>
-                  <th className="py-3 px-3 font-semibold text-right">Revenue Received</th>
-                  <th className="py-3 px-3 font-semibold text-right">Project Cost</th>
-                  <th className="py-3 px-4 font-semibold text-right">Profit (₹)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F1F5F9]">
-                {clientServicesList.map((cs) => (
-                  <tr key={cs.id} className="hover:bg-[#F8FAFC] transition-colors">
-                    <td className="py-3 px-4 font-medium text-[#0F172A]">{cs.clientName}</td>
-                    <td className="py-3 px-4 text-[#475569]">{cs.serviceName}</td>
-                    <td className="py-3 px-3 text-right font-medium text-[#059669]">
-                      {formatCurrency(cs.revenueReceived)}
-                    </td>
-                    <td className="py-3 px-3 text-right font-medium text-[#DC2626]">
-                      {formatCurrency(cs.projectCost)}
-                    </td>
-                    <td className={`py-3 px-4 text-right font-bold ${cs.profit >= 0 ? 'text-[#059669]' : 'text-[#DC2626]'}`}>
-                      {formatCurrency(cs.profit)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </div>
 
       {/* Expense List Table */}
       <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xs overflow-hidden">

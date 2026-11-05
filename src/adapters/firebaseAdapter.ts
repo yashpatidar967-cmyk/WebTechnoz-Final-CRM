@@ -325,7 +325,11 @@ export class FirebaseAdapter implements ICRMRepository {
         const invSnap = await tx.get(invRef);
         if (!invSnap.exists()) throw new Error('Invoice not found');
         const inv = invSnap.data() as Invoice;
-        const newPaid = (inv.amountPaid || 0) + payment.amount;
+        const currentPaid = inv.amountPaid || 0;
+        // If invoice was already created with status paid for this exact amount, avoid doubling
+        const newPaid = (currentPaid >= inv.total && currentPaid === payment.amount)
+          ? payment.amount
+          : Math.min(inv.total, currentPaid + payment.amount);
         const newBal = Math.max(0, inv.total - newPaid);
         const newStatus = newBal === 0 ? 'paid' : 'partially_paid';
 

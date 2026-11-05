@@ -564,7 +564,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                     </td>
 
                     <td className="py-3.5 px-3 text-right font-medium text-[#059669]">
-                      {formatCurrency(inv.amountPaid || 0)}
+                      {formatCurrency(Math.min(inv.total, inv.amountPaid || 0))}
                     </td>
 
                     <td className="py-3.5 px-3 text-right font-bold text-[#DC2626]">

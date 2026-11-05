@@ -16,15 +16,7 @@ import {
   MessageSquare,
   X,
   IndianRupee,
-  BarChart3,
-  Target,
-  Layers,
-  Activity,
-  Sparkles,
   CalendarCheck,
-  Clock,
-  Calendar,
-  Hourglass,
   Sliders,
 } from 'lucide-react';
 
@@ -65,7 +57,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
     invoices: true,
     finance: true,
     hrms: true,
-    reporting: true,
     system: true,
   });
 
@@ -114,29 +105,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'HR & Payroll Management',
       items: [
         { id: 'hrms', label: 'Employee Directory', icon: Users },
-        { id: 'hrms-attendance', label: 'Attendance', icon: CalendarCheck },
-        { id: 'hrms-leaves', label: 'Leave Management', icon: Clock },
-        { id: 'hrms-holidays', label: 'Holiday Calendar', icon: Calendar },
-        { id: 'hrms-overtime', label: 'Overtime', icon: Hourglass },
+        { id: 'hrms-attendance', label: 'Attendance & Leaves', icon: CalendarCheck },
         { id: 'hrms-payroll', label: 'Payroll & Slips', icon: IndianRupee },
-        { id: 'hrms-reports', label: 'HR Analytics', icon: BarChart3 },
-        { id: 'hrms-policies', label: 'HR Policies', icon: Sliders },
+        { id: 'hrms-policies', label: 'Holidays & Policies', icon: Sliders },
       ],
     },
-    {
-      key: 'reporting',
-      label: 'Reporting & Analytics',
-      items: [
-        { id: 'reports-overview', label: 'Reports Overview', icon: BarChart3 },
-        { id: 'reports-financial', label: 'Financial Reports', icon: TrendingUp },
-        { id: 'reports-sales', label: 'Sales Reports', icon: Target },
-        { id: 'reports-clients', label: 'Client Reports', icon: Users },
-        { id: 'reports-services', label: 'Service & Renewal', icon: Briefcase },
-        { id: 'reports-projects', label: 'Project Reports', icon: Layers },
-        { id: 'reports-operations', label: 'Operational Reports', icon: Activity },
-        { id: 'reports-forecasting', label: 'Forecasting', icon: Sparkles },
-      ],
-    },
+
     {
       key: 'system',
       label: 'System',

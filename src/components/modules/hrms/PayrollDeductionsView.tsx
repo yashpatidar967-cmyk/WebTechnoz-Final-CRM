@@ -56,7 +56,9 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
   companySettings,
   onRefresh,
 }) => {
-  const [selectedMonthYear, setSelectedMonthYear] = useState('2026-03');
+  const [selectedMonthYear, setSelectedMonthYear] = useState(() => {
+    return new Date().toISOString().slice(0, 7);
+  });
   const [activeTab, setActiveTab] = useState<'payroll' | 'history'>('payroll');
   const [payrollEntries, setPayrollEntries] = useState<PayrollEntry[]>([]);
   const [salaryDeductions, setSalaryDeductions] = useState<SalaryDeduction[]>([]);
@@ -86,15 +88,42 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
   // Search in History
   const [historySearch, setHistorySearch] = useState('');
 
+  // Active employees
+  const activeEmployees = useMemo(() => {
+    return employees.filter((e) => e.employmentStatus === 'Active');
+  }, [employees]);
+
   const loadData = async () => {
     setLoading(true);
-    const [entries, deductions, slips] = await Promise.all([
+    const [entries, deductions, slips, attendanceRecords, overtimeRecords] = await Promise.all([
       hrmsRepo.getPayrollEntries(selectedMonthYear),
       hrmsRepo.getSalaryDeductions(selectedMonthYear),
       hrmsRepo.getSalarySlips(selectedMonthYear),
+      hrmsRepo.getAttendanceByMonth(selectedMonthYear),
+      hrmsRepo.getOvertimeRecords(selectedMonthYear),
     ]);
 
-    setPayrollEntries(entries);
+    if (entries.length === 0 && activeEmployees.length > 0) {
+      // Auto-compile preview on initial view based on attendance, absent, overtime, and half-day records
+      const compiled: PayrollEntry[] = [];
+      for (const emp of activeEmployees) {
+        const entry = calculateEmployeePayroll(
+          emp,
+          selectedMonthYear,
+          attendanceRecords,
+          overtimeRecords,
+          policy,
+          [],
+          [],
+          deductions
+        );
+        compiled.push(entry);
+      }
+      setPayrollEntries(compiled);
+    } else {
+      setPayrollEntries(entries);
+    }
+
     setSalaryDeductions(deductions);
     setSalarySlips(slips);
     setLoading(false);
@@ -103,11 +132,6 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
   useEffect(() => {
     loadData();
   }, [selectedMonthYear]);
-
-  // Active employees
-  const activeEmployees = useMemo(() => {
-    return employees.filter((e) => e.employmentStatus === 'Active');
-  }, [employees]);
 
   // Check if any saved payroll is outdated
   const hasOutdatedEntries = useMemo(() => {

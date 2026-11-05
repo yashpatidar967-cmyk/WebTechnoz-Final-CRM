@@ -11,7 +11,6 @@ import { InvoicesModule } from './components/modules/InvoicesModule';
 import { SettingsModule } from './components/modules/SettingsModule';
 import { ProfitLossModule } from './components/modules/ProfitLossModule';
 import { ProspectsModule } from './components/modules/ProspectsModule';
-import { ReportingModule } from './components/modules/reports/ReportingModule';
 import { HRMSModule } from './components/modules/HRMSModule';
 import { HRMSSubTab } from './modules/hrms/types';
 import {
@@ -73,7 +72,7 @@ function CRMContent() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
-  const [settingsInitialTab, setSettingsInitialTab] = useState<'company' | 'invoices' | 'templates' | 'notifications' | 'categories' | 'data' | 'security' | 'reporting' | undefined>(undefined);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'company' | 'invoices' | 'templates' | 'notifications' | 'categories' | 'data' | 'security' | undefined>(undefined);
   const [isChatbotOpen, setIsChatbotOpen] = useState(false);
 
   // Cross-module triggers
@@ -373,6 +372,8 @@ function CRMContent() {
               services={services}
               invoices={invoices}
               payments={payments}
+              expenses={expenses}
+              prospects={prospects}
               onNavigate={handleNavigate}
               onOpenAddClient={() => {
                 setActiveModule('clients');
@@ -485,49 +486,25 @@ function CRMContent() {
             <HRMSModule
               companySettings={companySettings}
               initialSubTab={
-                activeModule === 'hrms-attendance'
+                activeModule === 'hrms-attendance' || activeModule === 'hrms-leaves' || activeModule === 'hrms-overtime'
                   ? 'attendance'
-                  : activeModule === 'hrms-leaves'
-                  ? 'leaves'
                   : activeModule === 'hrms-payroll'
                   ? 'payroll'
-                  : activeModule === 'hrms-overtime'
-                  ? 'overtime'
-                  : activeModule === 'hrms-holidays'
-                  ? 'holidays'
-                  : activeModule === 'hrms-reports'
-                  ? 'reports'
-                  : activeModule === 'hrms-policies'
+                  : activeModule === 'hrms-policies' || activeModule === 'hrms-holidays'
                   ? 'policies'
                   : 'directory'
               }
               onNavigateSubTab={(subTab) => {
                 if (subTab === 'directory') setActiveModule('hrms');
+                else if (subTab === 'attendance' || subTab === 'leaves' || subTab === 'overtime') setActiveModule('hrms-attendance');
+                else if (subTab === 'payroll') setActiveModule('hrms-payroll');
+                else if (subTab === 'policies' || subTab === 'holidays') setActiveModule('hrms-policies');
                 else setActiveModule(`hrms-${subTab}`);
               }}
             />
           )}
 
-          {(activeModule === 'reports' || activeModule.startsWith('reports-')) && (
-            <ReportingModule
-              clients={clients}
-              services={services}
-              invoices={invoices}
-              payments={payments}
-              expenses={expenses}
-              prospects={prospects}
-              proposals={proposals}
-              categories={categories}
-              activityLogs={activityLogs}
-              companySettings={companySettings}
-              activeSubTab={activeModule}
-              onNavigateSubTab={(subTab) => setActiveModule(subTab)}
-              onSelectClient={(id) => {
-                setSelectedClientId(id);
-                setActiveModule('clients');
-              }}
-            />
-          )}
+
 
           {(activeModule === 'settings' || activeModule === 'message-templates') && (
             <SettingsModule

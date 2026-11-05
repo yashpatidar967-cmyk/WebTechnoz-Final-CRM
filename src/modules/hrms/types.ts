@@ -279,5 +279,4 @@ export type HRMSSubTab =
   | 'holidays'
   | 'overtime'
   | 'payroll'
-  | 'reports'
   | 'policies';

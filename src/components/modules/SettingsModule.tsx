@@ -15,7 +15,6 @@ import {
   RefreshCw,
   MessageSquare,
   IndianRupee,
-  BarChart3,
   Sun,
   Moon,
   Palette,
@@ -53,7 +52,7 @@ interface SettingsModuleProps {
   invoices: Invoice[];
   payments: Payment[];
   onRefresh: () => Promise<void>;
-  initialTab?: 'company' | 'invoices' | 'templates' | 'notifications' | 'categories' | 'data' | 'security' | 'reporting';
+  initialTab?: 'company' | 'invoices' | 'templates' | 'notifications' | 'categories' | 'data' | 'security';
 }
 
 export const SettingsModule: React.FC<SettingsModuleProps> = ({
@@ -68,7 +67,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
 }) => {
   const { dbConnected, connectionStatusText, checkConnection, currentUser } = useAuth();
   const currentAdminEmail = currentUser?.email || (typeof window !== 'undefined' ? localStorage.getItem('wt_last_admin_email') : null) || DEFAULT_ADMIN_EMAIL;
-  const [activeTab, setActiveTab] = useState<'company' | 'invoices' | 'templates' | 'notifications' | 'categories' | 'data' | 'security' | 'reporting'>(initialTab || 'company');
+  const [activeTab, setActiveTab] = useState<'company' | 'invoices' | 'templates' | 'notifications' | 'categories' | 'data' | 'security'>(initialTab || 'company');
 
   useEffect(() => {
     if (initialTab) {
@@ -391,7 +390,6 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
               { id: 'templates', label: 'Message & WhatsApp Templates', icon: MessageSquare },
               { id: 'notifications', label: 'Notification Settings', icon: Bell },
               { id: 'categories', label: 'Service Categories', icon: Briefcase },
-              { id: 'reporting', label: 'Reporting & Analytics', icon: BarChart3 },
               { id: 'data', label: 'Google Firebase & Data Storage', icon: Database },
               { id: 'security', label: 'Security & Login', icon: ShieldCheck },
             ] as const
@@ -1023,104 +1021,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
 
           {activeTab === 'security' && <SecurityLoginSettings />}
 
-          {activeTab === 'reporting' && (
-            <div className="max-w-3xl space-y-5 text-xs">
-              <div>
-                <h3 className="text-sm font-bold text-[#0F172A]">Reporting & Business Analytics Preferences</h3>
-                <p className="text-xs text-[#64748B] mt-0.5">
-                  Configure default date horizons, Indian Financial Year accounting parameters, and automated executive dispatches.
-                </p>
-              </div>
 
-              {saveSuccess && (
-                <div className="p-3 bg-[#ECFDF5] border border-[#A7F3D0] rounded-xl text-xs font-semibold text-[#065F46] flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#16A34A]" />
-                  <span>Reporting preferences successfully updated and stored!</span>
-                </div>
-              )}
-
-              <form onSubmit={handleSaveSettings} className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Default Period */}
-                  <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                    <label className="block font-bold text-[#0F172A] mb-1">Default Reporting Horizon</label>
-                    <p className="text-[11px] text-[#64748B] mb-2">
-                      Initial filter applied when opening the Reporting & Analytics module
-                    </p>
-                    <select
-                      className="w-full px-3 py-1.5 bg-white border border-[#CBD5E1] rounded-lg text-xs font-medium text-[#111827] focus:outline-none focus:border-[#2563EB]"
-                      defaultValue="thisFY"
-                    >
-                      <option value="thisFY">This Financial Year (1 Apr - 31 Mar)</option>
-                      <option value="lastFY">Last Financial Year</option>
-                      <option value="thisQuarter">This Quarter</option>
-                      <option value="thisMonth">This Month</option>
-                      <option value="last12Months">Last 12 Months</option>
-                      <option value="allTime">All Time</option>
-                    </select>
-                  </div>
-
-                  {/* Financial Year Standard */}
-                  <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                    <label className="block font-bold text-[#0F172A] mb-1">Financial Year Convention</label>
-                    <p className="text-[11px] text-[#64748B] mb-2">
-                      Accounting cycle standard for tax compliance and agency P&L
-                    </p>
-                    <div className="px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg text-xs font-semibold text-[#1E293B]">
-                      Indian Financial Year: 1 April to 31 March
-                    </div>
-                  </div>
-
-                  {/* Accounting Basis */}
-                  <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                    <label className="block font-bold text-[#0F172A] mb-1">Standard Accounting Basis</label>
-                    <p className="text-[11px] text-[#64748B] mb-2">
-                      Method used for baseline P&L statements and collections calculation
-                    </p>
-                    <select
-                      className="w-full px-3 py-1.5 bg-white border border-[#CBD5E1] rounded-lg text-xs font-medium text-[#111827] focus:outline-none focus:border-[#2563EB]"
-                      defaultValue="cash"
-                    >
-                      <option value="cash">Cash Basis (Recognizes bank inflows directly)</option>
-                      <option value="accrual">Accrual Basis (Recognizes revenue upon invoicing)</option>
-                    </select>
-                  </div>
-
-                  {/* Currency Standard */}
-                  <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                    <label className="block font-bold text-[#0F172A] mb-1">Reporting Currency</label>
-                    <p className="text-[11px] text-[#64748B] mb-2">
-                      Display currency for all cards, charts, and exports
-                    </p>
-                    <div className="px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg text-xs font-semibold text-[#1E293B] flex items-center gap-1.5">
-                      <IndianRupee className="w-3.5 h-3.5 text-[#2563EB]" />
-                      <span>INR — Indian Rupee (₹)</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Reporting Data Protection & Integrity Notice */}
-                <div className="p-4 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE]">
-                  <h4 className="font-bold text-[#1D4ED8] mb-1 text-xs">Read-Only Analytics Architecture</h4>
-                  <p className="text-[11px] text-[#334155] leading-relaxed">
-                    All business reporting calculations operate purely as read-only queries against your authentic Cloud Firestore
-                    collections (<code className="bg-white/60 px-1 py-0.5 rounded text-[10px]">invoices</code>,{' '}
-                    <code className="bg-white/60 px-1 py-0.5 rounded text-[10px]">payments</code>,{' '}
-                    <code className="bg-white/60 px-1 py-0.5 rounded text-[10px]">expenses</code>,{' '}
-                    <code className="bg-white/60 px-1 py-0.5 rounded text-[10px]">clientServices</code>, and{' '}
-                    <code className="bg-white/60 px-1 py-0.5 rounded text-[10px]">prospects</code>).
-                    Generating or exporting reports will never alter existing financial transactions or client relationships.
-                  </p>
-                </div>
-
-                <div className="pt-2 flex items-center justify-end">
-                  <Button type="submit" variant="primary" loading={saving}>
-                    Save Reporting Preferences
-                  </Button>
-                </div>
-              </form>
-            </div>
-          )}
         </div>
       </div>
 

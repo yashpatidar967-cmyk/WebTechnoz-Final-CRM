@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { HRMSPolicy } from '../../../modules/hrms/types';
+import { HRMSPolicy, Holiday } from '../../../modules/hrms/types';
 import { hrmsRepo, DEFAULT_HRMS_POLICY } from '../../../modules/hrms/storage/hrmsRepository';
+import { HolidayCalendarView } from './HolidayCalendarView';
 import {
   Sliders,
   Save,
@@ -16,11 +17,19 @@ import { Button } from '../../ui/Button';
 
 interface HRMSPoliciesViewProps {
   policy: HRMSPolicy;
+  holidays?: Holiday[];
+  initialSection?: 'policies' | 'holidays';
   onRefresh: () => void;
 }
 
-export const HRMSPoliciesView: React.FC<HRMSPoliciesViewProps> = ({ policy, onRefresh }) => {
+export const HRMSPoliciesView: React.FC<HRMSPoliciesViewProps> = ({
+  policy,
+  holidays = [],
+  initialSection = 'policies',
+  onRefresh,
+}) => {
   const [formData, setFormData] = useState<HRMSPolicy>({ ...policy });
+  const [policySection, setPolicySection] = useState<'policies' | 'holidays'>(initialSection);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -73,7 +82,40 @@ export const HRMSPoliciesView: React.FC<HRMSPoliciesViewProps> = ({ policy, onRe
 
   return (
     <div className="space-y-6 max-w-4xl">
-      {/* Top Banner */}
+      {/* Top Segment Toggle: Policies vs Holiday Calendar */}
+      <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit border border-slate-200 dark:border-slate-700">
+        <button
+          type="button"
+          onClick={() => setPolicySection('policies')}
+          className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+            policySection === 'policies'
+              ? 'bg-blue-600 text-white shadow-2xs font-bold'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          <Sliders className="w-3.5 h-3.5" />
+          <span>HR & Working Policies</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setPolicySection('holidays')}
+          className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+            policySection === 'holidays'
+              ? 'bg-blue-600 text-white shadow-2xs font-bold'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          <Calendar className="w-3.5 h-3.5" />
+          <span>Holiday Calendar</span>
+        </button>
+      </div>
+
+      {policySection === 'holidays' ? (
+        <HolidayCalendarView holidays={holidays} policy={policy} onRefresh={onRefresh} />
+      ) : (
+        <>
+          {/* Top Banner */}
       <div className="bg-white dark:bg-[#1E293B] p-5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h3 className="font-bold text-base text-[#0F172A] dark:text-white flex items-center gap-2">
@@ -342,6 +384,8 @@ export const HRMSPoliciesView: React.FC<HRMSPoliciesViewProps> = ({ policy, onRe
           </Button>
         </div>
       </form>
+        </>
+      )}
     </div>
   );
 };

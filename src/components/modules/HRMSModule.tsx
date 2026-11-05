@@ -9,20 +9,12 @@ import { hrmsRepo, DEFAULT_HRMS_POLICY } from '../../modules/hrms/storage/hrmsRe
 import { CompanySettings } from '../../types';
 import { EmployeeDirectoryView } from './hrms/EmployeeDirectoryView';
 import { MonthlyAttendanceView } from './hrms/MonthlyAttendanceView';
-import { LeaveManagementView } from './hrms/LeaveManagementView';
-import { HolidayCalendarView } from './hrms/HolidayCalendarView';
-import { OvertimeManagementView } from './hrms/OvertimeManagementView';
 import { PayrollDeductionsView } from './hrms/PayrollDeductionsView';
-import { HRMSReportsView } from './hrms/HRMSReportsView';
 import { HRMSPoliciesView } from './hrms/HRMSPoliciesView';
 import {
   Users,
   CalendarCheck,
-  Clock,
-  Calendar,
-  Hourglass,
   IndianRupee,
-  BarChart3,
   Sliders,
   ShieldCheck,
   Building2,
@@ -81,15 +73,12 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
     }
   };
 
+  // Streamlined 4 Core HRMS Modules
   const tabs: { id: HRMSSubTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'directory', label: 'Employee Directory', icon: Users },
-    { id: 'attendance', label: 'Attendance', icon: CalendarCheck },
-    { id: 'leaves', label: 'Leave Management', icon: Clock },
-    { id: 'holidays', label: 'Holiday Calendar', icon: Calendar },
-    { id: 'overtime', label: 'Overtime', icon: Hourglass },
+    { id: 'attendance', label: 'Attendance & Leaves', icon: CalendarCheck },
     { id: 'payroll', label: 'Payroll & Slips', icon: IndianRupee },
-    { id: 'reports', label: 'HR Analytics', icon: BarChart3 },
-    { id: 'policies', label: 'HR Policies', icon: Sliders },
+    { id: 'policies', label: 'Holidays & Policies', icon: Sliders },
   ];
 
   return (
@@ -106,7 +95,7 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
                 HRMS & Payroll Management
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Attendance tracking, paid leave ledgers, overtime compensation, and Indian statutory payroll.
+                Attendance tracking, leave ledgers, overtime compensation, and Indian statutory payroll.
               </p>
             </div>
           </div>
@@ -127,7 +116,11 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
+          const isActive =
+            activeTab === tab.id ||
+            (tab.id === 'attendance' && (activeTab === 'leaves' || activeTab === 'overtime')) ||
+            (tab.id === 'policies' && activeTab === 'holidays');
+
           return (
             <button
               key={tab.id}
@@ -157,37 +150,13 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
             <EmployeeDirectoryView employees={employees} onRefresh={loadAllHRMSData} />
           )}
 
-          {activeTab === 'attendance' && (
+          {(activeTab === 'attendance' || activeTab === 'leaves' || activeTab === 'overtime') && (
             <MonthlyAttendanceView
               employees={employees}
               policy={policy}
               holidays={holidays}
               onRefresh={loadAllHRMSData}
-            />
-          )}
-
-          {activeTab === 'leaves' && (
-            <LeaveManagementView
-              employees={employees}
-              policy={policy}
-              holidays={holidays}
-              onRefresh={loadAllHRMSData}
-            />
-          )}
-
-          {activeTab === 'holidays' && (
-            <HolidayCalendarView
-              holidays={holidays}
-              policy={policy}
-              onRefresh={loadAllHRMSData}
-            />
-          )}
-
-          {activeTab === 'overtime' && (
-            <OvertimeManagementView
-              employees={employees}
-              policy={policy}
-              onRefresh={loadAllHRMSData}
+              initialSubSection={activeTab === 'leaves' ? 'leaves' : activeTab === 'overtime' ? 'overtime' : 'attendance'}
             />
           )}
 
@@ -200,12 +169,13 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
             />
           )}
 
-          {activeTab === 'reports' && (
-            <HRMSReportsView employees={employees} policy={policy} />
-          )}
-
-          {activeTab === 'policies' && (
-            <HRMSPoliciesView policy={policy} onRefresh={loadAllHRMSData} />
+          {(activeTab === 'policies' || activeTab === 'holidays') && (
+            <HRMSPoliciesView
+              policy={policy}
+              holidays={holidays}
+              initialSection={activeTab === 'holidays' ? 'holidays' : 'policies'}
+              onRefresh={loadAllHRMSData}
+            />
           )}
         </>
       )}

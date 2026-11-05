@@ -84,11 +84,24 @@ export function calculateEmployeePayroll(
   let overtimePay = 0;
 
   if (employee.overtimeEligible) {
+    const otRecordedDates = new Set<string>();
+
     empOvertime.forEach((ot) => {
       if (ot.compensationType === 'pay') {
         totalOvertimeHours += ot.totalHours;
         const multiplier = ot.multiplier || employee.overtimeMultiplier || policy.defaultOvertimeMultiplier || 1.5;
         const pay = Math.round(ot.totalHours * hourlyRate * multiplier);
+        overtimePay += pay;
+        otRecordedDates.add(ot.date);
+      }
+    });
+
+    // Also include any overtime hours marked directly on attendance dates
+    empAttendance.forEach((rec) => {
+      if (rec.overtimeHours && rec.overtimeHours > 0 && !otRecordedDates.has(rec.date)) {
+        totalOvertimeHours += rec.overtimeHours;
+        const multiplier = employee.overtimeMultiplier || policy.defaultOvertimeMultiplier || 1.5;
+        const pay = Math.round(rec.overtimeHours * hourlyRate * multiplier);
         overtimePay += pay;
       }
     });

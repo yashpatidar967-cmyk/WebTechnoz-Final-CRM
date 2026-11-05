@@ -256,9 +256,11 @@ export async function renewClientService(
   let nextDate: string;
   let amount = 0;
   let notes: string | undefined;
+  let targetService: ClientService | null = null;
 
   if (typeof serviceOrId === 'object' && serviceOrId !== null) {
     serviceId = serviceOrId.id;
+    targetService = serviceOrId;
     amount = typeof arg2 === 'number' ? arg2 : serviceOrId.price;
     notes = typeof arg3 === 'string' ? arg3 : undefined;
     nextDate = computeNextRenewalDate(serviceOrId.nextRenewalDate || getTodayKolkata(), serviceOrId.billingFrequency);
@@ -269,7 +271,63 @@ export async function renewClientService(
     notes = arg4;
   }
 
+  // 1. Advance renewal date in the active repository
   await getActiveRepository().renewClientService(serviceId, nextDate, amount, notes);
+
+  // 2. Automatically generate a paid Renewal Invoice and record the payment
+  // so that the renewal amount is recognized in Total Revenue and Profit & Loss!
+  if (amount > 0) {
+    try {
+      if (!targetService) {
+        const allServices = await getActiveRepository().getClientServices();
+        targetService = allServices.find((s) => s.id === serviceId) || null;
+      }
+
+      if (targetService) {
+        const todayStr = getTodayKolkata();
+        const invNumber = `WT-REN-${Date.now().toString().slice(-4)}`;
+
+        const newInv = await getActiveRepository().createInvoice({
+          invoiceNumber: invNumber,
+          clientId: targetService.clientId,
+          clientName: targetService.clientName,
+          issueDate: todayStr,
+          dueDate: todayStr,
+          items: [
+            {
+              id: `item_${Date.now()}`,
+              description: `Renewal: ${targetService.serviceName} (${targetService.billingFrequency || 'recurring'})`,
+              quantity: targetService.quantity || 1,
+              unitPrice: amount,
+              total: amount,
+            },
+          ],
+          subtotal: amount,
+          discount: 0,
+          total: amount,
+          amountPaid: 0,
+          balanceDue: amount,
+          status: 'sent',
+          notes: notes || `Service renewal payment received for ${targetService.serviceName}`,
+        });
+
+        await getActiveRepository().recordPayment({
+          invoiceId: newInv.id,
+          invoiceNumber: newInv.invoiceNumber,
+          clientId: targetService.clientId,
+          clientName: targetService.clientName,
+          amount: amount,
+          paymentDate: todayStr,
+          paymentMethod: 'bank_transfer',
+          type: 'payment',
+          notes: `Automatic renewal receipt for ${targetService.serviceName}`,
+        });
+      }
+    } catch (paymentErr) {
+      console.warn('Auto-generation of renewal invoice/payment note:', paymentErr);
+    }
+  }
+
   return { nextRenewalDate: nextDate, renewalHistoryId: `ren_${Date.now()}` };
 }
 

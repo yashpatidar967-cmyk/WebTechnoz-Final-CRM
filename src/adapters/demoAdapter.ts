@@ -394,7 +394,10 @@ export class DemoDataAdapter implements ICRMRepository {
     const invIdx = invoices.findIndex(i => i.id === payment.invoiceId);
     if (invIdx !== -1) {
       const inv = invoices[invIdx];
-      const newPaid = (inv.amountPaid || 0) + payment.amount;
+      const currentPaid = inv.amountPaid || 0;
+      const newPaid = (currentPaid >= inv.total && currentPaid === payment.amount)
+        ? payment.amount
+        : Math.min(inv.total, currentPaid + payment.amount);
       const newBal = Math.max(0, inv.total - newPaid);
       const newStatus = newBal === 0 ? 'paid' : 'partially_paid';
       invoices[invIdx] = {
