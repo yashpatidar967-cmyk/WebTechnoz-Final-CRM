@@ -55,7 +55,8 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
   onMarkRenewService,
   companySettings,
 }) => {
-  const [activeTab, setActiveTab] = useState<'all' | 'due_today' | 'upcoming' | 'overdue' | 'snoozed' | 'completed'>('all');
+  type RemindersTab = 'all' | 'due_30d' | 'due_7d' | 'due_1d' | 'due_today' | 'overdue' | 'snoozed' | 'completed';
+  const [activeTab, setActiveTab] = useState<RemindersTab>('all');
   const [snoozedServiceIds, setSnoozedServiceIds] = useState<Record<string, number>>({});
   const [dismissedServiceIds, setDismissedServiceIds] = useState<Record<string, boolean>>({});
   const [messagingReminder, setMessagingReminder] = useState<ReminderItem | null>(null);
@@ -132,16 +133,31 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
   };
 
   // Generate reminder items from recurring active services
+  // User Requirement: Automated Renewal Reminders should show services due in only 30 days, 7 days, 1 day (and today/overdue)
   const recurringServices = services.filter(
     (s) => s.billingFrequency !== 'one-time' && s.nextRenewalDate && s.status !== 'cancelled'
   );
 
-  const reminderItems: ReminderItem[] = recurringServices
+  interface ExtendedReminderItem extends ReminderItem {
+    milestone: '30d' | '7d' | '1d' | 'today' | 'overdue' | 'window_30d' | 'window_7d' | 'future';
+  }
+
+  const allReminderItems: ExtendedReminderItem[] = recurringServices
     .map((s) => {
       const client = clients.find((c) => c.id === s.clientId);
       const days = calculateDaysRemaining(s.nextRenewalDate);
       const isSnoozed = !!snoozedServiceIds[s.id];
       const isDismissed = !!dismissedServiceIds[s.id];
+
+      let milestone: ExtendedReminderItem['milestone'] = 'future';
+      if (days < 0) milestone = 'overdue';
+      else if (days === 0) milestone = 'today';
+      else if (days === 1) milestone = '1d';
+      else if (days === 7) milestone = '7d';
+      else if (days === 30) milestone = '30d';
+      else if (days > 1 && days < 7) milestone = 'window_7d';
+      else if (days > 7 && days < 30) milestone = 'window_30d';
+      else milestone = 'future';
 
       let status: ReminderItem['status'] = 'upcoming';
       if (isDismissed) {
@@ -167,23 +183,51 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
         amount: s.price,
         status,
         frequency: s.billingFrequency,
+        milestone,
       };
     })
     .sort((a, b) => a.daysRemaining - b.daysRemaining);
 
-  // Filter based on active tab
-  const filteredReminders = reminderItems.filter((r) => {
-    if (activeTab === 'all') return r.status !== 'completed';
-    return r.status === activeTab;
+  // Renewal Cycle Window (Default: less than or equal to 30 days):
+  // Surfaces all recurring services due within 30 days (daysRemaining <= 30)
+  const qualifyingReminders = allReminderItems.filter((r) => {
+    return r.milestone !== 'future'; // Exclude renewals > 30 days away from reminder alerts
   });
 
   // Tab counts
-  const countDueToday = reminderItems.filter((r) => r.status === 'due_today').length;
-  const countOverdue = reminderItems.filter((r) => r.status === 'overdue').length;
-  const countUpcoming = reminderItems.filter((r) => r.status === 'upcoming').length;
-  const countSnoozed = reminderItems.filter((r) => r.status === 'snoozed').length;
+  const count30d = allReminderItems.filter((r) => {
+    return r.status !== 'completed' && r.daysRemaining > 7 && r.daysRemaining <= 30;
+  }).length;
 
+  const count7d = allReminderItems.filter((r) => {
+    return r.status !== 'completed' && r.daysRemaining > 1 && r.daysRemaining <= 7;
+  }).length;
 
+  const count1d = allReminderItems.filter((r) => r.daysRemaining === 1 && r.status !== 'completed').length;
+  const countDueToday = allReminderItems.filter((r) => r.daysRemaining === 0 && r.status !== 'completed').length;
+  const countOverdue = allReminderItems.filter((r) => r.daysRemaining < 0 && r.status !== 'completed').length;
+  const countSnoozed = allReminderItems.filter((r) => r.status === 'snoozed').length;
+  const countCompleted = allReminderItems.filter((r) => r.status === 'completed').length;
+  const countAll = qualifyingReminders.filter((r) => r.status !== 'completed').length;
+
+  // Filter items based on activeTab:
+  const filteredReminders = (activeTab === 'completed' ? allReminderItems : qualifyingReminders).filter((r) => {
+    if (activeTab === 'completed') return r.status === 'completed';
+    if (r.status === 'completed') return false;
+
+    if (activeTab === 'all') return true;
+    if (activeTab === 'due_30d') {
+      return r.daysRemaining > 7 && r.daysRemaining <= 30;
+    }
+    if (activeTab === 'due_7d') {
+      return r.daysRemaining > 1 && r.daysRemaining <= 7;
+    }
+    if (activeTab === 'due_1d') return r.daysRemaining === 1;
+    if (activeTab === 'due_today') return r.daysRemaining === 0;
+    if (activeTab === 'overdue') return r.daysRemaining < 0;
+    if (activeTab === 'snoozed') return r.status === 'snoozed';
+    return true;
+  });
 
   const handleDismiss = (serviceId: string) => {
     setDismissedServiceIds((prev) => ({
@@ -215,13 +259,13 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
         <div>
           <h1 className="text-xl md:text-2xl font-bold text-[#0F172A] tracking-tight">Automated Renewal Reminders</h1>
           <p className="text-xs md:text-sm text-[#64748B] mt-0.5">
-            Automated notifications, WhatsApp alerts, and scheduled renewal monitoring.
+            Automated alerts scheduled for services due within <strong>30 days</strong>.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="px-3 py-1.5 bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg text-xs font-semibold text-[#2563EB] flex items-center gap-2">
+          <div className="px-3 py-1.5 bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg text-xs font-semibold text-[#2563EB] flex items-center gap-2 shadow-2xs">
             <BellRing className="w-4 h-4 animate-bounce" />
-            <span>Schedule Active (30, 15, 7, 3, 1d)</span>
+            <span>Renewal Window: ≤ 30 Days</span>
           </div>
         </div>
       </div>
@@ -229,23 +273,31 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
       {/* Reminders Main Container */}
       <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xs overflow-hidden">
         {/* Navigation Tabs */}
-        <div className="flex border-b border-[#E2E8F0] px-4 bg-[#F8FAFC] overflow-x-auto">
+        <div className="flex border-b border-[#E2E8F0] px-4 bg-[#F8FAFC] overflow-x-auto no-scrollbar">
           {(
             [
-              { id: 'all', label: 'All Active', count: reminderItems.filter((r) => r.status !== 'completed').length },
+              { id: 'all', label: 'All Active', count: countAll },
+              { id: 'due_30d', label: 'Due in 30 Days', count: count30d, badgeColor: 'info' as const },
+              { id: 'due_7d', label: 'Due in 7 Days', count: count7d, badgeColor: 'warning' as const },
+              { id: 'due_1d', label: 'Due in 1 Day', count: count1d, highlight: 'danger' as const },
               { id: 'due_today', label: 'Due Today', count: countDueToday, highlight: 'danger' as const },
               { id: 'overdue', label: 'Overdue', count: countOverdue, highlight: 'danger' as const },
-              { id: 'upcoming', label: 'Upcoming', count: countUpcoming },
               { id: 'snoozed', label: 'Snoozed', count: countSnoozed },
-              { id: 'completed', label: 'Completed / Dismissed', count: reminderItems.filter((r) => r.status === 'completed').length },
-            ] as Array<{ id: typeof activeTab; label: string; count: number; highlight?: 'danger' }>
+              { id: 'completed', label: 'Completed', count: countCompleted },
+            ] as Array<{
+              id: RemindersTab;
+              label: string;
+              count: number;
+              badgeColor?: 'info' | 'warning';
+              highlight?: 'danger';
+            }>
           ).map((tab) => {
             const isActive = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`py-3.5 px-3.5 text-xs font-semibold border-b-2 flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
+                className={`py-3 px-3 text-xs font-semibold border-b-2 flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                   isActive
                     ? 'border-[#2563EB] text-[#2563EB] bg-white'
                     : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
@@ -256,6 +308,10 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                   className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
                     tab.highlight === 'danger' && tab.count > 0
                       ? 'bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]'
+                      : tab.badgeColor === 'info' && tab.count > 0
+                      ? 'bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]'
+                      : tab.badgeColor === 'warning' && tab.count > 0
+                      ? 'bg-[#FFFBEB] text-[#D97706] border border-[#FDE68A]'
                       : isActive
                       ? 'bg-[#EFF6FF] text-[#2563EB]'
                       : 'bg-[#E2E8F0] text-[#475569]'
@@ -271,8 +327,32 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
         {/* Reminders Table */}
         <div className="overflow-x-auto">
           {filteredReminders.length === 0 ? (
-            <div className="p-12 text-center text-xs text-[#64748B]">
-              No reminders in this view. All service renewal schedules are up to date.
+            <div className="p-12 text-center text-xs text-[#64748B] space-y-3">
+              <div className="w-10 h-10 mx-auto rounded-full bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center">
+                <BellRing className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="font-semibold text-sm text-[#0F172A]">
+                  {activeTab === 'due_30d'
+                    ? 'No services due in 30 days.'
+                    : activeTab === 'due_7d'
+                    ? 'No services due in 7 days.'
+                    : activeTab === 'due_1d'
+                    ? 'No services due in 1 day.'
+                    : activeTab === 'due_today'
+                    ? 'No services due today.'
+                    : activeTab === 'overdue'
+                    ? 'No overdue services.'
+                    : activeTab === 'snoozed'
+                    ? 'No snoozed reminders.'
+                    : activeTab === 'completed'
+                    ? 'No completed or dismissed reminders.'
+                    : 'No services due within 30 days.'}
+                </p>
+                <p className="text-[#64748B] mt-1 max-w-md mx-auto text-xs">
+                  All service renewal dates are beyond 30 days. You will be alerted automatically as they enter the 30-day renewal cycle.
+                </p>
+              </div>
             </div>
           ) : (
             <table className="w-full min-w-[700px] text-left border-collapse text-xs">
@@ -346,10 +426,16 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                           <Badge variant="danger">{Math.abs(days)}d Overdue</Badge>
                         ) : days === 0 ? (
                           <Badge variant="danger">Due Today</Badge>
+                        ) : days === 1 ? (
+                          <Badge variant="danger">Due in 1 Day (Tomorrow)</Badge>
+                        ) : days === 7 ? (
+                          <Badge variant="warning">Due in 7 Days</Badge>
+                        ) : days === 30 ? (
+                          <Badge variant="info">Due in 30 Days</Badge>
                         ) : days <= 7 ? (
                           <Badge variant="warning">Due in {days}d</Badge>
                         ) : (
-                          <Badge variant="neutral">{days}d remaining</Badge>
+                          <Badge variant="info">Due in {days}d</Badge>
                         )}
                       </td>
 
@@ -358,19 +444,23 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                       </td>
 
                       <td className="py-3.5 px-3">
-                        <Badge
-                          variant={
-                            rem.status === 'due_today' || rem.status === 'overdue'
-                              ? 'danger'
-                              : rem.status === 'snoozed'
-                              ? 'warning'
-                              : rem.status === 'completed'
-                              ? 'success'
-                              : 'info'
-                          }
-                        >
-                          {rem.status.replace('_', ' ')}
-                        </Badge>
+                        {rem.status === 'completed' ? (
+                          <Badge variant="success">Completed</Badge>
+                        ) : rem.status === 'snoozed' ? (
+                          <Badge variant="warning">Snoozed</Badge>
+                        ) : days < 0 ? (
+                          <Badge variant="danger">Overdue</Badge>
+                        ) : days === 0 ? (
+                          <Badge variant="danger">Due Today</Badge>
+                        ) : days === 1 ? (
+                          <Badge variant="danger">1d Reminder</Badge>
+                        ) : days === 7 ? (
+                          <Badge variant="warning">7d Reminder</Badge>
+                        ) : days === 30 ? (
+                          <Badge variant="info">30d Reminder</Badge>
+                        ) : (
+                          <Badge variant="neutral">Upcoming</Badge>
+                        )}
                       </td>
 
                       <td className="py-3.5 px-4 text-right">

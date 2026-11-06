@@ -49,7 +49,7 @@ export interface ICRMRepository {
         })
   ): Promise<Invoice>;
   updateInvoice(id: string, updates: Partial<Invoice>): Promise<void>;
-  deleteInvoice(id: string): Promise<void>;
+  deleteInvoice(id: string, invoiceNumber?: string): Promise<void>;
 
   // Payments
   getPayments(): Promise<Payment[]>;

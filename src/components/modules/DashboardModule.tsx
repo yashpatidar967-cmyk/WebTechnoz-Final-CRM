@@ -149,12 +149,21 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
   }, [prospects]);
 
   // 6. Metric: Total Revenue (This Month / Selected Month)
+  const existingInvoiceIds = useMemo(() => new Set(invoices.map((i) => i.id)), [invoices]);
+  const existingInvoiceNumbers = useMemo(() => new Set(invoices.map((i) => i.invoiceNumber)), [invoices]);
+
   const monthPayments = useMemo(() => {
     return payments.filter((p) => {
+      // Must belong to an existing, non-cancelled invoice
+      if (p.invoiceId && !existingInvoiceIds.has(p.invoiceId)) return false;
+      if (p.invoiceNumber && !existingInvoiceNumbers.has(p.invoiceNumber)) return false;
+      const inv = invoices.find(i => i.id === p.invoiceId || (p.invoiceNumber && i.invoiceNumber === p.invoiceNumber));
+      if (inv && inv.status === 'cancelled') return false;
+
       const date = p.paymentDate || p.createdAt?.slice(0, 10);
       return date && date.startsWith(selectedMonthYear);
     });
-  }, [payments, selectedMonthYear]);
+  }, [payments, selectedMonthYear, existingInvoiceIds, existingInvoiceNumbers, invoices]);
 
   const monthRevenue = useMemo(() => {
     return monthPayments.reduce((sum, p) => {

@@ -45,7 +45,7 @@ export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   nextInvoiceNumber: 1001,
   defaultCurrency: 'INR',
   invoiceTerms: '1. Payment due within 7 days of invoice date. 2. Please quote invoice number during wire transfer. 3. Thank you for your business.',
-  reminderDaysOffsets: '30,15,7,3,1,0',
+  reminderDaysOffsets: '30,7,1,0',
   customInstructions: DEFAULT_CUSTOM_INSTRUCTIONS,
   updatedAt: new Date().toISOString(),
 };
@@ -378,11 +378,11 @@ export async function updateInvoice(id: string, updates: Partial<Invoice>): Prom
 
 export async function deleteInvoice(
   id: string,
-  _invoiceNumber?: string,
+  invoiceNumber?: string,
   _clientName?: string,
   _permanent: boolean = false
 ): Promise<void> {
-  await getActiveRepository().deleteInvoice(id);
+  await getActiveRepository().deleteInvoice(id, invoiceNumber);
 }
 
 /* =========================================================================

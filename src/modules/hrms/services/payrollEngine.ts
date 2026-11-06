@@ -45,6 +45,10 @@ export function calculateEmployeePayroll(
       case 'OD':
         presentDays += 1;
         break;
+      case 'OT':
+        // Overtime is present plus extra hours
+        presentDays += 1;
+        break;
       case 'HD':
         halfDays += 1;
         break;
@@ -70,87 +74,76 @@ export function calculateEmployeePayroll(
 
   const standardWorkingDays = employee.standardWorkingDays || policy.standardMonthlyWorkingDays || 26;
   const standardDailyHours = employee.standardDailyHours || policy.standardDailyHours || 9;
+  const monthlyStandardWorkingHours = standardWorkingDays * standardDailyHours;
   const baseSalary = employee.monthlyBaseSalary || 0;
 
-  const dailyRate = Math.round(baseSalary / standardWorkingDays);
-  const hourlyRate = baseSalary / (standardWorkingDays * standardDailyHours);
+  // Daily Salary = Monthly Base Salary ÷ Calendar Days in Selected Month
+  const dailySalary = calendarDays > 0 ? baseSalary / calendarDays : 0;
+  // Hourly Salary = Monthly Base Salary ÷ Monthly Standard Working Hours
+  const hourlySalary = monthlyStandardWorkingHours > 0 ? baseSalary / monthlyStandardWorkingHours : 0;
 
-  // Direct Overtime calculation (No approval workflow needed)
+  // Direct Overtime calculation (Strictly 1.0x multiplier)
   const empOvertime = overtimeRecords.filter(
     (o) => o.employeeId === employee.id && o.date.startsWith(monthYear)
   );
 
   let totalOvertimeHours = 0;
-  let overtimePay = 0;
+  const otRecordedDates = new Set<string>();
 
   if (employee.overtimeEligible) {
-    const otRecordedDates = new Set<string>();
-
     empOvertime.forEach((ot) => {
       if (ot.compensationType === 'pay') {
         totalOvertimeHours += ot.totalHours;
-        const multiplier = ot.multiplier || employee.overtimeMultiplier || policy.defaultOvertimeMultiplier || 1.5;
-        const pay = Math.round(ot.totalHours * hourlyRate * multiplier);
-        overtimePay += pay;
         otRecordedDates.add(ot.date);
       }
     });
 
-    // Also include any overtime hours marked directly on attendance dates
+    // Also include overtime hours entered directly on attendance records
     empAttendance.forEach((rec) => {
       if (rec.overtimeHours && rec.overtimeHours > 0 && !otRecordedDates.has(rec.date)) {
         totalOvertimeHours += rec.overtimeHours;
-        const multiplier = employee.overtimeMultiplier || policy.defaultOvertimeMultiplier || 1.5;
-        const pay = Math.round(rec.overtimeHours * hourlyRate * multiplier);
-        overtimePay += pay;
+        otRecordedDates.add(rec.date);
       }
     });
   }
 
-  // Deductions for unpaid leave and absent days (Attendance-based)
-  const unpaidFraction = unpaidLeaveDays + absentDays;
-  const halfDayUnpaidFactor = 1 - (policy.halfDayMultiplier || 0.5);
-  const unpaidDeduction = Math.round(unpaidFraction * dailyRate);
-  const halfDayDeduction = Math.round(halfDays * halfDayUnpaidFactor * dailyRate);
+  // Overtime Pay = Overtime Hours × Hourly Salary × 1.0
+  const overtimePay = Math.round(totalOvertimeHours * hourlySalary * 1.0 * 100) / 100;
+
+  // Deductions for unpaid absence and half days
+  // Absent Deduction = Absent Days × Daily Salary
+  // Half-Day Deduction = Half Days × Daily Salary × 0.5
+  const totalAbsences = absentDays + unpaidLeaveDays;
+  const unpaidDeduction = Math.round(totalAbsences * dailySalary * 100) / 100;
+  const halfDayDeduction = Math.round(halfDays * dailySalary * 0.5 * 100) / 100;
 
   const payableDays =
     presentDays +
-    halfDays * (policy.halfDayMultiplier || 0.5) +
+    halfDays * 0.5 +
     paidLeaveDays +
     weeklyOffs +
-    (policy.holidayPayable ? publicHolidays : 0);
+    publicHolidays;
 
-  const earnedBaseSalary = Math.max(0, baseSalary - unpaidDeduction - halfDayDeduction);
+  const earnedBaseSalary = Math.max(0, Math.round((baseSalary - unpaidDeduction - halfDayDeduction) * 100) / 100);
 
-  const defaultAllowances: AllowanceItem[] =
-    customAllowances.length > 0
-      ? customAllowances
-      : [
-          { id: 'al-hra', name: 'House Rent Allowance (HRA)', amount: Math.round(baseSalary * 0.15) },
-          { id: 'al-spec', name: 'Special Allowance', amount: Math.round(baseSalary * 0.05) },
-        ];
+  // Allowances: only if explicitly configured (no invented amounts)
+  const defaultAllowances: AllowanceItem[] = customAllowances;
   const totalAllowances = defaultAllowances.reduce((acc, curr) => acc + curr.amount, 0);
 
   const bonuses = 0;
-  const grossEarnings = baseSalary + totalAllowances + overtimePay + bonuses;
+  const grossEarnings = Math.round((baseSalary - unpaidDeduction - halfDayDeduction + overtimePay + totalAllowances + bonuses) * 100) / 100;
 
   // Manual Deductions
   const empManualDeductions = manualDeductions.filter((d) => d.employeeId === employee.id);
   const totalManualDeductions = empManualDeductions.reduce((sum, d) => sum + d.amount, 0);
 
-  // Other standard deductions
-  const defaultDeductions: DeductionItem[] =
-    customDeductions.length > 0
-      ? customDeductions
-      : [
-          { id: 'ded-pf', name: 'Provident Fund (PF)', type: 'provident_fund', amount: Math.min(1800, Math.round(baseSalary * 0.05)) },
-          { id: 'ded-pt', name: 'Professional Tax (PT)', type: 'tax', amount: 200 },
-        ];
+  // Other explicit deductions (no invented PF or PT unless configured)
+  const defaultDeductions: DeductionItem[] = customDeductions;
   const otherDeductionsTotal = defaultDeductions.reduce((acc, curr) => acc + curr.amount, 0);
 
-  const totalDeductions = unpaidDeduction + halfDayDeduction + totalManualDeductions + otherDeductionsTotal;
-  const netPayable = Math.max(0, grossEarnings - totalDeductions);
-  const netPayableInWords = numberToIndianWords(netPayable);
+  const totalDeductions = Math.round((unpaidDeduction + halfDayDeduction + totalManualDeductions + otherDeductionsTotal) * 100) / 100;
+  const netPayable = Math.max(0, Math.round((baseSalary - unpaidDeduction - halfDayDeduction + overtimePay + totalAllowances - totalManualDeductions - otherDeductionsTotal) * 100) / 100);
+  const netPayableInWords = numberToIndianWords(Math.round(netPayable));
 
   return {
     id: `${employee.id}_${monthYear}`,

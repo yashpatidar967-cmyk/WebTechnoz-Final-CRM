@@ -291,9 +291,30 @@ export class FirebaseAdapter implements ICRMRepository {
     }
   }
 
-  async deleteInvoice(id: string): Promise<void> {
+  async deleteInvoice(id: string, invoiceNumber?: string): Promise<void> {
     try {
-      await deleteDoc(doc(db, 'invoices', id));
+      const invRef = doc(db, 'invoices', id);
+      const invSnap = await getDoc(invRef);
+      const invData = invSnap.exists() ? invSnap.data() : null;
+      const targetInvoiceNumber = invoiceNumber || invData?.invoiceNumber;
+
+      await deleteDoc(invRef);
+
+      // Clean up any payments linked to this deleted invoice
+      const paymentsQuery = query(collection(db, 'payments'));
+      const paymentsSnap = await getDocs(paymentsQuery);
+      const batch = writeBatch(db);
+      let batchCount = 0;
+      paymentsSnap.forEach(pDoc => {
+        const pData = pDoc.data();
+        if (pData.invoiceId === id || (targetInvoiceNumber && pData.invoiceNumber === targetInvoiceNumber)) {
+          batch.delete(pDoc.ref);
+          batchCount++;
+        }
+      });
+      if (batchCount > 0) {
+        await batch.commit();
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `invoices/${id}`);
     }
@@ -304,7 +325,20 @@ export class FirebaseAdapter implements ICRMRepository {
     try {
       const q = query(collection(db, 'payments'), orderBy('createdAt', 'desc'));
       const snapshot = await getDocs(q);
-      return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Payment));
+      const paymentsList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Payment));
+
+      // Reconcile with existing invoices
+      const invSnap = await getDocs(collection(db, 'invoices'));
+      if (!invSnap.empty) {
+        const invoiceIds = new Set(invSnap.docs.map(d => d.id));
+        const invoiceNumbers = new Set(invSnap.docs.map(d => (d.data() as Invoice).invoiceNumber));
+        return paymentsList.filter(p => {
+          if (p.invoiceId && !invoiceIds.has(p.invoiceId)) return false;
+          if (p.invoiceNumber && !invoiceNumbers.has(p.invoiceNumber)) return false;
+          return true;
+        });
+      }
+      return paymentsList;
     } catch (error) {
       console.warn('Firestore getPayments note:', error);
       return [];

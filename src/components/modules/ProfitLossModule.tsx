@@ -174,7 +174,17 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
   };
 
   // Filtering payments and expenses by selectedMonth (YYYY-MM)
+  // Ensure payments tied to deleted or cancelled invoices are never counted towards revenue
+  const existingInvoiceIds = new Set(invoices.map((inv) => inv.id));
+  const existingInvoiceNumbers = new Set(invoices.map((inv) => inv.invoiceNumber));
+
   const activePayments = payments.filter((p) => {
+    // If the payment is tied to an invoice, that invoice must still exist and not be cancelled
+    if (p.invoiceId && !existingInvoiceIds.has(p.invoiceId)) return false;
+    if (p.invoiceNumber && !existingInvoiceNumbers.has(p.invoiceNumber)) return false;
+    const inv = invoices.find(i => i.id === p.invoiceId || (p.invoiceNumber && i.invoiceNumber === p.invoiceNumber));
+    if (inv && inv.status === 'cancelled') return false;
+
     const pDate = p.paymentDate || p.createdAt?.slice(0, 10) || '';
     if (!pDate.startsWith(selectedMonth)) return false;
     return true;

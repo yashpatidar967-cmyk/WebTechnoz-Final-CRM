@@ -37,7 +37,7 @@ export const INITIAL_DEMO_SETTINGS: CompanySettings = {
   nextInvoiceNumber: 1001,
   defaultCurrency: 'INR',
   invoiceTerms: '1. Invoices are payable within 7 calendar days.\n2. Please mention Invoice # on wire transfers.\n3. GST exempt under Section 2(47) turnover threshold.',
-  reminderDaysOffsets: '30,15,7,3,1,0',
+  reminderDaysOffsets: '30,7,1,0',
   customInstructions: '# WebTechnoz CRM Production Environment\nConnected directly to Google Firebase Cloud Firestore.',
   updatedAt: new Date().toISOString(),
 };
@@ -367,15 +367,41 @@ export class DemoDataAdapter implements ICRMRepository {
     }
   }
 
-  async deleteInvoice(id: string): Promise<void> {
+  async deleteInvoice(id: string, invoiceNumber?: string): Promise<void> {
     const list = await this.getInvoices();
+    const target = list.find(i => i.id === id);
+    const invNum = invoiceNumber || target?.invoiceNumber;
     const updated = list.filter(i => i.id !== id);
     await this.setStoreData('invoices', updated);
+
+    // Also remove associated payments so revenue and profit update immediately
+    const payments = await this.getStoreData<Payment[]>('payments', INITIAL_DEMO_PAYMENTS);
+    const updatedPayments = payments.filter(p => p.invoiceId !== id && (!invNum || p.invoiceNumber !== invNum));
+    if (updatedPayments.length !== payments.length) {
+      await this.setStoreData('payments', updatedPayments);
+    }
   }
 
   // ================= PAYMENTS =================
   async getPayments(): Promise<Payment[]> {
-    return this.getStoreData<Payment[]>('payments', INITIAL_DEMO_PAYMENTS);
+    const payments = await this.getStoreData<Payment[]>('payments', INITIAL_DEMO_PAYMENTS);
+    const invoices = await this.getInvoices();
+
+    // Automatically reconcile & prune orphaned payments whose invoice has been deleted
+    if (invoices.length >= 0) {
+      const invoiceIds = new Set(invoices.map(i => i.id));
+      const invoiceNumbers = new Set(invoices.map(i => i.invoiceNumber));
+      const validPayments = payments.filter(p => {
+        if (p.invoiceId && !invoiceIds.has(p.invoiceId)) return false;
+        if (p.invoiceNumber && !invoiceNumbers.has(p.invoiceNumber)) return false;
+        return true;
+      });
+      if (validPayments.length !== payments.length) {
+        await this.setStoreData('payments', validPayments);
+        return validPayments;
+      }
+    }
+    return payments;
   }
 
   async recordPayment(payment: Omit<Payment, 'id' | 'createdAt'>): Promise<Payment> {

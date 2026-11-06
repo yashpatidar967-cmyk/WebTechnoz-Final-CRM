@@ -149,7 +149,48 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
     }
   }, [prefillProspect]);
 
+  const getClientFinancials = (clientId: string) => {
+    const clientSrvs = services.filter(s => s.clientId === clientId);
+    const totalServicesValue = clientSrvs.reduce((sum, s) => sum + (s.price || 0), 0);
+    const activeServicesValue = clientSrvs.filter(s => s.status === 'active').reduce((sum, s) => sum + (s.price || 0), 0);
+
+    const clientInvoices = invoices.filter(inv => inv.clientId === clientId && inv.status !== 'cancelled' && inv.status !== 'draft');
+    const totalInvoiced = clientInvoices.reduce((sum, inv) => sum + (inv.total || 0), 0);
+    const outstandingBalance = clientInvoices.reduce((sum, inv) => sum + (inv.balanceDue || 0), 0);
+
+    const existingInvoiceIds = new Set(invoices.map(i => i.id));
+    const existingInvoiceNumbers = new Set(invoices.map(i => i.invoiceNumber));
+
+    const clientPayments = payments.filter(p => {
+      if (p.clientId !== clientId) return false;
+      if (p.invoiceId && !existingInvoiceIds.has(p.invoiceId)) return false;
+      if (p.invoiceNumber && !existingInvoiceNumbers.has(p.invoiceNumber)) return false;
+      const inv = invoices.find(i => i.id === p.invoiceId || (p.invoiceNumber && i.invoiceNumber === p.invoiceNumber));
+      if (inv && inv.status === 'cancelled') return false;
+      return true;
+    });
+    const totalReceived = clientPayments.reduce((sum, p) => (p.type === 'refund' ? sum - p.amount : sum + p.amount), 0);
+
+    // Total Business / Sales in CRM:
+    // Only counts from generated invoices / renewals (when a renewal is clicked or invoice generated)
+    // or recorded client payments. Unrenewed recurring services are pending schedules and do NOT count as business yet.
+    const totalBusinessValue = totalInvoiced > 0 ? totalInvoiced : (totalReceived > 0 ? totalReceived : 0);
+
+    return {
+      totalServicesValue,
+      totalServicesCount: clientSrvs.length,
+      activeServicesValue,
+      activeServicesCount: clientSrvs.filter(s => s.status === 'active').length,
+      totalInvoiced,
+      totalReceived,
+      outstandingBalance,
+      totalBusinessValue,
+    };
+  };
+
   const selectedClient = clients.find(c => c.id === selectedClientId);
+  const selectedClientFinancials = selectedClient ? getClientFinancials(selectedClient.id) : null;
+  const selectedClientServices = selectedClient ? services.filter(s => s.clientId === selectedClient.id) : [];
 
   const filteredClients = clients.filter(c => {
     const matchesSearch =
@@ -161,18 +202,6 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
     const matchesStatus = statusFilter === 'all' ? true : c.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
-
-  const getClientFinancials = (clientId: string) => {
-    const clientInvoices = invoices.filter(inv => inv.clientId === clientId && inv.status !== 'cancelled' && inv.status !== 'draft');
-    const totalInvoiced = clientInvoices.reduce((sum, inv) => sum + (inv.total || 0), 0);
-    const outstandingBalance = clientInvoices.reduce((sum, inv) => sum + (inv.balanceDue || 0), 0);
-
-    const clientPayments = payments.filter(p => p.clientId === clientId);
-    const totalReceived = clientPayments.reduce((sum, p) => (p.type === 'refund' ? sum - p.amount : sum + p.amount), 0);
-    const totalBusinessValue = totalReceived;
-
-    return { totalInvoiced, totalReceived, outstandingBalance, totalBusinessValue };
-  };
 
   const handleOpenOnboarding = () => {
     setCompanyName('');
@@ -388,6 +417,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
   const [newServiceQuantity, setNewServiceQuantity] = useState<number>(1);
   const [newServiceUnitPrice, setNewServiceUnitPrice] = useState('10000');
   const [newServicePrice, setNewServicePrice] = useState('10000');
+  const [newServiceStartDate, setNewServiceStartDate] = useState(getTodayKolkata());
   const [newServiceRenewalDate, setNewServiceRenewalDate] = useState(getTodayKolkata());
   const [newServiceDomain, setNewServiceDomain] = useState('');
   const [newServiceHosting, setNewServiceHosting] = useState('');
@@ -428,6 +458,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
     setNewServiceQuantity(1);
     setNewServiceUnitPrice('10000');
     setNewServicePrice('10000');
+    setNewServiceStartDate(getTodayKolkata());
     setNewServiceDomain('');
     setNewServiceHosting('');
     setNewServiceEmailProvider('');
@@ -467,7 +498,8 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
         price: parsedTotal,
         currency: 'INR',
         status: 'active',
-        startDate: getTodayKolkata(),
+        startDate: newServiceStartDate || getTodayKolkata(),
+        onboardingDate: newServiceStartDate || getTodayKolkata(),
         nextRenewalDate: newServiceFreq === 'one-time' ? undefined : (newServiceRenewalDate || getTodayKolkata()),
         domainName: newServiceDomain.trim() || undefined,
         hostingProvider: newServiceHosting.trim() || undefined,
@@ -508,8 +540,11 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
     const q = service.quantity || 1;
     const p = service.price || 0;
     const up = service.unitPrice !== undefined ? service.unitPrice : (q > 0 ? p / q : p);
+    const initialStartDate = service.startDate || service.onboardingDate || service.createdAt?.slice(0, 10) || getTodayKolkata();
     setEditingService({
       ...service,
+      startDate: initialStartDate,
+      onboardingDate: initialStartDate,
       quantity: q,
       unitPrice: Math.round(up),
       price: p,
@@ -568,6 +603,8 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
         quantity: parsedQty,
         unitPrice: parsedUnitPrice,
         price: parsedTotal,
+        startDate: editingService.startDate,
+        onboardingDate: editingService.startDate,
         nextRenewalDate: editingService.billingFrequency === 'one-time' ? undefined : editingService.nextRenewalDate,
         domainName: editingService.domainName?.trim() || undefined,
         hostingProvider: editingService.hostingProvider?.trim() || undefined,
@@ -711,7 +748,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                       <>
                         <th className="py-2.5 px-3 font-semibold">Services</th>
                         <th className="py-2.5 px-3 font-semibold">Onboarded</th>
-                        <th className="py-2.5 px-3 font-semibold text-right">Business Value</th>
+                        <th className="py-2.5 px-3 font-semibold text-right" title="Total business generated via renewals and invoices in CRM">Total Business</th>
                       </>
                     )}
                     <th className="py-2.5 px-2 font-semibold">Status</th>
@@ -722,7 +759,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   {filteredClients.map((client) => {
                     const isSelected = selectedClient?.id === client.id;
                     const clientSrvs = services.filter(s => s.clientId === client.id && s.status === 'active');
-                    const { totalBusinessValue } = getClientFinancials(client.id);
+                    const { totalBusinessValue, totalServicesCount, totalServicesValue } = getClientFinancials(client.id);
 
                     return (
                       <tr
@@ -733,8 +770,35 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                         }`}
                       >
                         <td className="py-3 px-3">
-                          <p className="font-semibold text-[#0F172A] text-xs">{client.companyName}</p>
-                          <p className="text-[#64748B] text-[11px]">{client.contactPerson}</p>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="font-semibold text-[#0F172A] text-xs">{client.companyName}</p>
+                            {totalBusinessValue > 0 ? (
+                              <span
+                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0]"
+                                title={`Total Business / Sales recorded in CRM: ${formatCurrency(totalBusinessValue)}`}
+                              >
+                                {formatCurrency(totalBusinessValue)}
+                              </span>
+                            ) : (
+                              <span
+                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#F1F5F9] text-[#64748B] border border-[#E2E8F0]"
+                                title="No renewals or invoices generated yet in CRM (Pending renewal)"
+                              >
+                                ₹0
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[#64748B] text-[11px] flex items-center gap-1.5 mt-0.5">
+                            <span>{client.contactPerson}</span>
+                            {totalServicesCount > 0 && (
+                              <>
+                                <span>·</span>
+                                <span className="text-[#2563EB] font-medium">
+                                  {totalServicesCount} {totalServicesCount === 1 ? 'service' : 'services'}
+                                </span>
+                              </>
+                            )}
+                          </p>
                         </td>
                         <td className="py-3 px-3 text-[#64748B]">
                           {client.phone ? (
@@ -763,7 +827,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                             <td className="py-3 px-3 text-[#64748B] font-mono">
                               {formatDate(client.onboardingDate)}
                             </td>
-                            <td className="py-3 px-3 text-right font-medium text-[#059669]">
+                            <td className={`py-3 px-3 text-right font-medium ${totalBusinessValue > 0 ? 'text-[#059669] font-bold' : 'text-[#64748B]'}`}>
                               {formatCurrency(totalBusinessValue)}
                             </td>
                           </>
@@ -860,11 +924,32 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   >
                     {selectedClient.status}
                   </Badge>
+                  {selectedClientFinancials && (
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black border shadow-2xs ${
+                        selectedClientFinancials.totalBusinessValue > 0
+                          ? 'bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]'
+                          : 'bg-[#F1F5F9] text-[#64748B] border-[#E2E8F0]'
+                      }`}
+                      title={`Total Business / Sales from renewals & invoices in CRM`}
+                    >
+                      <IndianRupee className={`w-3.5 h-3.5 ${selectedClientFinancials.totalBusinessValue > 0 ? 'text-[#059669]' : 'text-[#64748B]'}`} />
+                      <span>Total Business: {formatCurrency(selectedClientFinancials.totalBusinessValue)}</span>
+                    </span>
+                  )}
                 </div>
-                <p className="text-xs text-[#64748B] mt-0.5 flex items-center gap-2 flex-wrap">
+                <p className="text-xs text-[#64748B] mt-1 flex items-center gap-2 flex-wrap">
                   <span>Contact: <strong className="text-[#0F172A]">{selectedClient.contactPerson}</strong></span>
                   <span>·</span>
                   <span>Onboarded: {formatDate(selectedClient.onboardingDate)}</span>
+                  {selectedClientFinancials && (
+                    <>
+                      <span>·</span>
+                      <span className="text-[#2563EB] font-semibold">
+                        {selectedClientFinancials.totalServicesCount} {selectedClientFinancials.totalServicesCount === 1 ? 'Service' : 'Services'}
+                      </span>
+                    </>
+                  )}
                 </p>
               </div>
 
@@ -987,26 +1072,34 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                 const nextRenewal = clientSrvs
                   .filter(s => s.nextRenewalDate && s.status === 'active')
                   .sort((a, b) => (a.nextRenewalDate || '').localeCompare(b.nextRenewalDate || ''))[0];
-                const { totalInvoiced, totalReceived, outstandingBalance, totalBusinessValue } = getClientFinancials(selectedClient.id);
+                const { totalInvoiced, totalReceived, outstandingBalance, totalBusinessValue, totalServicesValue, totalServicesCount } = getClientFinancials(selectedClient.id);
 
                 return (
                   <div className="space-y-5">
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="p-3 bg-[#EFF6FF] rounded-lg border border-[#BFDBFE]">
+                        <span className="text-[10px] uppercase font-bold text-[#1E40AF]">Total Business (Sale)</span>
+                        <p className="text-base font-black text-[#1E40AF] mt-1">{formatCurrency(totalBusinessValue)}</p>
+                        <span className="text-[10px] text-[#2563EB] font-medium block mt-0.5">
+                          {totalBusinessValue > 0
+                            ? `${totalServicesCount} active ${totalServicesCount === 1 ? 'service' : 'services'} (from renewals & invoices)`
+                            : '₹0 (No renewals clicked yet)'}
+                        </span>
+                      </div>
                       <div className="p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0]">
                         <span className="text-[10px] uppercase font-semibold text-[#64748B]">Total Invoiced</span>
                         <p className="text-base font-bold text-[#0F172A] mt-1">{formatCurrency(totalInvoiced)}</p>
+                        <span className="text-[10px] text-[#64748B] block mt-0.5">Billed amount</span>
                       </div>
                       <div className="p-3 bg-[#ECFDF5] rounded-lg border border-[#A7F3D0]">
                         <span className="text-[10px] uppercase font-semibold text-[#059669]">Total Received</span>
                         <p className="text-base font-bold text-[#059669] mt-1">{formatCurrency(totalReceived)}</p>
+                        <span className="text-[10px] text-[#059669] block mt-0.5">Collected revenue</span>
                       </div>
                       <div className="p-3 bg-[#FEF2F2] rounded-lg border border-[#FECACA]">
                         <span className="text-[10px] uppercase font-semibold text-[#DC2626]">Outstanding</span>
                         <p className="text-base font-bold text-[#DC2626] mt-1">{formatCurrency(outstandingBalance)}</p>
-                      </div>
-                      <div className="p-3 bg-[#EFF6FF] rounded-lg border border-[#BFDBFE]">
-                        <span className="text-[10px] uppercase font-semibold text-[#2563EB]">Business Value</span>
-                        <p className="text-base font-bold text-[#2563EB] mt-1">{formatCurrency(totalBusinessValue)}</p>
+                        <span className="text-[10px] text-[#DC2626] block mt-0.5">Pending collection</span>
                       </div>
                     </div>
 
@@ -1118,10 +1211,15 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                 const clientSrvs = services.filter(s => s.clientId === selectedClient.id);
                 return (
                   <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-xs font-semibold text-[#0F172A] uppercase tracking-wider">
-                        Subscribed Services ({clientSrvs.length})
-                      </h4>
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h4 className="text-xs font-semibold text-[#0F172A] uppercase tracking-wider">
+                          Subscribed Services ({clientSrvs.length})
+                        </h4>
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0]">
+                          Total Cost: {formatCurrency(clientSrvs.reduce((sum, s) => sum + (s.price || 0), 0))}
+                        </span>
+                      </div>
                       <Button
                         variant="secondary"
                         size="sm"
@@ -1163,7 +1261,10 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                                 {srv.quantity && srv.quantity > 1 && (
                                   <span> ({srv.quantity} × {formatCurrency(srv.unitPrice || Math.round(srv.price / srv.quantity))})</span>
                                 )}
-                                {' '}· Next Renewal: {formatDate(srv.nextRenewalDate)}
+                                {' '}· Onboarded: <strong className="text-[#0F172A]">{formatDate(srv.startDate || srv.onboardingDate || srv.createdAt?.slice(0, 10))}</strong>
+                                {srv.billingFrequency !== 'one-time' && (
+                                  <> · Next Renewal: <strong className="text-[#0F172A]">{formatDate(srv.nextRenewalDate)}</strong></>
+                                )}
                               </p>
                               {srv.domainName && (
                                 <p className="text-[11px] text-[#2563EB]">Domain Credentials: {srv.domainName}</p>
@@ -1784,18 +1885,40 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
               </div>
             </div>
 
-            {newServiceFreq !== 'one-time' && (
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Next Renewal Date *</label>
+                <label className="block font-semibold text-[#0F172A] mb-1">
+                  Onboarding Date (Service Availed) *
+                </label>
                 <input
                   type="date"
                   required
-                  value={newServiceRenewalDate}
-                  onChange={(e) => setNewServiceRenewalDate(e.target.value)}
+                  value={newServiceStartDate}
+                  onChange={(e) => setNewServiceStartDate(e.target.value)}
                   className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
                 />
               </div>
-            )}
+
+              {newServiceFreq !== 'one-time' ? (
+                <div>
+                  <label className="block font-semibold text-[#0F172A] mb-1">Next Renewal Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={newServiceRenewalDate}
+                    onChange={(e) => setNewServiceRenewalDate(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label className="block font-semibold text-[#0F172A] mb-1">Renewal Schedule</label>
+                  <div className="px-3 py-2 bg-[#F1F5F9] text-[#64748B] rounded-lg text-xs italic">
+                    One-time service
+                  </div>
+                </div>
+              )}
+            </div>
 
             {/* Description / Scope */}
             <div>
@@ -1959,20 +2082,19 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Status</label>
-                <select
-                  value={editingService.status}
-                  onChange={(e) => setEditingService({ ...editingService, status: e.target.value as ServiceStatus })}
+                <label className="block font-semibold text-[#0F172A] mb-1">
+                  Onboarding Date (Service Availed) *
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={editingService.startDate || ''}
+                  onChange={(e) => setEditingService({ ...editingService, startDate: e.target.value, onboardingDate: e.target.value })}
                   className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
-                >
-                  <option value="active">Active</option>
-                  <option value="paused">Paused</option>
-                  <option value="cancelled">Cancelled</option>
-                  <option value="completed">Completed</option>
-                </select>
+                />
               </div>
 
-              {editingService.billingFrequency !== 'one-time' && (
+              {editingService.billingFrequency !== 'one-time' ? (
                 <div>
                   <label className="block font-semibold text-[#0F172A] mb-1">Next Renewal Date *</label>
                   <input
@@ -1983,7 +2105,28 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                     className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
                   />
                 </div>
+              ) : (
+                <div>
+                  <label className="block font-semibold text-[#0F172A] mb-1">Renewal Schedule</label>
+                  <div className="px-3 py-2 bg-[#F1F5F9] text-[#64748B] rounded-lg text-xs italic">
+                    One-time service
+                  </div>
+                </div>
               )}
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Status</label>
+              <select
+                value={editingService.status}
+                onChange={(e) => setEditingService({ ...editingService, status: e.target.value as ServiceStatus })}
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              >
+                <option value="active">Active</option>
+                <option value="paused">Paused</option>
+                <option value="cancelled">Cancelled</option>
+                <option value="completed">Completed</option>
+              </select>
             </div>
 
             <div>

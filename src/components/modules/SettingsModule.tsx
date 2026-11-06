@@ -248,12 +248,13 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   };
 
   const exportServicesCsv = () => {
-    const headers = ['ID', 'Service Name', 'Client Name', 'Frequency', 'Price (INR)', 'Next Renewal', 'Status'];
+    const headers = ['ID', 'Service Name', 'Client Name', 'Frequency', 'Onboarding Date', 'Price (INR)', 'Next Renewal', 'Status'];
     const rows = services.map((s) => [
       s.id,
       `"${s.serviceName}"`,
       `"${s.clientName}"`,
       s.billingFrequency,
+      s.startDate || s.onboardingDate || s.createdAt?.slice(0, 10) || '',
       s.price,
       s.nextRenewalDate || '',
       s.status,
@@ -650,7 +651,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                   className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none font-mono"
                 />
                 <p className="text-[11px] text-[#64748B] mt-1">
-                  Comma-separated days: 30, 15, 7, 3, 1, 0 (0 = on due date)
+                  Comma-separated days: 30, 7, 1, 0 (0 = on due date)
                 </p>
               </div>
 

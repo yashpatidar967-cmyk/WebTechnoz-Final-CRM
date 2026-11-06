@@ -17,14 +17,16 @@ export interface HRMSEmployee {
   department: string;
   designation: string;
   dateOfJoining: string; // YYYY-MM-DD
+  relievingDate?: string; // YYYY-MM-DD
   employmentType: EmploymentType;
   employmentStatus: EmploymentStatus;
   monthlyBaseSalary: number;
   salaryEffectiveDate: string; // YYYY-MM-DD
   standardWorkingDays: number; // e.g. 26
   standardDailyHours: number; // e.g. 9
+  weeklyOffDays?: number[]; // e.g. [0] for Sunday (default), [0, 6] for Sat & Sun
   overtimeEligible: boolean;
-  overtimeMultiplier: number; // e.g. 1.5
+  overtimeMultiplier: number; // 1.0 standard
   paidLeaveEntitlement: number; // e.g. 18
   bankDetails: EmployeeBankDetails;
   notes?: string;
@@ -36,6 +38,7 @@ export type AttendanceStatus =
   | 'P'   // Present
   | 'A'   // Absent
   | 'HD'  // Half Day
+  | 'OT'  // Overtime (Present with extra hours)
   | 'PL'  // Paid Leave
   | 'UL'  // Unpaid Leave
   | 'WO'  // Weekly Off
@@ -124,6 +127,8 @@ export interface Holiday {
   recurring: boolean;
   description?: string;
   applicableLocation?: string;
+  enabled?: boolean;
+  applicableEmployeeIds?: string[];
 }
 
 /**

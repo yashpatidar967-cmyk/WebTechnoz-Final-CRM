@@ -20,12 +20,14 @@ interface HolidayCalendarViewProps {
   holidays: Holiday[];
   policy: HRMSPolicy;
   onRefresh: () => void;
+  onClose?: () => void;
 }
 
 export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
   holidays,
   policy,
   onRefresh,
+  onClose,
 }) => {
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState(currentYear);
@@ -98,6 +100,14 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
     }
   };
 
+  const handleTogglePaid = async (h: Holiday) => {
+    await hrmsRepo.saveHoliday({
+      ...h,
+      paid: !h.paid,
+    });
+    onRefresh();
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name.trim() || !formData.date) return;
@@ -127,7 +137,7 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
             Official Holiday Calendar ({selectedYear})
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Verified Indian National, Festival, and Corporate observances. These reflect as paid public holidays (PH) on monthly attendance.
+            Verified Indian National, Festival, and Corporate observances. Declared paid holidays reflect automatically as PH on attendance calendars.
           </p>
         </div>
 
@@ -152,6 +162,16 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
           >
             Add Holiday
           </Button>
+
+          {onClose && (
+            <button
+              onClick={onClose}
+              className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors ml-1 cursor-pointer"
+              title="Close Holiday Manager"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          )}
         </div>
       </div>
 

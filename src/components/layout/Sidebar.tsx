@@ -105,9 +105,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'HR & Payroll Management',
       items: [
         { id: 'hrms', label: 'Employee Directory', icon: Users },
-        { id: 'hrms-attendance', label: 'Attendance & Leaves', icon: CalendarCheck },
+        { id: 'hrms-attendance', label: 'Attendance & Holidays', icon: CalendarCheck },
         { id: 'hrms-payroll', label: 'Payroll & Slips', icon: IndianRupee },
-        { id: 'hrms-policies', label: 'Holidays & Policies', icon: Sliders },
       ],
     },
 

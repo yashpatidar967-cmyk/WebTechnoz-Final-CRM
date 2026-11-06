@@ -41,7 +41,8 @@ export interface ClientService {
   serviceCategoryId: string;
   serviceName: string;
   description?: string;
-  startDate: string; // YYYY-MM-DD
+  startDate: string; // YYYY-MM-DD (Onboarding / service start date)
+  onboardingDate?: string; // Optional alias for onboarding date
   billingFrequency: BillingFrequency;
   nextRenewalDate?: string; // YYYY-MM-DD, optional for one-time
   quantity?: number; // Quantity / Seats / Mailboxes count (default 1)

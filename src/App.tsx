@@ -151,7 +151,20 @@ function CRMContent() {
       if (c !== null && Array.isArray(c)) setClients(c);
       if (s !== null && Array.isArray(s)) setServices(s);
       if (inv !== null && Array.isArray(inv)) setInvoices(inv);
-      if (p !== null && Array.isArray(p)) setPayments(p);
+      if (p !== null && Array.isArray(p)) {
+        if (inv !== null && Array.isArray(inv)) {
+          const invIds = new Set(inv.map((i) => i.id));
+          const invNums = new Set(inv.map((i) => i.invoiceNumber));
+          const reconciledPayments = p.filter((pay) => {
+            if (pay.invoiceId && !invIds.has(pay.invoiceId)) return false;
+            if (pay.invoiceNumber && !invNums.has(pay.invoiceNumber)) return false;
+            return true;
+          });
+          setPayments(reconciledPayments);
+        } else {
+          setPayments(p);
+        }
+      }
       if (exp !== null && Array.isArray(exp)) setExpenses(exp);
       if (pros !== null && Array.isArray(pros)) setProspects(pros);
       if (props !== null && Array.isArray(props)) setProposals(props);
@@ -486,19 +499,27 @@ function CRMContent() {
             <HRMSModule
               companySettings={companySettings}
               initialSubTab={
-                activeModule === 'hrms-attendance' || activeModule === 'hrms-leaves' || activeModule === 'hrms-overtime'
+                activeModule === 'hrms-attendance' ||
+                activeModule === 'hrms-leaves' ||
+                activeModule === 'hrms-overtime' ||
+                activeModule === 'hrms-policies' ||
+                activeModule === 'hrms-holidays'
                   ? 'attendance'
                   : activeModule === 'hrms-payroll'
                   ? 'payroll'
-                  : activeModule === 'hrms-policies' || activeModule === 'hrms-holidays'
-                  ? 'policies'
                   : 'directory'
               }
               onNavigateSubTab={(subTab) => {
                 if (subTab === 'directory') setActiveModule('hrms');
-                else if (subTab === 'attendance' || subTab === 'leaves' || subTab === 'overtime') setActiveModule('hrms-attendance');
+                else if (
+                  subTab === 'attendance' ||
+                  subTab === 'leaves' ||
+                  subTab === 'overtime' ||
+                  subTab === 'policies' ||
+                  subTab === 'holidays'
+                )
+                  setActiveModule('hrms-attendance');
                 else if (subTab === 'payroll') setActiveModule('hrms-payroll');
-                else if (subTab === 'policies' || subTab === 'holidays') setActiveModule('hrms-policies');
                 else setActiveModule(`hrms-${subTab}`);
               }}
             />

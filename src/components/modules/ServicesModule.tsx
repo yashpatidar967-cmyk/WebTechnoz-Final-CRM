@@ -161,7 +161,8 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
         serviceCategoryId,
         serviceName: serviceName.trim(),
         description: description.trim(),
-        startDate,
+        startDate: startDate || getTodayKolkata(),
+        onboardingDate: startDate || getTodayKolkata(),
         billingFrequency,
         nextRenewalDate: billingFrequency === 'one-time' ? undefined : nextRenewalDate,
         quantity: parsedQty,
@@ -200,8 +201,11 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
     const q = service.quantity || 1;
     const p = service.price || 0;
     const up = service.unitPrice !== undefined ? service.unitPrice : (q > 0 ? p / q : p);
+    const initialStartDate = service.startDate || service.onboardingDate || service.createdAt?.slice(0, 10) || getTodayKolkata();
     setEditingService({
       ...service,
+      startDate: initialStartDate,
+      onboardingDate: initialStartDate,
       quantity: q,
       unitPrice: Math.round(up),
       price: p,
@@ -260,6 +264,8 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
         quantity: parsedQty,
         unitPrice: parsedUnitPrice,
         price: parsedTotal,
+        startDate: editingService.startDate,
+        onboardingDate: editingService.startDate,
         nextRenewalDate: editingService.billingFrequency === 'one-time' ? undefined : editingService.nextRenewalDate,
         domainName: editingService.domainName?.trim() || undefined,
         hostingProvider: editingService.hostingProvider?.trim() || undefined,
@@ -475,12 +481,13 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
               No services match the criteria. Click "Add Service" to assign a digital service to a client.
             </div>
           ) : (
-            <table className="w-full min-w-[750px] text-left border-collapse text-xs">
+            <table className="w-full min-w-[880px] text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
                   <th className="py-3 px-4 font-semibold">Service Details</th>
                   <th className="py-3 px-4 font-semibold">Client Name</th>
                   <th className="py-3 px-3 font-semibold">Frequency</th>
+                  <th className="py-3 px-3 font-semibold">Onboarding Date</th>
                   <th className="py-3 px-3 font-semibold">Next Renewal</th>
                   <th className="py-3 px-3 font-semibold">Days Left</th>
                   <th className="py-3 px-3 font-semibold text-right">Price (₹)</th>
@@ -537,7 +544,16 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                         </span>
                       </td>
 
-                      <td className="py-3.5 px-3 font-mono text-[#475569]">
+                      <td className="py-3.5 px-3 font-mono whitespace-nowrap">
+                        <div className="flex items-center gap-1.5" title="Date service was onboarded / availed">
+                          <Calendar className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
+                          <span className="font-semibold text-[#0F172A]">
+                            {formatDate(srv.startDate || srv.onboardingDate || srv.createdAt?.slice(0, 10))}
+                          </span>
+                        </div>
+                      </td>
+
+                      <td className="py-3.5 px-3 font-mono text-[#475569] whitespace-nowrap">
                         {srv.billingFrequency === 'one-time' ? '—' : formatDate(srv.nextRenewalDate)}
                       </td>
 
@@ -775,16 +791,22 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold text-[#0F172A] mb-1">Start Date</label>
+              <label className="block font-semibold text-[#0F172A] mb-1">
+                Onboarding Date (Service Availed) *
+              </label>
               <input
                 type="date"
+                required
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
                 className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
               />
+              <p className="text-[10px] text-[#64748B] mt-0.5">
+                Date client commenced / availed this service
+              </p>
             </div>
 
-            {billingFrequency !== 'one-time' && (
+            {billingFrequency !== 'one-time' ? (
               <div>
                 <label className="block font-semibold text-[#0F172A] mb-1">Next Renewal Date *</label>
                 <input
@@ -794,6 +816,16 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                   onChange={(e) => setNextRenewalDate(e.target.value)}
                   className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
                 />
+                <p className="text-[10px] text-[#64748B] mt-0.5">
+                  Upcoming renewal schedule date
+                </p>
+              </div>
+            ) : (
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Renewal Schedule</label>
+                <div className="px-3 py-2 bg-[#F1F5F9] text-[#64748B] rounded-lg text-xs italic">
+                  One-time service (No renewal required)
+                </div>
               </div>
             )}
           </div>
@@ -1058,20 +1090,22 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Status</label>
-                <select
-                  value={editingService.status}
-                  onChange={(e) => setEditingService({ ...editingService, status: e.target.value as ServiceStatus })}
+                <label className="block font-semibold text-[#0F172A] mb-1">
+                  Onboarding Date (Service Availed) *
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={editingService.startDate || ''}
+                  onChange={(e) => setEditingService({ ...editingService, startDate: e.target.value, onboardingDate: e.target.value })}
                   className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
-                >
-                  <option value="active">Active</option>
-                  <option value="paused">Paused</option>
-                  <option value="cancelled">Cancelled</option>
-                  <option value="completed">Completed</option>
-                </select>
+                />
+                <p className="text-[10px] text-[#64748B] mt-0.5">
+                  Initial onboarding / commencement date
+                </p>
               </div>
 
-              {editingService.billingFrequency !== 'one-time' && (
+              {editingService.billingFrequency !== 'one-time' ? (
                 <div>
                   <label className="block font-semibold text-[#0F172A] mb-1">Next Renewal Date *</label>
                   <input
@@ -1081,8 +1115,32 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                     onChange={(e) => setEditingService({ ...editingService, nextRenewalDate: e.target.value })}
                     className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
                   />
+                  <p className="text-[10px] text-[#64748B] mt-0.5">
+                    Upcoming renewal schedule date
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  <label className="block font-semibold text-[#0F172A] mb-1">Renewal Schedule</label>
+                  <div className="px-3 py-2 bg-[#F1F5F9] text-[#64748B] rounded-lg text-xs italic">
+                    One-time service (No renewal required)
+                  </div>
                 </div>
               )}
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Status</label>
+              <select
+                value={editingService.status}
+                onChange={(e) => setEditingService({ ...editingService, status: e.target.value as ServiceStatus })}
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              >
+                <option value="active">Active</option>
+                <option value="paused">Paused</option>
+                <option value="cancelled">Cancelled</option>
+                <option value="completed">Completed</option>
+              </select>
             </div>
 
             <div>

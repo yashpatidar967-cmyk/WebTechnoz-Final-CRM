@@ -60,8 +60,9 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
     salaryEffectiveDate: new Date().toISOString().split('T')[0],
     standardWorkingDays: 26,
     standardDailyHours: 9,
+    weeklyOffDays: [0] as number[], // Default: Sunday [0]
     overtimeEligible: true,
-    overtimeMultiplier: 1.5,
+    overtimeMultiplier: 1.0, // 1.0x standard
     paidLeaveEntitlement: 18,
     bankName: '',
     accountNumber: '',
@@ -114,8 +115,9 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
       salaryEffectiveDate: new Date().toISOString().split('T')[0],
       standardWorkingDays: 26,
       standardDailyHours: 9,
+      weeklyOffDays: [0], // Default: Sunday
       overtimeEligible: true,
-      overtimeMultiplier: 1.5,
+      overtimeMultiplier: 1.0,
       paidLeaveEntitlement: 18,
       bankName: '',
       accountNumber: '',
@@ -143,8 +145,9 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
       salaryEffectiveDate: emp.salaryEffectiveDate,
       standardWorkingDays: emp.standardWorkingDays,
       standardDailyHours: emp.standardDailyHours,
+      weeklyOffDays: emp.weeklyOffDays && emp.weeklyOffDays.length > 0 ? emp.weeklyOffDays : [0],
       overtimeEligible: emp.overtimeEligible,
-      overtimeMultiplier: emp.overtimeMultiplier,
+      overtimeMultiplier: emp.overtimeMultiplier || 1.0,
       paidLeaveEntitlement: emp.paidLeaveEntitlement,
       bankName: emp.bankDetails?.bankName || '',
       accountNumber: emp.bankDetails?.accountNumber || '',
@@ -174,8 +177,9 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
       salaryEffectiveDate: formData.salaryEffectiveDate,
       standardWorkingDays: Number(formData.standardWorkingDays),
       standardDailyHours: Number(formData.standardDailyHours),
+      weeklyOffDays: formData.weeklyOffDays && formData.weeklyOffDays.length > 0 ? formData.weeklyOffDays : [0],
       overtimeEligible: formData.overtimeEligible,
-      overtimeMultiplier: Number(formData.overtimeMultiplier),
+      overtimeMultiplier: 1.0,
       paidLeaveEntitlement: Number(formData.paidLeaveEntitlement),
       bankDetails: {
         bankName: formData.bankName,
@@ -669,9 +673,70 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
                         className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4"
                       />
                       <span className="text-slate-700 dark:text-slate-300 font-medium">
-                        Eligible for Overtime Pay
+                        Eligible for Overtime Pay (1.0x rate)
                       </span>
                     </label>
+                  </div>
+
+                  {/* Weekly Off Days Selection */}
+                  <div className="col-span-1 sm:col-span-3 pt-2 border-t border-dashed border-slate-200 dark:border-slate-800">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-slate-700 dark:text-slate-300 font-semibold text-xs">
+                        Weekly Off Days
+                      </label>
+                      <span className="text-[11px] text-slate-500">
+                        Default: Sunday • Select individual rest days for this employee
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        { label: 'Sun (0)', value: 0 },
+                        { label: 'Mon (1)', value: 1 },
+                        { label: 'Tue (2)', value: 2 },
+                        { label: 'Wed (3)', value: 3 },
+                        { label: 'Thu (4)', value: 4 },
+                        { label: 'Fri (5)', value: 5 },
+                        { label: 'Sat (6)', value: 6 },
+                      ].map((day) => {
+                        const isSelected = (formData.weeklyOffDays || [0]).includes(day.value);
+                        return (
+                          <button
+                            key={day.value}
+                            type="button"
+                            onClick={() => {
+                              const current = formData.weeklyOffDays || [0];
+                              const next = current.includes(day.value)
+                                ? current.filter((v: number) => v !== day.value)
+                                : [...current, day.value];
+                              setFormData({
+                                ...formData,
+                                weeklyOffDays: next.length > 0 ? next : [0],
+                              });
+                            }}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                              isSelected
+                                ? 'bg-blue-600 text-white border-blue-600 shadow-2xs font-bold'
+                                : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-blue-400'
+                            }`}
+                          >
+                            {day.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Currently configured:{' '}
+                      <strong className="text-slate-700 dark:text-slate-300">
+                        {(formData.weeklyOffDays || [0])
+                          .map(
+                            (d) =>
+                              ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][
+                                d
+                              ]
+                          )
+                          .join(', ')}
+                      </strong>
+                    </p>
                   </div>
                 </div>
               </div>
@@ -812,9 +877,8 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
                 <h4 className="font-bold text-slate-900 dark:text-white mb-2">Compensation & Work</h4>
                 <div className="grid grid-cols-2 gap-2 text-slate-600 dark:text-slate-300">
                   <div>Base Salary: <strong className="text-slate-900 dark:text-white">{formatINR(viewingEmployee.monthlyBaseSalary)}</strong></div>
-                  <div>Standard Days: <strong>{viewingEmployee.standardWorkingDays} days/mo</strong></div>
-                  <div>Daily Hours: <strong>{viewingEmployee.standardDailyHours} hrs</strong></div>
-                  <div>Overtime: <strong>{viewingEmployee.overtimeEligible ? `${viewingEmployee.overtimeMultiplier}x rate` : 'Not eligible'}</strong></div>
+                  <div>Overtime: <strong>{viewingEmployee.overtimeEligible ? `${viewingEmployee.overtimeMultiplier || 1.0}x rate` : 'Not eligible'}</strong></div>
+                  <div>Weekly Offs: <strong className="text-blue-600 dark:text-blue-400">{(viewingEmployee.weeklyOffDays || [0]).map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ')}</strong></div>
                   <div>Leave Entitlement: <strong>{viewingEmployee.paidLeaveEntitlement} PL/year</strong></div>
                 </div>
               </div>

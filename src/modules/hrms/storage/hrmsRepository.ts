@@ -17,6 +17,18 @@ import {
 const DB_NAME = 'webtechnoz_hrms_db';
 const DB_VERSION = 2;
 
+/**
+ * Returns date string in YYYY-MM-DD format using Asia/Kolkata timezone.
+ */
+export function getKolkataDateString(date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+}
+
 export const DEFAULT_HRMS_POLICY: HRMSPolicy = {
   id: 'policy_default',
   annualPaidLeaves: 18,
@@ -28,7 +40,7 @@ export const DEFAULT_HRMS_POLICY: HRMSPolicy = {
   standardMonthlyWorkingDays: 26,
   halfDayMultiplier: 0.5,
   holidayPayable: true,
-  defaultOvertimeMultiplier: 1.5,
+  defaultOvertimeMultiplier: 1.0, // 1.0x standard multiplier
   defaultCurrency: 'INR',
   currencySymbol: '₹',
   timezone: 'Asia/Kolkata',
@@ -38,17 +50,29 @@ export const DEFAULT_HRMS_POLICY: HRMSPolicy = {
 };
 
 export const INITIAL_HOLIDAYS: Holiday[] = [
+  // 3 Mandatory National Holidays (Enabled by default)
   { id: 'hol-1', name: 'Republic Day', date: '2026-01-26', type: 'National', paid: true, recurring: true, description: 'National Holiday' },
+  { id: 'hol-7', name: 'Independence Day', date: '2026-08-15', type: 'National', paid: true, recurring: true, description: 'National Independence Day' },
+  { id: 'hol-9', name: 'Gandhi Jayanti', date: '2026-10-02', type: 'National', paid: true, recurring: true, description: 'Birth Anniversary of Mahatma Gandhi' },
+
+  // Common Festival & Cultural Holidays (Preloaded library)
+  { id: 'hol-14', name: 'Makar Sankranti', date: '2026-01-14', type: 'Festival', paid: true, recurring: false, description: 'Harvest Festival' },
   { id: 'hol-2', name: 'Maha Shivratri', date: '2026-02-15', type: 'Festival', paid: true, recurring: false, description: 'Festival of Shiva' },
   { id: 'hol-3', name: 'Holi', date: '2026-03-04', type: 'Festival', paid: true, recurring: false, description: 'Festival of Colors' },
   { id: 'hol-4', name: 'Id-ul-Fitr (Eid)', date: '2026-03-20', type: 'Festival', paid: true, recurring: false, description: 'Eid al-Fitr' },
+  { id: 'hol-15', name: 'Ram Navami', date: '2026-03-27', type: 'Festival', paid: true, recurring: false, description: 'Birth of Lord Rama' },
+  { id: 'hol-16', name: 'Mahavir Jayanti', date: '2026-03-31', type: 'Festival', paid: true, recurring: false, description: 'Jain Festival' },
   { id: 'hol-5', name: 'Good Friday', date: '2026-04-03', type: 'National', paid: true, recurring: false, description: 'Christian Observance' },
-  { id: 'hol-6', name: 'Maharashtra Day / May Day', date: '2026-05-01', type: 'Company', paid: true, recurring: true, description: 'International Workers Day' },
-  { id: 'hol-7', name: 'Independence Day', date: '2026-08-15', type: 'National', paid: true, recurring: true, description: 'National Independence Day' },
+  { id: 'hol-17', name: 'Buddha Purnima', date: '2026-05-01', type: 'Festival', paid: true, recurring: false, description: 'Birth of Gautama Buddha' },
+  { id: 'hol-18', name: 'Bakrid / Eid-ul-Adha', date: '2026-05-27', type: 'Festival', paid: true, recurring: false, description: 'Feast of the Sacrifice' },
+  { id: 'hol-19', name: 'Muharram', date: '2026-06-26', type: 'Festival', paid: true, recurring: false, description: 'Islamic New Year Observance' },
   { id: 'hol-8', name: 'Raksha Bandhan', date: '2026-08-28', type: 'Festival', paid: true, recurring: false, description: 'Brother Sister Festival' },
-  { id: 'hol-9', name: 'Gandhi Jayanti', date: '2026-10-02', type: 'National', paid: true, recurring: true, description: 'Birth Anniversary of Mahatma Gandhi' },
-  { id: 'hol-10', name: 'Dussehra (Vijayadashami)', date: '2026-10-20', type: 'Festival', paid: true, recurring: false, description: 'Victory of Good over Evil' },
+  { id: 'hol-20', name: 'Janmashtami', date: '2026-09-04', type: 'Festival', paid: true, recurring: false, description: 'Birth of Lord Krishna' },
+  { id: 'hol-21', name: 'Ganesh Chaturthi', date: '2026-09-14', type: 'Festival', paid: true, recurring: false, description: 'Festival of Lord Ganesha' },
+  { id: 'hol-10', name: 'Dussehra / Vijayadashami', date: '2026-10-20', type: 'Festival', paid: true, recurring: false, description: 'Victory of Good over Evil' },
   { id: 'hol-11', name: 'Diwali (Deepavali)', date: '2026-11-08', type: 'Festival', paid: true, recurring: false, description: 'Festival of Lights' },
+  { id: 'hol-22', name: 'Govardhan Puja', date: '2026-11-09', type: 'Festival', paid: true, recurring: false, description: 'Annakut Festival' },
+  { id: 'hol-23', name: 'Bhai Dooj', date: '2026-11-11', type: 'Festival', paid: true, recurring: false, description: 'Bhai Dooj Celebration' },
   { id: 'hol-12', name: 'Guru Nanak Jayanti', date: '2026-11-24', type: 'Festival', paid: true, recurring: false, description: 'Guru Nanak Dev Birthday' },
   { id: 'hol-13', name: 'Christmas', date: '2026-12-25', type: 'National', paid: true, recurring: true, description: 'Christmas Day' },
 ];
@@ -251,6 +275,106 @@ class HRMSStorage {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
+  }
+
+  async deleteAttendanceRecord(id: string): Promise<boolean> {
+    return this.deleteItem('attendance', id);
+  }
+
+  /**
+   * Automatic daily attendance reconciliation up to and including today in Asia/Kolkata.
+   * Default rule: Present (P) for eligible working days.
+   * Never marks future dates.
+   * Never overwrites existing/manually modified attendance records.
+   * Never marks configured weekly offs as Present (marks WO).
+   * Never marks declared company holidays as Present (marks PH).
+   * Only active employees receive automatic attendance.
+   * Does not mark dates before employee's joining date.
+   */
+  async reconcileAutomaticDailyAttendance(
+    employees?: HRMSEmployee[],
+    policy?: HRMSPolicy,
+    holidays?: Holiday[]
+  ): Promise<number> {
+    const emps = employees && employees.length > 0 ? employees : await this.getEmployees();
+    const pol = policy || (await this.getPolicy());
+    const hols = holidays || (await this.getHolidays());
+
+    const activeEmps = emps.filter((e) => e.employmentStatus === 'Active');
+    if (activeEmps.length === 0) return 0;
+
+    const todayKolkata = getKolkataDateString();
+    const [currentYearStr] = todayKolkata.split('-');
+    const currentYear = parseInt(currentYearStr, 10);
+
+    const allAttendance = await this.getAll<AttendanceRecord>('attendance');
+    const existingKeys = new Set(allAttendance.map((a) => `${a.employeeId}_${a.date}`));
+
+    const paidHolidayDates = new Set(hols.filter((h) => h.paid).map((h) => h.date));
+    const missingRecords: AttendanceRecord[] = [];
+
+    for (const emp of activeEmps) {
+      // Start date: employee's date of joining or Jan 1 of current year
+      let startDateStr = emp.dateOfJoining || `${currentYear}-01-01`;
+      if (startDateStr < `${currentYear}-01-01`) {
+        startDateStr = `${currentYear}-01-01`;
+      }
+      if (startDateStr > todayKolkata) {
+        continue;
+      }
+
+      // Weekly offs: employee-specific overrides company policy, default [0] (Sunday)
+      const weeklyOffs =
+        emp.weeklyOffDays && emp.weeklyOffDays.length > 0
+          ? emp.weeklyOffDays
+          : pol.weeklyOffDays && pol.weeklyOffDays.length > 0
+          ? pol.weeklyOffDays
+          : [0];
+
+      let curr = new Date(`${startDateStr}T12:00:00+05:30`);
+      const end = new Date(`${todayKolkata}T12:00:00+05:30`);
+
+      while (curr <= end) {
+        const dStr = getKolkataDateString(curr);
+        const key = `${emp.id}_${dStr}`;
+
+        if (!existingKeys.has(key)) {
+          const dayOfWeek = curr.getDay(); // 0 = Sun, 1 = Mon, ..., 6 = Sat
+          const isHoliday = paidHolidayDates.has(dStr);
+          const isWeeklyOff = weeklyOffs.includes(dayOfWeek);
+
+          let status: AttendanceStatus = 'P';
+          let notes = 'Automatic daily attendance';
+
+          if (isHoliday) {
+            status = 'PH';
+            notes = 'Public/Festival Holiday';
+          } else if (isWeeklyOff) {
+            status = 'WO';
+            notes = 'Weekly Off';
+          }
+
+          missingRecords.push({
+            id: key,
+            employeeId: emp.id,
+            date: dStr,
+            status,
+            workedHours: status === 'P' ? (emp.standardDailyHours || pol.standardDailyHours || 9) : 0,
+            notes,
+            updatedAt: new Date().toISOString(),
+          });
+          existingKeys.add(key);
+        }
+
+        curr.setDate(curr.getDate() + 1);
+      }
+    }
+
+    if (missingRecords.length > 0) {
+      await this.saveAttendanceBatch(missingRecords);
+    }
+
+    return missingRecords.length;
   }
 
   /**
