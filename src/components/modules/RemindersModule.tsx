@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   BellRing,
   CalendarClock,
@@ -45,6 +45,7 @@ interface RemindersModuleProps {
   onOpenCreateInvoiceForService: (service: ClientService) => void;
   onMarkRenewService: (service: ClientService) => void;
   companySettings?: CompanySettings;
+  initialTab?: 'all' | 'due_30d' | 'due_7d' | 'due_1d' | 'due_today' | 'overdue' | 'snoozed' | 'completed';
 }
 
 export const RemindersModule: React.FC<RemindersModuleProps> = ({
@@ -54,9 +55,16 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
   onOpenCreateInvoiceForService,
   onMarkRenewService,
   companySettings,
+  initialTab,
 }) => {
   type RemindersTab = 'all' | 'due_30d' | 'due_7d' | 'due_1d' | 'due_today' | 'overdue' | 'snoozed' | 'completed';
-  const [activeTab, setActiveTab] = useState<RemindersTab>('all');
+  const [activeTab, setActiveTab] = useState<RemindersTab>(initialTab || 'all');
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
   const [snoozedServiceIds, setSnoozedServiceIds] = useState<Record<string, number>>({});
   const [dismissedServiceIds, setDismissedServiceIds] = useState<Record<string, boolean>>({});
   const [messagingReminder, setMessagingReminder] = useState<ReminderItem | null>(null);
@@ -203,7 +211,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
     return r.status !== 'completed' && r.daysRemaining > 1 && r.daysRemaining <= 7;
   }).length;
 
-  const count1d = allReminderItems.filter((r) => r.daysRemaining === 1 && r.status !== 'completed').length;
+  const count1d = allReminderItems.filter((r) => r.daysRemaining >= 0 && r.daysRemaining <= 1 && r.status !== 'completed').length;
   const countDueToday = allReminderItems.filter((r) => r.daysRemaining === 0 && r.status !== 'completed').length;
   const countOverdue = allReminderItems.filter((r) => r.daysRemaining < 0 && r.status !== 'completed').length;
   const countSnoozed = allReminderItems.filter((r) => r.status === 'snoozed').length;
@@ -222,7 +230,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
     if (activeTab === 'due_7d') {
       return r.daysRemaining > 1 && r.daysRemaining <= 7;
     }
-    if (activeTab === 'due_1d') return r.daysRemaining === 1;
+    if (activeTab === 'due_1d') return r.daysRemaining >= 0 && r.daysRemaining <= 1;
     if (activeTab === 'due_today') return r.daysRemaining === 0;
     if (activeTab === 'overdue') return r.daysRemaining < 0;
     if (activeTab === 'snoozed') return r.status === 'snoozed';

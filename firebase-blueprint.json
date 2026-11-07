@@ -278,6 +278,31 @@
         "userAgent": { "type": "string", "description": "Client user agent identifier" }
       },
       "required": ["id", "eventType", "email", "timestamp", "status"]
+    },
+    "CRMResource": {
+      "title": "CRMResource",
+      "description": "Attached documents, quotations, briefs, contracts and deliverables for prospects and clients",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique Resource ID" },
+        "name": { "type": "string", "description": "Original file name" },
+        "title": { "type": "string", "description": "Display title of document" },
+        "category": { "type": "string", "description": "Category such as quotation, brief, agreement" },
+        "serviceCategory": { "type": "string", "description": "Associated service (e.g. Website Development, SEO)" },
+        "prospectId": { "type": "string", "description": "Linked Prospect ID" },
+        "prospectName": { "type": "string", "description": "Linked Prospect name" },
+        "clientId": { "type": "string", "description": "Linked Client ID" },
+        "clientName": { "type": "string", "description": "Linked Client name" },
+        "fileSize": { "type": "number", "description": "File size in bytes" },
+        "fileType": { "type": "string", "description": "MIME type" },
+        "fileData": { "type": "string", "description": "Base64 data URL" },
+        "isChunked": { "type": "boolean", "description": "True if document data is stored across chunks subcollection" },
+        "chunkCount": { "type": "number", "description": "Total number of chunks stored" },
+        "notes": { "type": "string", "description": "Optional notes or remarks" },
+        "uploadedAt": { "type": "string", "description": "Upload date timestamp" },
+        "createdAt": { "type": "string", "description": "Creation timestamp" }
+      },
+      "required": ["id", "name", "title", "category", "fileSize", "fileType"]
     }
   },
   "firestore": {
@@ -340,6 +365,14 @@
     "/securityAuditLogs/{logId}": {
       "schema": { "$ref": "#/entities/SecurityAuditLog" },
       "description": "Audit trail of login, access attempts, and authentication events"
+    },
+    "/crmResources/{resourceId}": {
+      "schema": { "$ref": "#/entities/CRMResource" },
+      "description": "Uploaded documents, quotations, briefs, and client resources"
+    },
+    "/crmResources/{resourceId}/chunks/{chunkId}": {
+      "schema": { "type": "object" },
+      "description": "Individual 600KB file data chunks for large documents exceeding Firestore 1MB document limit"
     }
   }
 }

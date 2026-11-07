@@ -29,6 +29,7 @@ import {
   CompanySettings,
   MessageTemplate,
   SecurityAuditLog,
+  CRMResource,
 } from '../types';
 import { INITIAL_DEMO_SETTINGS, INITIAL_DEMO_CATEGORIES } from './demoAdapter';
 
@@ -729,6 +730,141 @@ export class FirebaseAdapter implements ICRMRepository {
       await setDoc(doc(db, 'securityAuditLogs', id), cleanFirestoreData(newAudit));
     } catch {
       // Non-blocking
+    }
+  }
+
+  // ================= RESOURCES & QUOTATIONS =================
+  async getResources(filter?: { prospectId?: string; clientId?: string }): Promise<CRMResource[]> {
+    try {
+      const q = query(collection(db, 'crmResources'), orderBy('createdAt', 'desc'));
+      const snapshot = await getDocs(q);
+      const all = snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as CRMResource));
+      const filtered = !filter
+        ? all
+        : all.filter((r) => {
+            if (filter.prospectId && r.prospectId === filter.prospectId) return true;
+            if (filter.clientId && r.clientId === filter.clientId) return true;
+            return false;
+          });
+
+      // Automatically reassemble chunked documents
+      const reassembled = await Promise.all(
+        filtered.map(async (r) => {
+          if (r.isChunked && (!r.fileData || r.fileData.length === 0)) {
+            try {
+              const chunksSnap = await getDocs(collection(db, 'crmResources', r.id, 'chunks'));
+              const sorted = chunksSnap.docs
+                .map((d) => d.data() as { chunkIndex: number; data: string })
+                .sort((a, b) => a.chunkIndex - b.chunkIndex);
+              return { ...r, fileData: sorted.map((c) => c.data).join('') };
+            } catch (err) {
+              console.warn(`Failed to reassemble chunks for resource ${r.id}:`, err);
+              return r;
+            }
+          }
+          return r;
+        })
+      );
+
+      return reassembled;
+    } catch (error) {
+      console.warn('Firestore getResources note:', error);
+      return [];
+    }
+  }
+
+  async createResource(resource: Omit<CRMResource, 'id' | 'createdAt' | 'updatedAt'>): Promise<CRMResource> {
+    const id = `res_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const now = new Date().toISOString();
+    const rawFileData = resource.fileData || '';
+    const CHUNK_SIZE = 600_000; // ~600KB per chunk, safely below 1,048,576 byte Firestore limit
+    const isChunked = rawFileData.length > CHUNK_SIZE;
+    const totalChunks = isChunked ? Math.ceil(rawFileData.length / CHUNK_SIZE) : 1;
+
+    const newRes: CRMResource = {
+      ...resource,
+      id,
+      isChunked,
+      chunkCount: totalChunks,
+      // For chunked files, don't store the massive fileData in parent document to stay well below 1MB
+      fileData: isChunked ? '' : rawFileData,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    try {
+      if (isChunked) {
+        // Write chunks in parallel to subcollection 'chunks'
+        const chunkPromises: Promise<any>[] = [];
+        for (let i = 0; i < totalChunks; i++) {
+          const chunkStr = rawFileData.substring(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+          const chunkDocRef = doc(db, 'crmResources', id, 'chunks', `chunk_${i}`);
+          chunkPromises.push(setDoc(chunkDocRef, { chunkIndex: i, data: chunkStr }));
+        }
+        await Promise.all(chunkPromises);
+      }
+
+      await setDoc(doc(db, 'crmResources', id), cleanFirestoreData(newRes));
+      // Return with original full fileData so the client can immediately preview or download
+      return { ...newRes, fileData: rawFileData };
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `crmResources/${id}`);
+    }
+  }
+
+  async deleteResource(id: string): Promise<void> {
+    try {
+      // Delete any chunk subdocuments if present
+      try {
+        const chunksSnap = await getDocs(collection(db, 'crmResources', id, 'chunks'));
+        if (!chunksSnap.empty) {
+          const deletePromises = chunksSnap.docs.map((d) => deleteDoc(d.ref));
+          await Promise.all(deletePromises);
+        }
+      } catch (chunkErr) {
+        console.warn(`Failed to delete chunks for resource ${id}:`, chunkErr);
+      }
+
+      await deleteDoc(doc(db, 'crmResources', id));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `crmResources/${id}`);
+    }
+  }
+
+  async linkProspectResourcesToClient(prospectId: string, clientId: string, clientName?: string): Promise<void> {
+    try {
+      const all = await this.getResources({ prospectId });
+      for (const res of all) {
+        await updateDoc(doc(db, 'crmResources', res.id), cleanFirestoreData({
+          clientId,
+          clientName: clientName || res.clientName,
+          updatedAt: new Date().toISOString(),
+        }));
+      }
+    } catch (error) {
+      console.warn('Firestore linkProspectResourcesToClient note:', error);
+    }
+  }
+
+  async getResourceFileData(resourceId: string): Promise<string> {
+    try {
+      const snap = await getDoc(doc(db, 'crmResources', resourceId));
+      if (!snap.exists()) return '';
+      const data = snap.data() as CRMResource;
+      if (data.fileData && data.fileData.length > 0) {
+        return data.fileData;
+      }
+      if (data.isChunked) {
+        const chunksSnap = await getDocs(collection(db, 'crmResources', resourceId, 'chunks'));
+        const sorted = chunksSnap.docs
+          .map((d) => d.data() as { chunkIndex: number; data: string })
+          .sort((a, b) => a.chunkIndex - b.chunkIndex);
+        return sorted.map((c) => c.data).join('');
+      }
+      return '';
+    } catch (err) {
+      console.warn(`Failed to fetch fileData for resource ${resourceId}:`, err);
+      return '';
     }
   }
 }

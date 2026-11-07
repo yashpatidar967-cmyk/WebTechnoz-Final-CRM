@@ -45,6 +45,7 @@ import {
   addProspectActivity,
   deleteProspect,
   DEFAULT_COMPANY_SETTINGS,
+  DEFAULT_SERVICE_CATEGORIES,
 } from '../../services/db';
 import {
   getProposalsForProspect,
@@ -61,6 +62,7 @@ import { ProposalCreateModal } from './proposal/ProposalCreateModal';
 import { ProposalPreviewModal } from './proposal/ProposalPreviewModal';
 import { ProposalEmailModal } from './proposal/ProposalEmailModal';
 import { MasterTemplateSettingsModal } from './proposal/MasterTemplateSettingsModal';
+import { ResourceManager } from '../ui/ResourceManager';
 import { getTodayKolkata, formatDate, formatCurrency } from '../../utils/formatters';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
@@ -468,8 +470,8 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
   const handleSaveProspect = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim() || !newPhone.trim()) {
-      setFeedback({ type: 'error', message: 'Please enter Name and Phone number.' });
+    if (!newName.trim()) {
+      setFeedback({ type: 'error', message: 'Please enter Prospect Name.' });
       setTimeout(() => setFeedback(null), 4000);
       return;
     }
@@ -480,7 +482,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
       const created = await addProspect({
         name: newName.trim(),
-        phone: newPhone.trim(),
+        phone: newPhone.trim() || undefined,
         email: newEmail.trim() || undefined,
         companyName: newCompany.trim() || undefined,
         requirement: newRequirement,
@@ -543,8 +545,8 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
   const handleSaveEditProspect = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProspect) return;
-    if (!editName.trim() || !editPhone.trim()) {
-      setFeedback({ type: 'error', message: 'Name and Phone number are required.' });
+    if (!editName.trim()) {
+      setFeedback({ type: 'error', message: 'Prospect Name is required.' });
       setTimeout(() => setFeedback(null), 4000);
       return;
     }
@@ -555,7 +557,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
       await updateProspect(editingProspect.id, {
         name: editName.trim(),
         email: editEmail.trim() || undefined,
-        phone: editPhone.trim(),
+        phone: editPhone.trim() || undefined,
         companyName: editCompany.trim() || undefined,
         requirement: editRequirement,
         status: editStatus,
@@ -755,7 +757,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
   const filteredProspects = prospects.filter(p => {
     // Search query
     const q = searchQuery.toLowerCase();
-    const matchesSearch = !q || p.name.toLowerCase().includes(q) || p.phone.includes(q) || (p.companyName && p.companyName.toLowerCase().includes(q)) || p.requirement.toLowerCase().includes(q);
+    const matchesSearch = !q || p.name.toLowerCase().includes(q) || (p.phone && p.phone.includes(q)) || (p.companyName && p.companyName.toLowerCase().includes(q)) || p.requirement.toLowerCase().includes(q);
     
     // Status filter
     const matchesStatus = statusFilter === 'all' || p.status === statusFilter;
@@ -814,7 +816,8 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
   };
 
   const getWhatsAppLink = (p: Prospect) => {
-    let cleanPhone = p.phone.replace(/\D/g, '');
+    let cleanPhone = (p.phone || '').replace(/\D/g, '');
+    if (!cleanPhone) return '#';
     if (!cleanPhone.startsWith('91') && cleanPhone.length === 10) {
       cleanPhone = '91' + cleanPhone;
     }
@@ -1424,7 +1427,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                             )}
                           </td>
                           <td className="py-3 px-4 font-mono text-[#475569]">
-                            <div>{p.phone}</div>
+                            <div>{p.phone || <span className="text-[#94A3B8] font-sans italic text-[11px]">—</span>}</div>
                             {p.email ? (
                               <button
                                 onClick={(e) => handleDirectGmail(p, e)}
@@ -1484,24 +1487,28 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                                 <span className="hidden sm:inline">Proposal</span>
                               </button>
 
-                              {/* 1. Direct Call */}
-                              <a
-                                href={`tel:${p.phone}`}
-                                onClick={(e) => e.stopPropagation()}
-                                className="p-1.5 bg-[#EFF6FF] text-[#2563EB] hover:bg-[#DBEAFE] rounded-lg transition-colors cursor-pointer"
-                                title={`Call ${p.name} (${p.phone})`}
-                              >
-                                <Phone className="w-3.5 h-3.5" />
-                              </a>
+                              {/* 1. Direct Call (if phone available) */}
+                              {p.phone && (
+                                <a
+                                  href={`tel:${p.phone}`}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="p-1.5 bg-[#EFF6FF] text-[#2563EB] hover:bg-[#DBEAFE] rounded-lg transition-colors cursor-pointer"
+                                  title={`Call ${p.name} (${p.phone})`}
+                                >
+                                  <Phone className="w-3.5 h-3.5" />
+                                </a>
+                              )}
 
-                              {/* 2. Direct WhatsApp */}
-                              <button
-                                onClick={(e) => handleDirectWhatsApp(p, e)}
-                                className="p-1.5 bg-[#ECFDF5] hover:bg-[#D1FAE5] rounded-lg transition-colors cursor-pointer"
-                                title={`Chat with ${p.name} on WhatsApp (${p.phone})`}
-                              >
-                                <WhatsAppIcon className="w-3.5 h-3.5" />
-                              </button>
+                              {/* 2. Direct WhatsApp (if phone available) */}
+                              {p.phone && (
+                                <button
+                                  onClick={(e) => handleDirectWhatsApp(p, e)}
+                                  className="p-1.5 bg-[#ECFDF5] hover:bg-[#D1FAE5] rounded-lg transition-colors cursor-pointer"
+                                  title={`Chat with ${p.name} on WhatsApp (${p.phone})`}
+                                >
+                                  <WhatsAppIcon className="w-3.5 h-3.5" />
+                                </button>
+                              )}
 
                               {/* 3. Direct Gmail */}
                               <button
@@ -1573,7 +1580,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
               />
             </div>
             <div>
-              <label className="block font-semibold text-[#0F172A] mb-1">Email Address</label>
+              <label className="block font-semibold text-[#0F172A] mb-1">Email Address (Optional)</label>
               <input
                 type="email"
                 value={newEmail}
@@ -1586,10 +1593,9 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold text-[#0F172A] mb-1">Phone / WhatsApp Number *</label>
+              <label className="block font-semibold text-[#0F172A] mb-1">Phone / WhatsApp Number (Optional)</label>
               <input
                 type="text"
-                required
                 value={newPhone}
                 onChange={(e) => setNewPhone(e.target.value)}
                 placeholder="e.g. 9826012345"
@@ -1718,7 +1724,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                 />
               </div>
               <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Email Address</label>
+                <label className="block font-semibold text-[#0F172A] mb-1">Email Address (Optional)</label>
                 <input
                   type="email"
                   value={editEmail}
@@ -1731,10 +1737,9 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Phone / WhatsApp Number *</label>
+                <label className="block font-semibold text-[#0F172A] mb-1">Phone / WhatsApp Number (Optional)</label>
                 <input
                   type="text"
-                  required
                   value={editPhone}
                   onChange={(e) => setEditPhone(e.target.value)}
                   placeholder="e.g. 9826012345"
@@ -1872,23 +1877,27 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                   <FileText className="w-3.5 h-3.5" /> Create Proposal
                 </button>
 
-                {/* 1. Direct Call */}
-                <a
-                  href={`tel:${selectedProspect.phone}`}
-                  className="px-3 py-1.5 bg-[#EFF6FF] text-[#2563EB] font-semibold rounded-lg hover:bg-[#DBEAFE] transition-colors flex items-center gap-1.5 cursor-pointer"
-                  title={`Call ${selectedProspect.name} (${selectedProspect.phone})`}
-                >
-                  <Phone className="w-3.5 h-3.5" /> Call
-                </a>
+                {/* 1. Direct Call (if phone available) */}
+                {selectedProspect.phone && (
+                  <a
+                    href={`tel:${selectedProspect.phone}`}
+                    className="px-3 py-1.5 bg-[#EFF6FF] text-[#2563EB] font-semibold rounded-lg hover:bg-[#DBEAFE] transition-colors flex items-center gap-1.5 cursor-pointer"
+                    title={`Call ${selectedProspect.name} (${selectedProspect.phone})`}
+                  >
+                    <Phone className="w-3.5 h-3.5" /> Call
+                  </a>
+                )}
 
-                {/* 2. Direct WhatsApp */}
-                <button
-                  onClick={(e) => handleDirectWhatsApp(selectedProspect, e)}
-                  className="px-3 py-1.5 bg-[#ECFDF5] text-[#059669] font-semibold rounded-lg hover:bg-[#D1FAE5] transition-colors flex items-center gap-1.5 cursor-pointer"
-                  title={`Chat with ${selectedProspect.name} on WhatsApp (${selectedProspect.phone})`}
-                >
-                  <WhatsAppIcon className="w-3.5 h-3.5" /> WhatsApp
-                </button>
+                {/* 2. Direct WhatsApp (if phone available) */}
+                {selectedProspect.phone && (
+                  <button
+                    onClick={(e) => handleDirectWhatsApp(selectedProspect, e)}
+                    className="px-3 py-1.5 bg-[#ECFDF5] text-[#059669] font-semibold rounded-lg hover:bg-[#D1FAE5] transition-colors flex items-center gap-1.5 cursor-pointer"
+                    title={`Chat with ${selectedProspect.name} on WhatsApp (${selectedProspect.phone})`}
+                  >
+                    <WhatsAppIcon className="w-3.5 h-3.5" /> WhatsApp
+                  </button>
+                )}
 
                 {/* 3. Direct Gmail */}
                 <button
@@ -1958,7 +1967,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
                 <div className="pt-2 border-t border-[#E2E8F0]">
                   <span className="text-[11px] font-semibold text-[#64748B] uppercase">Phone</span>
-                  <p className="mt-0.5 font-mono font-medium text-[#0F172A]">{selectedProspect.phone}</p>
+                  <p className="mt-0.5 font-mono font-medium text-[#0F172A]">{selectedProspect.phone || '—'}</p>
                 </div>
 
                 <div className="pt-2 border-t border-[#E2E8F0]">
@@ -2128,6 +2137,38 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                     ))}
                   </div>
                 )}
+              </div>
+
+              {/* Uploaded Resources & Quotation Documents */}
+              <div className="space-y-3 p-4 bg-[#F8FAFC] rounded-xl border border-[#E2E8F0]">
+                {(() => {
+                  const activeSettingCategories = (serviceCategories || [])
+                    .filter((c: any) => c.active !== false)
+                    .sort((a: any, b: any) => (a.order ?? 9999) - (b.order ?? 9999) || a.name.localeCompare(b.name));
+
+                  return (
+                    <ResourceManager
+                      ownerType="prospect"
+                      ownerId={selectedProspect.id}
+                      ownerName={selectedProspect.name}
+                      defaultService={selectedProspect.requirement}
+                      servicesList={activeSettingCategories.map((c: any) => ({ id: c.id, name: c.name }))}
+                      onActivityLogged={async (note) => {
+                        try {
+                          await addProspectActivity({
+                            prospectId: selectedProspect.id,
+                            activityType: 'resource-shared',
+                            discussionNote: note,
+                          });
+                          const updated = await getProspectActivities(selectedProspect.id);
+                          setActivities(updated);
+                        } catch (err) {
+                          console.error('Failed to log document activity:', err);
+                        }
+                      }}
+                    />
+                  );
+                })()}
               </div>
 
               {/* Activity Timeline */}

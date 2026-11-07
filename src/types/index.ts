@@ -203,7 +203,7 @@ export type ResourceType = 'portfolio' | 'company-profile' | 'quotation' | 'webs
 export interface Prospect {
   id: string;
   name: string;
-  phone: string;
+  phone?: string;
   email?: string;
   companyName?: string;
   requirement: string;
@@ -388,5 +388,37 @@ export interface SecurityAuditLog {
   status: 'success' | 'warning' | 'failure';
   details?: string;
   userAgent?: string;
+}
+
+export type DocumentCategory =
+  | 'quotation'
+  | 'requirement_brief'
+  | 'contract_agreement'
+  | 'invoice_receipt'
+  | 'design_asset'
+  | 'scope_of_work'
+  | 'seo_audit'
+  | 'credential_access'
+  | 'other';
+
+export interface CRMResource {
+  id: string;
+  name: string;
+  title: string;
+  category: DocumentCategory;
+  serviceCategory?: string;
+  prospectId?: string;
+  prospectName?: string;
+  clientId?: string;
+  clientName?: string;
+  fileSize: number;
+  fileType: string;
+  fileData: string;
+  isChunked?: boolean;
+  chunkCount?: number;
+  notes?: string;
+  uploadedAt: string;
+  createdAt: string;
+  updatedAt: string;
 }
 

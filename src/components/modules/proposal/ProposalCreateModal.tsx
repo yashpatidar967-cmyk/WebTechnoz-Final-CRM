@@ -233,7 +233,7 @@ export const ProposalCreateModal: React.FC<ProposalCreateModalProps> = ({
       prospectName: prospect.name,
       companyName: companyName.trim() ? companyName.trim() : undefined,
       email: prospect.email || undefined,
-      phone: prospect.phone,
+      phone: prospect.phone || '',
       proposalDate,
       validityDays,
       serviceType,

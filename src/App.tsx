@@ -43,6 +43,7 @@ import {
   createInvoice,
   recordPayment,
   renewClientService,
+  linkProspectResourcesToClient,
   DEFAULT_COMPANY_SETTINGS,
   DEFAULT_SERVICE_CATEGORIES,
 } from './services/db';
@@ -73,6 +74,7 @@ function CRMContent() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [settingsInitialTab, setSettingsInitialTab] = useState<'company' | 'invoices' | 'templates' | 'notifications' | 'categories' | 'data' | 'security' | undefined>(undefined);
+  const [remindersInitialTab, setRemindersInitialTab] = useState<string>('all');
   const [isChatbotOpen, setIsChatbotOpen] = useState(false);
 
   // Cross-module triggers
@@ -227,6 +229,11 @@ function CRMContent() {
     } else {
       setSettingsInitialTab(undefined);
     }
+    if (data?.remindersTab || data?.tab) {
+      setRemindersInitialTab(data.remindersTab || data.tab);
+    } else if (module === 'reminders' && !data?.remindersTab && !data?.tab) {
+      setRemindersInitialTab('all');
+    }
   };
 
   const handleOpenCreateInvoiceForClient = (client: Client) => {
@@ -281,6 +288,10 @@ function CRMContent() {
         discussionNote: `Successfully converted prospect to Client ID: ${clientId}`,
         status: 'converted',
       });
+      // Carry over any attached resources/quotations from prospect to client
+      const targetClient = clients.find((c) => c.id === clientId);
+      await linkProspectResourcesToClient(prospectId, clientId, targetClient?.companyName);
+
       setConvertProspectTarget(null);
       await loadAllData();
     } catch (err) {
@@ -458,6 +469,7 @@ function CRMContent() {
               onOpenCreateInvoiceForService={handleOpenCreateInvoiceForService}
               onMarkRenewService={handleMarkRenewService}
               companySettings={companySettings}
+              initialTab={remindersInitialTab as any}
             />
           )}
 

@@ -14,8 +14,10 @@ import {
   CompanySettings,
   MessageTemplate,
   SecurityAuditLog,
+  CRMResource,
 } from '../types';
 import { getTodayKolkata, computeNextRenewalDate } from '../utils/formatters';
+import { reconcilePaymentsWithInvoices } from '../utils/financialReconciliation';
 
 const DB_NAME = 'webtechnoz_crm_demo_db';
 const DB_VERSION = 1;
@@ -375,11 +377,11 @@ export class DemoDataAdapter implements ICRMRepository {
     await this.setStoreData('invoices', updated);
 
     // Also remove associated payments so revenue and profit update immediately
-    const payments = await this.getStoreData<Payment[]>('payments', INITIAL_DEMO_PAYMENTS);
-    const updatedPayments = payments.filter(p => p.invoiceId !== id && (!invNum || p.invoiceNumber !== invNum));
-    if (updatedPayments.length !== payments.length) {
-      await this.setStoreData('payments', updatedPayments);
-    }
+    const rawPayments = await this.getStoreData<Payment[]>('payments', INITIAL_DEMO_PAYMENTS);
+    const filteredPayments = rawPayments.filter(p => p.invoiceId !== id && (!invNum || p.invoiceNumber !== invNum));
+    const reconciledPayments = reconcilePaymentsWithInvoices(filteredPayments, updated);
+    this.memoryCache['payments'] = reconciledPayments;
+    await this.setStoreData('payments', reconciledPayments);
   }
 
   // ================= PAYMENTS =================
@@ -387,19 +389,12 @@ export class DemoDataAdapter implements ICRMRepository {
     const payments = await this.getStoreData<Payment[]>('payments', INITIAL_DEMO_PAYMENTS);
     const invoices = await this.getInvoices();
 
-    // Automatically reconcile & prune orphaned payments whose invoice has been deleted
-    if (invoices.length >= 0) {
-      const invoiceIds = new Set(invoices.map(i => i.id));
-      const invoiceNumbers = new Set(invoices.map(i => i.invoiceNumber));
-      const validPayments = payments.filter(p => {
-        if (p.invoiceId && !invoiceIds.has(p.invoiceId)) return false;
-        if (p.invoiceNumber && !invoiceNumbers.has(p.invoiceNumber)) return false;
-        return true;
-      });
-      if (validPayments.length !== payments.length) {
-        await this.setStoreData('payments', validPayments);
-        return validPayments;
-      }
+    // Automatically reconcile & prune orphaned/duplicate payments
+    const reconciledPayments = reconcilePaymentsWithInvoices(payments, invoices);
+    if (reconciledPayments.length !== payments.length) {
+      this.memoryCache['payments'] = reconciledPayments;
+      await this.setStoreData('payments', reconciledPayments);
+      return reconciledPayments;
     }
     return payments;
   }
@@ -692,6 +687,63 @@ export class DemoDataAdapter implements ICRMRepository {
     };
     list.unshift(newAudit);
     await this.setStoreData('securityAuditLogs', list.slice(0, 100));
+  }
+
+  // ================= RESOURCES & QUOTATIONS =================
+  async getResources(filter?: { prospectId?: string; clientId?: string }): Promise<CRMResource[]> {
+    const all = await this.getStoreData<CRMResource[]>('crmResources', []);
+    if (!filter) return all;
+    return all.filter((r) => {
+      if (filter.prospectId && r.prospectId === filter.prospectId) return true;
+      if (filter.clientId && r.clientId === filter.clientId) return true;
+      return false;
+    });
+  }
+
+  async createResource(resource: Omit<CRMResource, 'id' | 'createdAt' | 'updatedAt'>): Promise<CRMResource> {
+    const list = await this.getResources();
+    const now = new Date().toISOString();
+    const newRes: CRMResource = {
+      ...resource,
+      id: `res_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      createdAt: now,
+      updatedAt: now,
+    };
+    list.unshift(newRes);
+    await this.setStoreData('crmResources', list);
+    return newRes;
+  }
+
+  async deleteResource(id: string): Promise<void> {
+    const list = await this.getResources();
+    const updated = list.filter((r) => r.id !== id);
+    await this.setStoreData('crmResources', updated);
+  }
+
+  async linkProspectResourcesToClient(prospectId: string, clientId: string, clientName?: string): Promise<void> {
+    const list = await this.getResources();
+    let modified = false;
+    const updated = list.map((r) => {
+      if (r.prospectId === prospectId) {
+        modified = true;
+        return {
+          ...r,
+          clientId,
+          clientName: clientName || r.clientName,
+          updatedAt: new Date().toISOString(),
+        };
+      }
+      return r;
+    });
+    if (modified) {
+      await this.setStoreData('crmResources', updated);
+    }
+  }
+
+  async getResourceFileData(id: string): Promise<string> {
+    const list = await this.getResources();
+    const found = list.find((r) => r.id === id);
+    return found?.fileData || '';
   }
 
   // ================= DEMO RESET (Phase 3) =================

@@ -13,6 +13,7 @@ import {
   CompanySettings,
   MessageTemplate,
   SecurityAuditLog,
+  CRMResource,
 } from './index';
 
 export type CRMDataMode = 'demo' | 'firebase';
@@ -101,6 +102,13 @@ export interface ICRMRepository {
   // Security Audit Logs
   getSecurityAuditLogs(maxCount?: number): Promise<SecurityAuditLog[]>;
   recordSecurityAudit(audit: Omit<SecurityAuditLog, 'id' | 'timestamp'>): Promise<void>;
+
+  // Resources & Quotation Documents
+  getResources(filter?: { prospectId?: string; clientId?: string }): Promise<CRMResource[]>;
+  createResource(resource: Omit<CRMResource, 'id' | 'createdAt' | 'updatedAt'>): Promise<CRMResource>;
+  deleteResource(id: string): Promise<void>;
+  linkProspectResourcesToClient(prospectId: string, clientId: string, clientName?: string): Promise<void>;
+  getResourceFileData?(id: string): Promise<string>;
 
   // Demo lifecycle
   resetDemoData?(): Promise<void>;

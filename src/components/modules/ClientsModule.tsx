@@ -44,6 +44,7 @@ import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
 import { SendMessageModal } from '../ui/SendMessageModal';
 import { SendGmailModal } from '../ui/SendGmailModal';
+import { ResourceManager } from '../ui/ResourceManager';
 import { GmailIcon, WhatsAppIcon } from '../ui/BrandIcons';
 import {
   buildClientDirectEmail,
@@ -59,6 +60,7 @@ import {
   updateClientService,
   deleteClientService,
   DEFAULT_COMPANY_SETTINGS,
+  DEFAULT_SERVICE_CATEGORIES,
   logActivity,
 } from '../../services/db';
 
@@ -101,7 +103,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
-  const [activeProfileTab, setActiveProfileTab] = useState<'overview' | 'services' | 'invoices' | 'activity'>('overview');
+  const [activeProfileTab, setActiveProfileTab] = useState<'overview' | 'services' | 'invoices' | 'documents' | 'activity'>('overview');
 
   // Direct Gmail Email Modal state
   const [emailTargetClient, setEmailTargetClient] = useState<Client | null>(null);
@@ -142,7 +144,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
     if (prefillProspect) {
       setCompanyName(prefillProspect.companyName || prefillProspect.name);
       setContactPerson(prefillProspect.name);
-      setPhone(prefillProspect.phone);
+      setPhone(prefillProspect.phone || '');
       setEmail(prefillProspect.name.toLowerCase().replace(/[^a-z0-9]/g, '') + '@client.in');
       setNotes(`Converted from Prospect (${prefillProspect.name}). Requirement: ${prefillProspect.requirement}.${prefillProspect.notes ? ' ' + prefillProspect.notes : ''}`);
       setIsOnboardingOpen(true);
@@ -1044,6 +1046,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   { id: 'overview', label: 'Overview', icon: Building2 },
                   { id: 'services', label: 'Services', icon: Briefcase },
                   { id: 'invoices', label: 'Invoices', icon: IndianRupee },
+                  { id: 'documents', label: 'Documents & Quotations', icon: FileText },
                   { id: 'activity', label: 'Activity Timeline', icon: Clock },
                 ] as const
               ).map((tab) => {
@@ -1203,6 +1206,29 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                         <p className="text-[#64748B] whitespace-pre-wrap">{selectedClient.notes}</p>
                       </div>
                     )}
+
+                    <div className="p-3.5 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/10 dark:to-indigo-900/10 rounded-xl border border-blue-100 dark:border-blue-900/30 flex items-center justify-between gap-3 text-xs">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
+                          <FileText className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <h4 className="font-semibold text-slate-900 dark:text-white">
+                            Client Documents & Quotations
+                          </h4>
+                          <p className="text-[11px] text-slate-500">
+                            Upload quotations, contracts, SEO audits, or deliverables linked to specific client services.
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveProfileTab('documents')}
+                        className="px-3 py-1.5 bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 font-semibold rounded-lg border border-blue-200 dark:border-blue-700 hover:bg-blue-50 transition-colors shrink-0 cursor-pointer shadow-2xs"
+                      >
+                        Manage Documents
+                      </button>
+                    </div>
                   </div>
                 );
               })()}
@@ -1404,6 +1430,37 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                         </table>
                       </div>
                     )}
+                  </div>
+                );
+              })()}
+
+              {activeProfileTab === 'documents' && (() => {
+                // Exactly the active service categories created in Settings (matches Settings -> Service Categories catalog)
+                const activeSettingCategories = (categories || [])
+                  .filter((c) => c.active !== false)
+                  .sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999) || a.name.localeCompare(b.name));
+
+                return (
+                  <div className="space-y-4">
+                    <ResourceManager
+                      ownerType="client"
+                      ownerId={selectedClient.id}
+                      ownerName={selectedClient.companyName || selectedClient.contactPerson}
+                      servicesList={activeSettingCategories.map((c) => ({ id: c.id, name: c.name }))}
+                      onActivityLogged={async (note) => {
+                        try {
+                          await logActivity({
+                            clientId: selectedClient.id,
+                            clientName: selectedClient.companyName || selectedClient.contactPerson,
+                            actionType: 'client_updated',
+                            description: `[Document Resource] ${note}`,
+                          });
+                          await onRefresh();
+                        } catch (err) {
+                          console.error('Failed to log document activity:', err);
+                        }
+                      }}
+                    />
                   </div>
                 );
               })()}

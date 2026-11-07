@@ -9,6 +9,7 @@ import {
   Expense,
   Prospect,
   ProspectActivity,
+  CRMResource,
 } from '../types';
 import { getActiveRepository, isDemoMode, switchDataMode, getStoredDataMode } from './repository';
 import { CRMDataMode } from '../types/repository';
@@ -468,6 +469,33 @@ export async function getProspectActivities(prospectId: string): Promise<Prospec
 
 export async function addProspectActivity(activity: Omit<ProspectActivity, 'id' | 'timestamp'>): Promise<ProspectActivity> {
   return await getActiveRepository().addProspectActivity(activity);
+}
+
+/* =========================================================================
+   RESOURCES & DOCUMENTS (Quotations, Briefs, Contracts, Deliverables)
+   ========================================================================= */
+export async function getCRMResources(filter?: { prospectId?: string; clientId?: string }): Promise<CRMResource[]> {
+  return await getActiveRepository().getResources(filter);
+}
+
+export async function createCRMResource(resource: Omit<CRMResource, 'id' | 'createdAt' | 'updatedAt'>): Promise<CRMResource> {
+  return await getActiveRepository().createResource(resource);
+}
+
+export async function deleteCRMResource(id: string): Promise<void> {
+  await getActiveRepository().deleteResource(id);
+}
+
+export async function linkProspectResourcesToClient(prospectId: string, clientId: string, clientName?: string): Promise<void> {
+  await getActiveRepository().linkProspectResourcesToClient(prospectId, clientId, clientName);
+}
+
+export async function getCRMResourceFileData(id: string): Promise<string> {
+  const repo = getActiveRepository();
+  if (repo.getResourceFileData) {
+    return await repo.getResourceFileData(id);
+  }
+  return '';
 }
 
 /* =========================================================================
