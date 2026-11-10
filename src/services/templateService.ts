@@ -136,6 +136,7 @@ Best regards,
     title: 'New Invoice Issued',
     category: 'invoices',
     description: 'Sent when a new invoice is created or shared with the client.',
+    autoAttachInvoice: true,
     emailSubject: 'New Invoice {invoice_number} from {agency_name} — Total: {total_amount}',
     emailBody: `Dear {client_name},
 

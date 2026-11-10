@@ -197,7 +197,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
     try {
       setSubmitting(true);
-      await createInvoice({
+      const created = await createInvoice({
         clientId: client.id,
         clientName: client.companyName,
         clientEmail: client.email,
@@ -216,11 +216,13 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
       await onRefresh();
       setIsCreateOpen(false);
       if (onCloseCreateModal) onCloseCreateModal();
+      // Auto-open email modal with the newly generated invoice auto-attached!
+      setGmailInvoice({ invoice: created, operationId: 'invoice_new' });
       setActionFeedback({
         type: 'success',
-        message: 'Invoice created successfully!',
+        message: `Invoice #${created.invoiceNumber} created! Ready to send email with auto-attached PDF.`,
       });
-      setTimeout(() => setActionFeedback(null), 4000);
+      setTimeout(() => setActionFeedback(null), 5000);
     } catch (error: any) {
       console.error('Failed to create invoice:', error);
       setActionFeedback({
@@ -431,13 +433,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
       setTimeout(() => setActionFeedback(null), 4000);
       return;
     }
-    const { subject, body } = buildInvoiceDirectEmail(inv, client, companySettings);
-    openGmailCompose(email, subject, body);
-    setActionFeedback({
-      type: 'success',
-      message: `Opening Gmail compose for ${inv.clientName}...`,
-    });
-    setTimeout(() => setActionFeedback(null), 3000);
+    setGmailInvoice({ invoice: inv, operationId: 'invoice_new' });
   };
 
   const filteredInvoices = invoices.filter((inv) => {
@@ -1361,6 +1357,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
             recipientPhone={client?.whatsapp || client?.phone || ''}
             recipientEmail={inv.clientEmail || client?.email || ''}
             companySettings={companySettings}
+            invoice={inv}
             data={{
               client_name: inv.clientName,
               invoice_number: inv.invoiceNumber,
@@ -1418,6 +1415,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
             entityType="invoice"
             entityName={inv.clientName}
             operationId={gmailInvoice.operationId}
+            invoice={inv}
             companySettings={companySettings}
             templateData={{
               client_name: inv.clientName,

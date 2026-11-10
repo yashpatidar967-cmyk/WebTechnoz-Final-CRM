@@ -2,7 +2,27 @@ import jsPDF from 'jspdf';
 import { Invoice, CompanySettings } from '../types';
 import { formatDate, formatCurrency } from './formatters';
 
-export function generateInvoicePDF(invoice: Invoice, settings: CompanySettings): jsPDF {
+const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
+  companyName: 'WebTechnoz Solutions',
+  tagline: 'Digital Agency & Web Development Services',
+  email: 'contact@webtechnoz.com',
+  phone: '+91 98765 43210',
+  address: '102 Tech Park, Outer Ring Road, Bengaluru',
+  bankName: 'HDFC Bank',
+  accountNumber: '50200088991122',
+  ifscCode: 'HDFC0000123',
+  upiId: 'webtechnoz@hdfcbank',
+  invoicePrefix: 'WT',
+  invoiceYearFormat: 'YYYY',
+  nextInvoiceNumber: 1001,
+  defaultCurrency: '₹',
+  invoiceTerms: 'Payment due within 15 days of invoice issue date.',
+  reminderDaysOffsets: '7,3,1,0,-3,-7',
+  updatedAt: new Date().toISOString(),
+};
+
+export function generateInvoicePDF(invoice: Invoice, rawSettings?: CompanySettings): jsPDF {
+  const settings: CompanySettings = { ...DEFAULT_COMPANY_SETTINGS, ...(rawSettings || {}) };
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -262,7 +282,12 @@ export function generateInvoicePDF(invoice: Invoice, settings: CompanySettings):
   return doc;
 }
 
-export function downloadInvoicePDF(invoice: Invoice, settings: CompanySettings) {
+export function generateInvoicePdfBlob(invoice: Invoice, settings?: CompanySettings): Blob {
+  const doc = generateInvoicePDF(invoice, settings);
+  return doc.output('blob');
+}
+
+export function downloadInvoicePDF(invoice: Invoice, settings?: CompanySettings) {
   const doc = generateInvoicePDF(invoice, settings);
   const filename = `${invoice.invoiceNumber || 'Invoice'}_WebTechnoz.pdf`;
   doc.save(filename);
