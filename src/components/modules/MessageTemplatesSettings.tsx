@@ -43,7 +43,7 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
   onRefresh,
 }) => {
   const [templates, setTemplates] = useState<Record<MessageOperationId, MessageTemplate>>(DEFAULT_MESSAGE_TEMPLATES);
-  const [selectedOpId, setSelectedOpId] = useState<MessageOperationId>('prospect_followup');
+  const [selectedOpId, setSelectedOpId] = useState<MessageOperationId>('prospect_welcome');
   const [selectedChannel, setSelectedChannel] = useState<'whatsapp' | 'email'>('whatsapp');
   const [categoryFilter, setCategoryFilter] = useState<'all' | MessageOperationCategory>('all');
   const [loading, setLoading] = useState(true);
@@ -73,7 +73,7 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
     }
   };
 
-  const currentTemplate = templates[selectedOpId] || DEFAULT_MESSAGE_TEMPLATES[selectedOpId];
+  const currentTemplate = templates[selectedOpId] || DEFAULT_MESSAGE_TEMPLATES[selectedOpId] || DEFAULT_MESSAGE_TEMPLATES.prospect_welcome;
 
   // Build sample data using current company settings and realistic mock values
   const sampleData: Record<string, any> = {
@@ -186,7 +186,7 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
       setSaving(true);
       await saveAllMessageTemplates(templates);
       if (onRefresh) await onRefresh();
-      setFeedback({ type: 'success', message: 'All 10 message templates successfully saved to Firestore!' });
+      setFeedback({ type: 'success', message: 'All message templates successfully saved to Firestore!' });
       setTimeout(() => setFeedback(null), 4000);
     } catch (err: any) {
       console.error('Save all error', err);
@@ -233,10 +233,21 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
     }
   };
 
-  const allOpList = Object.values(templates).filter((tpl) => tpl.category !== 'payments');
+  const excludedTemplateIds = new Set<string>(['prospect_followup', 'prospect_meeting']);
+  const allOpList = Object.values(templates).filter(
+    (tpl) => tpl.category !== 'payments' && !excludedTemplateIds.has(tpl.id)
+  );
   const filteredOpList = allOpList.filter(
     (tpl) => categoryFilter === 'all' || tpl.category === categoryFilter
   );
+
+  useEffect(() => {
+    if (excludedTemplateIds.has(selectedOpId) || !allOpList.some((t) => t.id === selectedOpId)) {
+      if (allOpList.length > 0) {
+        setSelectedOpId(allOpList[0].id);
+      }
+    }
+  }, [allOpList, selectedOpId]);
 
   // Rendered Live Previews
   const previewWhatsApp = renderMessageTemplate(currentTemplate.whatsappText || '', sampleData);

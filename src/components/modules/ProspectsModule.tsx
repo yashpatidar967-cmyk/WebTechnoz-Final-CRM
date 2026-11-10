@@ -2981,11 +2981,9 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
           <SendMessageModal
             isOpen={!!messagingProspect}
             onClose={() => setMessagingProspect(null)}
-            operationId={messagingProspect.status === 'new' ? 'prospect_welcome' : 'prospect_followup'}
+            operationId="prospect_welcome"
             availableOperations={[
-              { id: 'prospect_followup', label: 'Prospect Follow-up' },
               { id: 'prospect_welcome', label: 'New Enquiry / Welcome' },
-              { id: 'prospect_meeting', label: 'Meeting / Call Scheduled' },
             ]}
             recipientName={messagingProspect.name}
             recipientPhone={messagingProspect.phone}
@@ -3112,13 +3110,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
             recipientName={emailTargetProspect.name}
             entityType="prospect"
             entityName={emailTargetProspect.companyName || emailTargetProspect.name}
-            operationId={
-              emailTargetProspect.status === 'new'
-                ? 'prospect_welcome'
-                : emailTargetProspect.status === 'meeting-scheduled'
-                ? 'prospect_meeting'
-                : 'prospect_followup'
-            }
+            operationId="prospect_welcome"
             templateData={{
               prospect_name: emailTargetProspect.name,
               company_name: emailTargetProspect.companyName || emailTargetProspect.name,

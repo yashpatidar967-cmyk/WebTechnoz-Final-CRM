@@ -82,7 +82,7 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
   // Determine default operationId based on entityType
   const getDefaultOpId = (): MessageOperationId => {
     if (initialOpId) return initialOpId;
-    if (entityType === 'prospect') return 'prospect_followup';
+    if (entityType === 'prospect') return 'prospect_welcome';
     if (entityType === 'invoice') return 'invoice_new';
     if (entityType === 'service') return 'service_renewal_reminder';
     return 'client_welcome';
@@ -335,8 +335,6 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
               >
                 <optgroup label="Prospect Templates">
                   <option value="prospect_welcome">New Prospect Welcome / Enquiry</option>
-                  <option value="prospect_followup">Prospect Follow-up</option>
-                  <option value="prospect_meeting">Meeting Scheduled</option>
                 </optgroup>
                 <optgroup label="Client Templates">
                   <option value="client_welcome">Client Onboarding Welcome</option>
