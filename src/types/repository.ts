@@ -69,7 +69,9 @@ export interface ICRMRepository {
   updateProspect(id: string, updates: Partial<Prospect>): Promise<void>;
   deleteProspect(id: string): Promise<void>;
   getProspectActivities(prospectId: string): Promise<ProspectActivity[]>;
+  getAllProspectActivities?(): Promise<ProspectActivity[]>;
   addProspectActivity(activity: Omit<ProspectActivity, 'id' | 'timestamp'>): Promise<ProspectActivity>;
+  deleteProspectActivity?(id: string): Promise<void>;
 
   // Proposals
   getProposals(): Promise<Proposal[]>;

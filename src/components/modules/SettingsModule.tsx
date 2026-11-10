@@ -387,10 +387,10 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
           {(
             [
               { id: 'company', label: 'Company Details', icon: Building2 },
-              { id: 'invoices', label: 'Invoice Settings', icon: IndianRupee },
               { id: 'templates', label: 'Message & WhatsApp Templates', icon: MessageSquare },
-              { id: 'notifications', label: 'Notification Settings', icon: Bell },
               { id: 'categories', label: 'Service Categories', icon: Briefcase },
+              { id: 'invoices', label: 'Invoice Settings', icon: IndianRupee },
+              { id: 'notifications', label: 'Notification Settings', icon: Bell },
               { id: 'data', label: 'Google Firebase & Data Storage', icon: Database },
               { id: 'security', label: 'Security & Login', icon: ShieldCheck },
             ] as const

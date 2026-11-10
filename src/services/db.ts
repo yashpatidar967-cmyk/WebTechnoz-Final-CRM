@@ -467,8 +467,23 @@ export async function getProspectActivities(prospectId: string): Promise<Prospec
   return await getActiveRepository().getProspectActivities(prospectId);
 }
 
+export async function getAllProspectActivities(): Promise<ProspectActivity[]> {
+  const repo = getActiveRepository();
+  if (repo.getAllProspectActivities) {
+    return await repo.getAllProspectActivities();
+  }
+  return [];
+}
+
 export async function addProspectActivity(activity: Omit<ProspectActivity, 'id' | 'timestamp'>): Promise<ProspectActivity> {
   return await getActiveRepository().addProspectActivity(activity);
+}
+
+export async function deleteProspectActivity(id: string): Promise<void> {
+  const repo = getActiveRepository();
+  if (repo.deleteProspectActivity) {
+    await repo.deleteProspectActivity(id);
+  }
 }
 
 /* =========================================================================

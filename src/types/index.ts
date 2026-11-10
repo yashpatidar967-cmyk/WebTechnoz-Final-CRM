@@ -194,7 +194,7 @@ export interface Expense {
   updatedAt: string;
 }
 
-export type ProspectStatus = 'new' | 'contacted' | 'interested' | 'follow-up-required' | 'not-now' | 'meeting-scheduled' | 'converted' | 'closed' | 'won' | 'lost';
+export type ProspectStatus = 'new' | 'contacted' | 'interested' | 'not-interested' | 'follow-up-required' | 'not-now' | 'meeting-scheduled' | 'converted' | 'closed' | 'won' | 'lost';
 
 export type ProspectActivityType = 'call' | 'whatsapp' | 'email' | 'meeting' | 'resource-shared' | 'follow-up' | 'note';
 
@@ -327,6 +327,8 @@ export interface MasterProposalTemplate {
 export interface ProspectActivity {
   id: string;
   prospectId: string;
+  stepNumber?: number;
+  stepTitle?: string;
   activityType: ProspectActivityType;
   discussionNote: string;
   resourceType?: ResourceType;

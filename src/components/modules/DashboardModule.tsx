@@ -750,7 +750,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           </div>
         </div>
 
-        {/* KPI 5: Pending Follow-ups */}
+        {/* KPI 5: Prospect Follow-Ups */}
         <div
           role="button"
           tabIndex={0}
@@ -761,7 +761,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] tracking-wider uppercase">
-              Pending Follow-ups
+              Prospect Follow-Ups
             </span>
             <div className="w-7 h-7 rounded-lg bg-purple-50 dark:bg-purple-950/60 flex items-center justify-center text-purple-600 dark:text-purple-400 transition-transform group-hover:scale-110">
               <PhoneCall className="w-4 h-4" />

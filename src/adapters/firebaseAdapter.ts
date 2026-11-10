@@ -502,6 +502,18 @@ export class FirebaseAdapter implements ICRMRepository {
         .filter(a => a.prospectId === prospectId);
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, 'prospectActivities');
+      return [];
+    }
+  }
+
+  async getAllProspectActivities(): Promise<ProspectActivity[]> {
+    try {
+      const q = query(collection(db, 'prospectActivities'), orderBy('timestamp', 'asc'));
+      const snapshot = await getDocs(q);
+      return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProspectActivity));
+    } catch (error) {
+      console.warn('getAllProspectActivities note:', error);
+      return [];
     }
   }
 
@@ -517,6 +529,15 @@ export class FirebaseAdapter implements ICRMRepository {
       return newAct;
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `prospectActivities/${id}`);
+      return newAct;
+    }
+  }
+
+  async deleteProspectActivity(id: string): Promise<void> {
+    try {
+      await deleteDoc(doc(db, 'prospectActivities', id));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `prospectActivities/${id}`);
     }
   }
 

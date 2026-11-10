@@ -524,6 +524,10 @@ export class DemoDataAdapter implements ICRMRepository {
     return all.filter(a => a.prospectId === prospectId);
   }
 
+  async getAllProspectActivities(): Promise<ProspectActivity[]> {
+    return await this.getStoreData<ProspectActivity[]>('prospectActivities', []);
+  }
+
   async addProspectActivity(activity: Omit<ProspectActivity, 'id' | 'timestamp'>): Promise<ProspectActivity> {
     const all = await this.getStoreData<ProspectActivity[]>('prospectActivities', []);
     const newAct: ProspectActivity = {
@@ -534,6 +538,11 @@ export class DemoDataAdapter implements ICRMRepository {
     all.unshift(newAct);
     await this.setStoreData('prospectActivities', all);
     return newAct;
+  }
+
+  async deleteProspectActivity(id: string): Promise<void> {
+    const all = await this.getStoreData<ProspectActivity[]>('prospectActivities', []);
+    await this.setStoreData('prospectActivities', all.filter(a => a.id !== id));
   }
 
   // ================= PROPOSALS =================
