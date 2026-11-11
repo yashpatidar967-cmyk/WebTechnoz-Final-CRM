@@ -367,6 +367,7 @@ export interface MessageTemplate {
   whatsappText: string;
   availableVariables: MessageVariable[];
   autoAttachInvoice?: boolean;
+  autoAttachCompanyProfile?: boolean;
   updatedAt?: string;
 }
 

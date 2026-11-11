@@ -17,6 +17,7 @@ export const DEFAULT_MESSAGE_TEMPLATES: Record<MessageOperationId, MessageTempla
     title: 'New Prospect Enquiry / Welcome',
     category: 'prospects',
     description: 'Sent when a new prospect enquiry is recorded or first contacted.',
+    autoAttachCompanyProfile: true,
     emailSubject: 'Thank you for connecting with {agency_name} — {requirement}',
     emailBody: `Dear {prospect_name},
 
@@ -140,25 +141,25 @@ Best regards,
     emailSubject: 'New Invoice {invoice_number} from {agency_name} — Total: {total_amount}',
     emailBody: `Dear {client_name},
 
-Please find attached your invoice {invoice_number} for {items_summary}.
+Please find attached your invoice **{invoice_number}** for {items_summary}.
 
-Invoice Summary:
-• Invoice Number: {invoice_number}
-• Issue Date: {issue_date}
-• Due Date: {due_date}
-• Total Amount: {total_amount}
-• Balance Due: {balance_due}
+**Invoice Summary:**
+• **Invoice Number:** {invoice_number}
+• **Issue Date:** {issue_date}
+• **Due Date:** {due_date}
+• **Total Amount:** {total_amount}
+• **Balance Due:** {balance_due}
 
-Payment Methods:
-• Bank: {bank_name}
-• A/C Number: {account_number}
-• IFSC: {ifsc_code}
-• UPI ID: {upi_id}
+**Payment Methods:**
+• **Bank:** {bank_name}
+• **A/C Number:** {account_number}
+• **IFSC:** {ifsc_code}
+• **UPI ID:** {upi_id}
 
-Please quote invoice number {invoice_number} when executing the transfer. Thank you for your continued partnership!
+Please quote invoice number **{invoice_number}** when executing the transfer. Thank you for your continued partnership!
 
 Warm regards,
-{agency_name}
+**{agency_name}**
 Billing Dept: {agency_email}`,
     whatsappText: `Hello {client_name},
 

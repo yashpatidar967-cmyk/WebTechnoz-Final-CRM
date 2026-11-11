@@ -20,7 +20,20 @@ import {
   Users,
   Paperclip,
   FileText,
+  Bold,
+  Italic,
+  Download,
+  Upload,
+  Building2,
 } from 'lucide-react';
+import {
+  getActiveCompanyProfile,
+  saveCustomCompanyProfile,
+  resetCompanyProfileToDefault,
+  downloadCompanyProfilePdf,
+  CompanyProfileInfo,
+} from '../../utils/companyProfileManager';
+import { renderFormattedTextToReact, toggleBoldInTextarea } from '../../utils/textFormatter';
 import { MessageOperationId, MessageOperationCategory, MessageTemplate, CompanySettings } from '../../types';
 import {
   DEFAULT_MESSAGE_TEMPLATES,
@@ -56,6 +69,39 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
   const whatsappInputRef = useRef<HTMLTextAreaElement>(null);
   const emailSubjectInputRef = useRef<HTMLInputElement>(null);
   const emailBodyInputRef = useRef<HTMLTextAreaElement>(null);
+  const profileFileInputRef = useRef<HTMLInputElement>(null);
+
+  // Active Company Profile state
+  const [companyProfile, setCompanyProfile] = useState<CompanyProfileInfo>(() => getActiveCompanyProfile());
+
+  const handleUploadCompanyProfile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
+      setFeedback({ type: 'error', message: 'Please select a valid PDF file for the Company Profile.' });
+      return;
+    }
+    try {
+      const updated = await saveCustomCompanyProfile(file);
+      setCompanyProfile(updated);
+      setFeedback({ type: 'success', message: `Company profile updated to "${file.name}" (${updated.fileSizeFormatted})!` });
+      setTimeout(() => setFeedback(null), 4000);
+    } catch (err: any) {
+      console.error('Failed to save custom company profile', err);
+      setFeedback({ type: 'error', message: 'Failed to update company profile document.' });
+    } finally {
+      if (e.target) e.target.value = '';
+    }
+  };
+
+  const handleResetCompanyProfile = () => {
+    if (confirm('Revert back to the official 10-page WebTechnoz Company Profile PDF?')) {
+      const restored = resetCompanyProfileToDefault();
+      setCompanyProfile(restored);
+      setFeedback({ type: 'success', message: 'Reverted to WebTechnoz Company Profile (10 Pages · 1.2 MB).' });
+      setTimeout(() => setFeedback(null), 3500);
+    }
+  };
 
   useEffect(() => {
     loadTemplates();
@@ -163,6 +209,25 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
 
     setCopiedKey(varKey);
     setTimeout(() => setCopiedKey(null), 1500);
+  };
+
+  const handleToggleBold = (channel: 'whatsapp' | 'email') => {
+    const inputRef = channel === 'whatsapp' ? whatsappInputRef.current : emailBodyInputRef.current;
+    if (!inputRef) return;
+    const currentVal = channel === 'whatsapp' ? currentTemplate.whatsappText || '' : currentTemplate.emailBody || '';
+    const { newText, selectStart, selectEnd } = toggleBoldInTextarea(inputRef, currentVal, channel);
+    handleUpdateCurrentTemplate(channel === 'whatsapp' ? 'whatsappText' : 'emailBody', newText);
+    setTimeout(() => {
+      inputRef.focus();
+      inputRef.setSelectionRange(selectStart, selectEnd);
+    }, 30);
+  };
+
+  const handleEditorKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>, channel: 'whatsapp' | 'email') => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+      e.preventDefault();
+      handleToggleBold(channel);
+    }
   };
 
   const handleSaveCurrent = async () => {
@@ -462,9 +527,20 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
               {selectedChannel === 'whatsapp' ? (
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-bold text-[#0F172A]">
-                      WhatsApp Message Content (Supports *bold*, _italics_, and line breaks)
-                    </label>
+                    <div className="flex items-center gap-2">
+                      <label className="text-xs font-bold text-[#0F172A]">
+                        WhatsApp Message Content
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleBold('whatsapp')}
+                        className="px-2 py-0.5 text-xs font-bold text-[#1E293B] hover:text-[#059669] bg-[#F1F5F9] hover:bg-[#E2E8F0] border border-[#CBD5E1] rounded flex items-center gap-1 cursor-pointer transition-colors"
+                        title="Make selected text bold (Ctrl+B)"
+                      >
+                        <Bold className="w-3.5 h-3.5" />
+                        <span>Bold</span>
+                      </button>
+                    </div>
                     <span className="text-[11px] text-[#64748B] font-mono">
                       {currentTemplate.whatsappText?.length || 0} chars
                     </span>
@@ -474,12 +550,13 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
                     rows={10}
                     value={currentTemplate.whatsappText}
                     onChange={(e) => handleUpdateCurrentTemplate('whatsappText', e.target.value)}
-                    className="w-full p-3 bg-white border border-[#CBD5E1] rounded-xl text-xs font-mono text-[#0F172A] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#25D366] resize-y shadow-2xs"
+                    onKeyDown={(e) => handleEditorKeyDown(e, 'whatsapp')}
+                    className="w-full p-3 bg-white border border-[#CBD5E1] rounded-xl text-xs font-mono text-[#0F172A] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-y shadow-2xs"
                     placeholder="Enter WhatsApp template..."
                   />
                   <p className="text-[11px] text-[#64748B] mt-1 flex items-center gap-1">
                     <Info className="w-3.5 h-3.5 text-[#2563EB]" />
-                    Tip: Wrap words in asterisks like <code className="text-[#0F172A] font-bold">*bold text*</code> for WhatsApp bold styling.
+                    Tip: Wrap words in asterisks like <code className="text-[#0F172A] font-bold">*bold text*</code> or click the <strong className="font-bold">Bold</strong> button (or press Ctrl+B) for bold styling.
                   </p>
                 </div>
               ) : (
@@ -500,7 +577,18 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
 
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs font-bold text-[#0F172A]">Email Body Text</label>
+                      <div className="flex items-center gap-2">
+                        <label className="text-xs font-bold text-[#0F172A]">Email Body Text</label>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleBold('email')}
+                          className="px-2 py-0.5 text-xs font-bold text-[#1D4ED8] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                          title="Make selected text bold in email (Ctrl+B)"
+                        >
+                          <Bold className="w-3.5 h-3.5" />
+                          <span>Bold</span>
+                        </button>
+                      </div>
                       <span className="text-[11px] text-[#64748B] font-mono">
                         {currentTemplate.emailBody?.length || 0} chars
                       </span>
@@ -510,9 +598,16 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
                       rows={10}
                       value={currentTemplate.emailBody}
                       onChange={(e) => handleUpdateCurrentTemplate('emailBody', e.target.value)}
+                      onKeyDown={(e) => handleEditorKeyDown(e, 'email')}
                       className="w-full p-3 bg-white border border-[#CBD5E1] rounded-xl text-xs font-mono text-[#0F172A] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-y shadow-2xs"
                       placeholder="Enter Email body text..."
                     />
+                    <p className="text-[11px] text-[#64748B] mt-1 flex items-center gap-1.5">
+                      <Info className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
+                      <span>
+                        Tip: Wrap words in double asterisks like <code className="text-[#0F172A] font-bold bg-[#F1F5F9] px-1 py-0.5 rounded">**bold text**</code> or click the <strong className="font-bold">Bold</strong> button (or press Ctrl+B) to make text bold in emails.
+                      </span>
+                    </p>
                   </div>
 
                   {/* Dedicated Invoice Attachment Section for New Invoice Issued */}
@@ -564,6 +659,116 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
                   )}
                 </div>
               )}
+
+              {/* Company Profile Document & Attachment Configuration (Applicable for WhatsApp & Email) */}
+              <div className="p-3.5 bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center text-[#2563EB]">
+                      <Building2 className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-xs text-[#0F172A]">Company Profile Attachment</span>
+                        <Badge variant={companyProfile.isCustom ? 'info' : 'success'} size="sm">
+                          {companyProfile.isCustom ? 'Custom Profile' : 'WebTechnoz Official Profile'}
+                        </Badge>
+                      </div>
+                      <p className="text-[11px] text-[#64748B]">
+                        Attach official agency profile PDF when sending WhatsApp or Email to prospects & clients.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Toggle auto-attach for current template */}
+                  <label className="flex items-center gap-2 px-3 py-1.5 bg-white border border-[#CBD5E1] rounded-lg cursor-pointer hover:bg-[#F1F5F9] transition-colors shadow-2xs">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(currentTemplate.autoAttachCompanyProfile)}
+                      onChange={(e) => handleUpdateCurrentTemplate('autoAttachCompanyProfile', e.target.checked)}
+                      className="w-4 h-4 text-[#2563EB] rounded border-gray-300 focus:ring-[#2563EB]"
+                    />
+                    <span className="text-xs font-semibold text-[#0F172A]">
+                      Auto-attach with this template
+                    </span>
+                  </label>
+                </div>
+
+                {/* Profile document card */}
+                <div className="bg-white p-3 rounded-lg border border-[#E2E8F0] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-lg bg-[#FEE2E2] flex items-center justify-center text-[#EF4444] shrink-0 font-bold">
+                      <FileText className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[#0F172A] truncate" title={companyProfile.fileName}>
+                        {companyProfile.fileName}
+                      </div>
+                      <div className="text-[11px] text-[#64748B] flex flex-wrap items-center gap-2 mt-0.5">
+                        <span>{companyProfile.pageCount} Pages</span>
+                        <span>•</span>
+                        <span>{companyProfile.fileSizeFormatted}</span>
+                        <span>•</span>
+                        <span className="text-[#059669] font-medium">Ready for WhatsApp & Email</span>
+                        {companyProfile.lastUpdated && (
+                          <>
+                            <span>•</span>
+                            <span className="text-[#94A3B8]">Updated {companyProfile.lastUpdated}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Actions for Company Profile */}
+                  <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto">
+                    {/* Hidden file input */}
+                    <input
+                      ref={profileFileInputRef}
+                      type="file"
+                      accept=".pdf,application/pdf"
+                      className="hidden"
+                      onChange={handleUploadCompanyProfile}
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => downloadCompanyProfilePdf()}
+                      className="px-2.5 py-1.5 text-xs font-semibold text-[#2563EB] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded-md flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                      title="Preview or download the company profile PDF"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Preview / Download</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => profileFileInputRef.current?.click()}
+                      className="px-2.5 py-1.5 text-xs font-semibold text-[#334155] bg-white hover:bg-[#F1F5F9] border border-[#CBD5E1] rounded-md flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                      title="Upload a new company profile PDF to replace this document"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Change / Replace PDF</span>
+                    </button>
+
+                    {companyProfile.isCustom && (
+                      <button
+                        type="button"
+                        onClick={handleResetCompanyProfile}
+                        className="px-2.5 py-1.5 text-xs font-medium text-[#B45309] hover:bg-[#FEF3C7] border border-[#FDE68A] rounded-md flex items-center gap-1 cursor-pointer transition-colors"
+                        title="Revert back to the 10-page WebTechnoz profile"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Reset to Default</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-[#475569] leading-relaxed">
+                  💡 <strong>Dispatch Behavior:</strong> When enabled, clicking <em>Send via WhatsApp</em> or <em>Open in Gmail</em> automatically fetches and attaches this official company profile document, making it instantaneous to share with clients without manually looking for the file.
+                </p>
+              </div>
 
               {/* Save & Reset buttons */}
               <div className="pt-2 flex items-center justify-between border-t border-[#E2E8F0]">
@@ -621,8 +826,28 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
               <div className="p-4 bg-[#F8FAFC]">
                 {selectedChannel === 'whatsapp' ? (
                   <div className="max-w-md mx-auto bg-[#E5DDD5] p-3 rounded-2xl shadow-inner border border-[#D1D5DB]">
-                    <div className="bg-white rounded-xl p-3.5 shadow-sm text-xs font-sans text-[#111827] whitespace-pre-wrap leading-relaxed relative">
-                      {previewWhatsApp}
+                    <div className="bg-white rounded-xl p-3.5 shadow-sm text-xs font-sans text-[#111827] leading-relaxed relative">
+                      {currentTemplate.autoAttachCompanyProfile && (
+                        <div className="mb-2.5 p-2.5 bg-[#F0F2F5] rounded-lg border border-[#D1D7DB] flex items-center justify-between">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="w-8 h-8 rounded bg-[#EF4444] text-white flex items-center justify-center font-bold text-[10px] shrink-0">
+                              PDF
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-[#111827] truncate">
+                                {companyProfile.fileName}
+                              </p>
+                              <p className="text-[10px] text-[#6B7280]">
+                                {companyProfile.pageCount} pages · {companyProfile.fileSizeFormatted} · PDF
+                              </p>
+                            </div>
+                          </div>
+                          <span className="p-1.5 rounded-full bg-white text-[#4B5563] shadow-2xs shrink-0">
+                            <Download className="w-3.5 h-3.5" />
+                          </span>
+                        </div>
+                      )}
+                      {renderFormattedTextToReact(previewWhatsApp)}
                       <span className="block text-right text-[10px] text-[#9CA3AF] mt-1.5 font-mono">
                         10:42 AM · Sent
                       </span>
@@ -641,9 +866,31 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
                         Subject: {previewEmailSubject}
                       </p>
                     </div>
-                    <div className="text-[#1E293B] whitespace-pre-wrap leading-relaxed font-sans pt-1">
-                      {previewEmailBody}
+                    <div className="text-[#1E293B] leading-relaxed font-sans pt-1">
+                      {renderFormattedTextToReact(previewEmailBody)}
                     </div>
+
+                    {currentTemplate.autoAttachCompanyProfile && (
+                      <div className="mt-3 pt-3 border-t border-[#E2E8F0]">
+                        <p className="text-[10px] font-bold text-[#64748B] uppercase tracking-wider mb-1.5 flex items-center gap-1">
+                          <Paperclip className="w-3 h-3 text-[#2563EB]" />
+                          Attached Company Profile
+                        </p>
+                        <div className="inline-flex items-center gap-2.5 px-3 py-2 bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg">
+                          <div className="w-7 h-7 rounded bg-[#FEE2E2] flex items-center justify-center text-[#EF4444]">
+                            <FileText className="w-4 h-4" />
+                          </div>
+                          <div className="text-left">
+                            <span className="text-xs font-bold text-[#0F172A] block">
+                              {companyProfile.fileName}
+                            </span>
+                            <span className="text-[10px] text-[#64748B]">
+                              Official Agency Profile • {companyProfile.pageCount} Pages • {companyProfile.fileSizeFormatted}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
                     {currentTemplate.id === 'invoice_new' && (
                       <div className="mt-3 pt-3 border-t border-[#E2E8F0]">

@@ -17,7 +17,23 @@ import {
   Download,
   Trash2,
   Upload,
+  Bold,
+  Eye,
+  Info,
+  Building2,
 } from 'lucide-react';
+import {
+  getActiveCompanyProfile,
+  saveCustomCompanyProfile,
+  resetCompanyProfileToDefault,
+  downloadCompanyProfilePdf,
+  CompanyProfileInfo,
+} from '../../utils/companyProfileManager';
+import {
+  copyFormattedTextToClipboard,
+  renderFormattedTextToReact,
+  toggleBoldInTextarea,
+} from '../../utils/textFormatter';
 import { MessageOperationId, MessageTemplate, CompanySettings, Invoice } from '../../types';
 import {
   DEFAULT_MESSAGE_TEMPLATES,
@@ -83,6 +99,78 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
   // Attached invoice file state
   const [attachedFile, setAttachedFile] = useState<AttachedInvoiceFile | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Formatting state & refs
+  const [showEmailPreview, setShowEmailPreview] = useState(false);
+  const emailBodyRef = useRef<HTMLTextAreaElement>(null);
+  const whatsappTextRef = useRef<HTMLTextAreaElement>(null);
+
+  // Company Profile Attachment state
+  const [companyProfile, setCompanyProfile] = useState<CompanyProfileInfo>(() => getActiveCompanyProfile());
+  const [attachCompanyProfile, setAttachCompanyProfile] = useState<boolean>(true);
+  const profileFileInputRef = useRef<HTMLInputElement>(null);
+
+  // Sync attachCompanyProfile when template or operation changes
+  useEffect(() => {
+    const tpl = templates[currentOpId] || DEFAULT_MESSAGE_TEMPLATES[currentOpId];
+    if (tpl && typeof tpl.autoAttachCompanyProfile === 'boolean') {
+      setAttachCompanyProfile(tpl.autoAttachCompanyProfile);
+    } else {
+      setAttachCompanyProfile(currentOpId === 'prospect_welcome');
+    }
+  }, [currentOpId, templates]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setCompanyProfile(getActiveCompanyProfile());
+    }
+  }, [isOpen]);
+
+  const handleUploadCompanyProfile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
+      alert('Please select a valid PDF file for the Company Profile.');
+      return;
+    }
+    try {
+      const updated = await saveCustomCompanyProfile(file);
+      setCompanyProfile(updated);
+      setAttachCompanyProfile(true);
+    } catch (err) {
+      console.error('Failed to save custom company profile', err);
+    } finally {
+      if (e.target) e.target.value = '';
+    }
+  };
+
+  const handleResetCompanyProfile = () => {
+    const restored = resetCompanyProfileToDefault();
+    setCompanyProfile(restored);
+  };
+
+  const handleToggleBold = (channel: 'whatsapp' | 'email') => {
+    const inputRef = channel === 'whatsapp' ? whatsappTextRef.current : emailBodyRef.current;
+    if (!inputRef) return;
+    const currentVal = channel === 'whatsapp' ? draftWhatsApp : draftEmailBody;
+    const { newText, selectStart, selectEnd } = toggleBoldInTextarea(inputRef, currentVal, channel);
+    if (channel === 'whatsapp') {
+      setDraftWhatsApp(newText);
+    } else {
+      setDraftEmailBody(newText);
+    }
+    setTimeout(() => {
+      inputRef.focus();
+      inputRef.setSelectionRange(selectStart, selectEnd);
+    }, 30);
+  };
+
+  const handleEditorKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>, channel: 'whatsapp' | 'email') => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+      e.preventDefault();
+      handleToggleBold(channel);
+    }
+  };
 
   // Auto-generate and attach CRM invoice PDF
   const autoAttachCrmInvoice = (inv: Invoice) => {
@@ -184,6 +272,100 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
 
   const activeTemplate = templates[currentOpId] || DEFAULT_MESSAGE_TEMPLATES[currentOpId];
 
+  const renderCompanyProfileCard = () => (
+    <div className="p-3 bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl space-y-2.5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <label className="flex items-center gap-2 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={attachCompanyProfile}
+            onChange={(e) => setAttachCompanyProfile(e.target.checked)}
+            className="w-4 h-4 text-[#2563EB] rounded border-gray-300 focus:ring-[#2563EB]"
+          />
+          <div className="flex items-center gap-1.5 font-bold text-[#0F172A] text-xs">
+            <Building2 className="w-3.5 h-3.5 text-[#2563EB]" />
+            <span>Attach Company Profile PDF</span>
+          </div>
+        </label>
+
+        <Badge variant={attachCompanyProfile ? (companyProfile.isCustom ? 'info' : 'success') : 'neutral'} size="sm">
+          {attachCompanyProfile
+            ? (companyProfile.isCustom ? 'Custom Profile Active' : 'WebTechnoz Profile Active')
+            : 'Not Attached'}
+        </Badge>
+      </div>
+
+      {attachCompanyProfile ? (
+        <div className="p-2.5 bg-white border border-[#E2E8F0] rounded-lg flex items-center justify-between gap-3 shadow-2xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-[#FEE2E2] flex items-center justify-center text-[#EF4444] shrink-0 font-bold">
+              <FileText className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-semibold text-[#0F172A] truncate text-xs" title={companyProfile.fileName}>
+                {companyProfile.fileName}
+              </p>
+              <p className="text-[10px] text-[#64748B]">
+                {companyProfile.pageCount} Pages • {companyProfile.fileSizeFormatted} • Official Agency Document
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {/* Hidden file input */}
+            <input
+              ref={profileFileInputRef}
+              type="file"
+              accept=".pdf,application/pdf"
+              className="hidden"
+              onChange={handleUploadCompanyProfile}
+            />
+
+            <button
+              type="button"
+              onClick={() => downloadCompanyProfilePdf()}
+              className="px-2 py-1 text-[11px] font-semibold text-[#2563EB] hover:bg-[#EFF6FF] rounded flex items-center gap-1 cursor-pointer transition-colors"
+              title="Preview / Download file"
+            >
+              <Download className="w-3 h-3" /> Preview
+            </button>
+
+            <button
+              type="button"
+              onClick={() => profileFileInputRef.current?.click()}
+              className="px-2 py-1 text-[11px] font-semibold text-[#475569] hover:bg-[#F1F5F9] border border-[#CBD5E1] rounded flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+              title="Change to another company profile PDF"
+            >
+              Change PDF
+            </button>
+
+            {companyProfile.isCustom && (
+              <button
+                type="button"
+                onClick={handleResetCompanyProfile}
+                className="px-2 py-1 text-[10px] text-[#B45309] hover:bg-[#FEF3C7] rounded cursor-pointer"
+                title="Reset to default WebTechnoz profile"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <p className="text-[11px] text-[#64748B]">
+          Company profile will not be attached. Check the box above to automatically include the company profile with this message.
+        </p>
+      )}
+
+      {attachCompanyProfile && (
+        <p className="text-[10px] text-[#059669] flex items-center gap-1 font-medium">
+          <Check className="w-3 h-3 shrink-0" />
+          <span>Automatically dispatched & downloaded to your browser when sending via WhatsApp or Gmail.</span>
+        </p>
+      )}
+    </div>
+  );
+
   const handleResetToTemplate = () => {
     if (!activeTemplate) return;
     setDraftWhatsApp(renderMessageTemplate(activeTemplate.whatsappText, enrichedData));
@@ -192,18 +374,28 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
   };
 
   const handleCopy = async () => {
-    const textToCopy = activeTab === 'whatsapp' ? draftWhatsApp : `Subject: ${draftEmailSubject}\n\n${draftEmailBody}`;
-    try {
-      await navigator.clipboard.writeText(textToCopy);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch (err) {
-      console.error('Copy failed', err);
+    if (activeTab === 'email') {
+      const res = await copyFormattedTextToClipboard(draftEmailBody, draftEmailSubject);
+      if (res.success) {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
+      }
+    } else {
+      try {
+        await navigator.clipboard.writeText(draftWhatsApp);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
+      } catch (err) {
+        console.error('Copy failed', err);
+      }
     }
   };
 
   const handleSendWhatsApp = () => {
     if (!recipientPhone) return;
+    if (attachCompanyProfile) {
+      downloadCompanyProfilePdf();
+    }
     const url = generateWhatsAppUrl(recipientPhone, draftWhatsApp);
     window.open(url, '_blank', 'noopener,noreferrer');
   };
@@ -212,6 +404,11 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
     if (attachedFile) {
       handleDownloadAttachment();
     }
+    if (attachCompanyProfile) {
+      downloadCompanyProfilePdf();
+    }
+    // Pre-copy rich text so pasting in Gmail retains bold styling
+    copyFormattedTextToClipboard(draftEmailBody, draftEmailSubject);
     const url = generateGmailComposeUrl(recipientEmail, draftEmailSubject, draftEmailBody);
     window.open(url, '_blank', 'noopener,noreferrer');
   };
@@ -219,6 +416,9 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
   const handleSendEmail = () => {
     if (attachedFile) {
       handleDownloadAttachment();
+    }
+    if (attachCompanyProfile) {
+      downloadCompanyProfilePdf();
     }
     const url = generateMailtoUrl(recipientEmail, draftEmailSubject, draftEmailBody);
     window.location.href = url;
@@ -343,17 +543,33 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="font-semibold text-[#0F172A]">Draft WhatsApp Message (Supports *bold* and newlines)</label>
+                <div className="flex items-center gap-2">
+                  <label className="font-semibold text-[#0F172A]">Draft WhatsApp Message</label>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleBold('whatsapp')}
+                    className="px-2 py-0.5 text-xs font-bold text-[#1E293B] hover:text-[#059669] bg-[#F1F5F9] hover:bg-[#E2E8F0] border border-[#CBD5E1] rounded flex items-center gap-1 cursor-pointer transition-colors"
+                    title="Make selected text bold (Ctrl+B)"
+                  >
+                    <Bold className="w-3.5 h-3.5" />
+                    <span>Bold</span>
+                  </button>
+                </div>
                 <span className="text-[10px] text-[#64748B]">{draftWhatsApp.length} characters</span>
               </div>
               <textarea
+                ref={whatsappTextRef}
                 rows={9}
                 value={draftWhatsApp}
                 onChange={(e) => setDraftWhatsApp(e.target.value)}
+                onKeyDown={(e) => handleEditorKeyDown(e, 'whatsapp')}
                 className="w-full p-3 bg-white border border-[#E2E8F0] rounded-xl text-xs font-mono text-[#0F172A] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#25D366] resize-y"
                 placeholder="Type WhatsApp message..."
               />
             </div>
+
+            {/* Company Profile Attachment for WhatsApp */}
+            {renderCompanyProfileCard()}
           </div>
         )}
 
@@ -380,17 +596,60 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="font-semibold text-[#0F172A]">Email Body Text</label>
+                <div className="flex items-center gap-2">
+                  <label className="font-semibold text-[#0F172A]">Email Body Text</label>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleBold('email')}
+                    className="px-2 py-0.5 text-xs font-bold text-[#1D4ED8] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                    title="Make selected text bold in email (Ctrl+B)"
+                  >
+                    <Bold className="w-3.5 h-3.5" />
+                    <span>Bold</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowEmailPreview(!showEmailPreview)}
+                    className="px-2 py-0.5 text-xs font-medium text-[#475569] hover:text-[#0F172A] bg-[#F8FAFC] hover:bg-[#E2E8F0] border border-[#CBD5E1] rounded flex items-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>{showEmailPreview ? 'Edit Text' : 'Preview Bold Text'}</span>
+                  </button>
+                </div>
                 <span className="text-[10px] text-[#64748B]">{draftEmailBody.length} characters</span>
               </div>
-              <textarea
-                rows={9}
-                value={draftEmailBody}
-                onChange={(e) => setDraftEmailBody(e.target.value)}
-                className="w-full p-3 bg-white border border-[#E2E8F0] rounded-xl text-xs font-mono text-[#0F172A] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-y"
-                placeholder="Type Email body..."
-              />
+
+              {showEmailPreview ? (
+                <div className="p-3 bg-[#F8FAFC] border border-[#BFDBFE] rounded-xl text-xs space-y-2 min-h-[160px]">
+                  <p className="text-[10px] font-bold text-[#2563EB] uppercase tracking-wider">
+                    Formatted Rich Preview:
+                  </p>
+                  <div className="text-[#1E293B] leading-relaxed">
+                    {renderFormattedTextToReact(draftEmailBody)}
+                  </div>
+                </div>
+              ) : (
+                <textarea
+                  ref={emailBodyRef}
+                  rows={9}
+                  value={draftEmailBody}
+                  onChange={(e) => setDraftEmailBody(e.target.value)}
+                  onKeyDown={(e) => handleEditorKeyDown(e, 'email')}
+                  className="w-full p-3 bg-white border border-[#E2E8F0] rounded-xl text-xs font-mono text-[#0F172A] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-y"
+                  placeholder="Type Email body..."
+                />
+              )}
+
+              <p className="text-[11px] text-[#64748B] mt-1 flex items-center gap-1.5">
+                <Info className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
+                <span>
+                  Tip: Highlight text and click <strong className="font-bold text-[#0F172A]">Bold</strong> or press <strong className="font-bold text-[#0F172A]">Ctrl+B</strong> (or type <code className="text-[#0F172A] font-bold bg-[#F1F5F9] px-1 py-0.5 rounded">**bold text**</code>). Rich bold formatting is preserved when copying or pasting in Gmail!
+                </span>
+              </p>
             </div>
+
+            {/* Company Profile Attachment for Email */}
+            {renderCompanyProfileCard()}
 
             {/* Hidden file input for manual invoice replacement */}
             <input

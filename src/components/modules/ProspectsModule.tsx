@@ -98,7 +98,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [followupFilter, setFollowupFilter] = useState<string>('today');
+  const [followupFilter, setFollowupFilter] = useState<string>('active');
   const [selectedParticularDate, setSelectedParticularDate] = useState<string>(getTodayKolkata());
 
   // Drawer and modals
@@ -1112,28 +1112,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
       {/* 4 Compact Counters / Quick Tabs */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-        <div
-          onClick={() => { setViewTab('prospects'); setFollowupFilter('today'); setStatusFilter('all'); }}
-          className={`bg-white p-3 sm:p-3.5 rounded-xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all ${
-            followupFilter === 'today'
-              ? 'border-[#D97706] bg-[#FFFBEB]/50 ring-2 ring-[#D97706]/20 shadow-xs'
-              : 'border-[#E2E8F0] hover:border-[#CBD5E1]'
-          }`}
-        >
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10px] sm:text-[11px] font-semibold text-[#64748B] uppercase">Pending Follow-ups Today</span>
-              {followupFilter === 'today' && (
-                <span className="w-1.5 h-1.5 rounded-full bg-[#D97706]"></span>
-              )}
-            </div>
-            <p className="text-base sm:text-lg font-bold text-[#D97706] mt-0.5">{followupTodayCount}</p>
-          </div>
-          <div className="p-1.5 sm:p-2 bg-[#FFFBEB] rounded-lg text-[#D97706]">
-            <Calendar className="w-4 sm:w-5 h-4 sm:h-5" />
-          </div>
-        </div>
-
+        {/* Card 1: Active Prospects */}
         <div
           onClick={() => { setViewTab('prospects'); setFollowupFilter('active'); setStatusFilter('all'); }}
           className={`bg-white p-3 sm:p-3.5 rounded-xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all ${
@@ -1153,6 +1132,29 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
           </div>
           <div className="p-1.5 sm:p-2 bg-[#EFF6FF] rounded-lg text-[#2563EB]">
             <UserPlus className="w-4 sm:w-5 h-4 sm:h-5" />
+          </div>
+        </div>
+
+        {/* Card 2: Pending Follow-ups Today */}
+        <div
+          onClick={() => { setViewTab('prospects'); setFollowupFilter('today'); setStatusFilter('all'); }}
+          className={`bg-white p-3 sm:p-3.5 rounded-xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all ${
+            followupFilter === 'today'
+              ? 'border-[#D97706] bg-[#FFFBEB]/50 ring-2 ring-[#D97706]/20 shadow-xs'
+              : 'border-[#E2E8F0] hover:border-[#CBD5E1]'
+          }`}
+        >
+          <div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] sm:text-[11px] font-semibold text-[#64748B] uppercase">Pending Follow-ups Today</span>
+              {followupFilter === 'today' && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[#D97706]"></span>
+              )}
+            </div>
+            <p className="text-base sm:text-lg font-bold text-[#D97706] mt-0.5">{followupTodayCount}</p>
+          </div>
+          <div className="p-1.5 sm:p-2 bg-[#FFFBEB] rounded-lg text-[#D97706]">
+            <Calendar className="w-4 sm:w-5 h-4 sm:h-5" />
           </div>
         </div>
 
@@ -1204,6 +1206,25 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
       {/* Tab Filter Navigation */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
         <button
+          onClick={() => { setViewTab('prospects'); setFollowupFilter('active'); setStatusFilter('all'); }}
+          className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+            viewTab === 'prospects' && followupFilter === 'active' && statusFilter === 'all'
+              ? 'bg-[#EFF6FF] text-[#2563EB] font-bold border border-[#BFDBFE]'
+              : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] font-medium'
+          }`}
+        >
+          <UserPlus className="w-3.5 h-3.5 text-[#2563EB]" />
+          <span>Active Prospects</span>
+          <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+            viewTab === 'prospects' && followupFilter === 'active' && statusFilter === 'all'
+              ? 'bg-[#2563EB] text-white'
+              : 'bg-[#E2E8F0] text-[#64748B]'
+          }`}>
+            {activeProspects.length}
+          </span>
+        </button>
+
+        <button
           onClick={() => { setViewTab('prospects'); setFollowupFilter('today'); setStatusFilter('all'); }}
           className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
             viewTab === 'prospects' && followupFilter === 'today'
@@ -1219,24 +1240,6 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
               : 'bg-[#FDE68A] text-[#92400E]'
           }`}>
             {followupTodayCount}
-          </span>
-        </button>
-
-        <button
-          onClick={() => { setViewTab('prospects'); setFollowupFilter('active'); setStatusFilter('all'); }}
-          className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            viewTab === 'prospects' && followupFilter === 'active' && statusFilter === 'all'
-              ? 'bg-[#EFF6FF] text-[#2563EB] font-bold border border-[#BFDBFE]'
-              : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] font-medium'
-          }`}
-        >
-          <span>Active Prospects</span>
-          <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-            viewTab === 'prospects' && followupFilter === 'active' && statusFilter === 'all'
-              ? 'bg-[#2563EB] text-white'
-              : 'bg-[#E2E8F0] text-[#64748B]'
-          }`}>
-            {activeProspects.length}
           </span>
         </button>
 
@@ -1591,10 +1594,10 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                 onChange={(e) => setFollowupFilter(e.target.value)}
                 className="px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg text-xs font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
               >
+                <option value="active">👥 All Active Prospects ({activeProspects.length})</option>
                 <option value="today">📅 Pending Follow-ups Today ({followupTodayCount})</option>
                 <option value="overdue">⚠️ Overdue Follow-ups ({overdueCount})</option>
                 <option value="date">📆 Specific Date...</option>
-                <option value="active">👥 All Active Prospects ({activeProspects.length})</option>
                 <option value="upcoming">⏳ Upcoming Follow-ups</option>
                 <option value="converted">✅ Converted Prospects</option>
                 <option value="closed">🚫 Closed</option>
