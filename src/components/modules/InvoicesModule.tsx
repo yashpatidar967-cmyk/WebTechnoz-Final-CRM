@@ -27,14 +27,7 @@ import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
 import { SendMessageModal } from '../ui/SendMessageModal';
-import { SendGmailModal } from '../ui/SendGmailModal';
 import { GmailIcon, WhatsAppIcon } from '../ui/BrandIcons';
-import {
-  buildInvoiceDirectEmail,
-  buildInvoiceDirectWhatsApp,
-  openGmailCompose,
-  openWhatsAppDirect,
-} from '../../services/templateService';
 import { createInvoice, updateInvoice, recordPayment, deleteInvoice } from '../../services/db';
 
 interface InvoicesModuleProps {
@@ -80,9 +73,12 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
   const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null);
   const [actionFeedback, setActionFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
-  // Send Message (WhatsApp & Email) modal state
-  const [messagingInvoice, setMessagingInvoice] = useState<{ invoice: Invoice; operationId: 'invoice_new' | 'invoice_reminder' | 'invoice_overdue' } | null>(null);
-  const [gmailInvoice, setGmailInvoice] = useState<{ invoice: Invoice; operationId: 'invoice_new' | 'invoice_reminder' | 'invoice_overdue' } | null>(null);
+  // Send Message (WhatsApp or Email) modal state
+  const [messagingInvoice, setMessagingInvoice] = useState<{
+    invoice: Invoice;
+    operationId: 'invoice_new' | 'invoice_reminder' | 'invoice_overdue';
+    channel: 'whatsapp' | 'email';
+  } | null>(null);
   const [receiptToMessage, setReceiptToMessage] = useState<{ payment: Payment; invoice: Invoice } | null>(null);
 
   const [clientId, setClientId] = useState(prefillClient?.id || clients[0]?.id || '');
@@ -216,8 +212,8 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
       await onRefresh();
       setIsCreateOpen(false);
       if (onCloseCreateModal) onCloseCreateModal();
-      // Auto-open email modal with the newly generated invoice auto-attached!
-      setGmailInvoice({ invoice: created, operationId: 'invoice_new' });
+      // Auto-open email template modal with the newly generated invoice auto-attached!
+      setMessagingInvoice({ invoice: created, channel: 'email', operationId: 'invoice_new' });
       setActionFeedback({
         type: 'success',
         message: `Invoice #${created.invoiceNumber} created! Ready to send email with auto-attached PDF.`,
@@ -412,13 +408,11 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
       setTimeout(() => setActionFeedback(null), 4000);
       return;
     }
-    const { text } = buildInvoiceDirectWhatsApp(inv, client, companySettings);
-    openWhatsAppDirect(phone, text);
-    setActionFeedback({
-      type: 'success',
-      message: `Opening WhatsApp chat with ${inv.clientName}...`,
+    setMessagingInvoice({
+      invoice: inv,
+      operationId: inv.status === 'overdue' ? 'invoice_overdue' : 'invoice_new',
+      channel: 'whatsapp',
     });
-    setTimeout(() => setActionFeedback(null), 3000);
   };
 
   const handleDirectGmail = (inv: Invoice, e?: React.MouseEvent) => {
@@ -433,7 +427,11 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
       setTimeout(() => setActionFeedback(null), 4000);
       return;
     }
-    setGmailInvoice({ invoice: inv, operationId: 'invoice_new' });
+    setMessagingInvoice({
+      invoice: inv,
+      operationId: inv.status === 'overdue' ? 'invoice_overdue' : 'invoice_new',
+      channel: 'email',
+    });
   };
 
   const filteredInvoices = invoices.filter((inv) => {
@@ -1342,24 +1340,26 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
         const inv = messagingInvoice.invoice;
         const client = clients.find((c) => c.id === inv.clientId);
         const daysOver = calculateDaysRemaining(inv.dueDate) < 0 ? Math.abs(calculateDaysRemaining(inv.dueDate)) : 0;
+        const clientInvs = invoices
+          .filter((i) => i.clientId === inv.clientId && i.status !== 'cancelled')
+          .sort((a, b) => (a.id === inv.id ? -1 : b.id === inv.id ? 1 : 0));
 
         return (
           <SendMessageModal
             isOpen={!!messagingInvoice}
             onClose={() => setMessagingInvoice(null)}
             operationId={messagingInvoice.operationId}
-            availableOperations={[
-              { id: 'invoice_new', label: 'New Invoice Issued' },
-              { id: 'invoice_reminder', label: 'Payment Reminder' },
-              { id: 'invoice_overdue', label: 'Overdue Notice' },
-            ]}
+            initialTab={messagingInvoice.channel}
+            lockedChannel={messagingInvoice.channel}
             recipientName={inv.clientName}
             recipientPhone={client?.whatsapp || client?.phone || ''}
             recipientEmail={inv.clientEmail || client?.email || ''}
             companySettings={companySettings}
             invoice={inv}
+            clientInvoices={clientInvs}
             data={{
               client_name: inv.clientName,
+              contact_person: client?.contactPerson || inv.clientName,
               invoice_number: inv.invoiceNumber,
               issue_date: formatDate(inv.issueDate),
               due_date: formatDate(inv.dueDate),
@@ -1387,6 +1387,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
             recipientPhone={client?.whatsapp || client?.phone || ''}
             recipientEmail={invoice.clientEmail || client?.email || ''}
             companySettings={companySettings}
+            invoice={invoice}
             data={{
               client_name: invoice.clientName,
               invoice_number: invoice.invoiceNumber,
@@ -1395,46 +1396,6 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
               payment_method: payment.paymentMethod.toUpperCase().replace('_', ' '),
               transaction_ref: payment.transactionReference || 'N/A',
               balance_due: formatCurrency(invoice.balanceDue || 0),
-            }}
-          />
-        );
-      })()}
-
-      {/* Direct Gmail Modal for Invoices */}
-      {gmailInvoice && (() => {
-        const inv = gmailInvoice.invoice;
-        const client = clients.find((c) => c.id === inv.clientId);
-        const daysOver = Math.max(0, -calculateDaysRemaining(inv.dueDate));
-
-        return (
-          <SendGmailModal
-            isOpen={!!gmailInvoice}
-            onClose={() => setGmailInvoice(null)}
-            recipientEmail={inv.clientEmail || client?.email || ''}
-            recipientName={inv.clientName}
-            entityType="invoice"
-            entityName={inv.clientName}
-            operationId={gmailInvoice.operationId}
-            invoice={inv}
-            companySettings={companySettings}
-            templateData={{
-              client_name: inv.clientName,
-              contact_person: client?.contactPerson || inv.clientName,
-              invoice_number: inv.invoiceNumber,
-              issue_date: formatDate(inv.issueDate),
-              due_date: formatDate(inv.dueDate),
-              total_amount: formatCurrency(inv.total),
-              amount_paid: formatCurrency(inv.amountPaid || 0),
-              balance_due: formatCurrency(inv.balanceDue || 0),
-              days_overdue: String(daysOver),
-              items_summary: inv.items?.map((i) => i.description).join(', ') || 'Professional Services',
-            }}
-            onEmailSent={() => {
-              setActionFeedback({
-                type: 'success',
-                message: `Opened Gmail for Invoice ${inv.invoiceNumber}.`,
-              });
-              setTimeout(() => setActionFeedback(null), 4000);
             }}
           />
         );

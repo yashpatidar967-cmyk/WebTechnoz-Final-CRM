@@ -158,20 +158,43 @@ export async function getCompanyProfileBlob(): Promise<{ blob: Blob; fileName: s
 
 /**
  * Immediately downloads the company profile PDF into the user's browser download shelf
- * so it is ready to drag and drop into WhatsApp Web or Gmail.
+ * synchronously so it is never blocked by popup or gesture blockers.
  */
-export async function downloadCompanyProfilePdf(): Promise<string> {
-  const { blob, fileName } = await getCompanyProfileBlob();
-  const blobUrl = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = blobUrl;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
-  return fileName;
+export function downloadCompanyProfilePdf(): string {
+  const profile = getActiveCompanyProfile();
+  try {
+    const a = document.createElement('a');
+    a.href = profile.url || DEFAULT_PROFILE_URL;
+    a.download = profile.fileName || DEFAULT_PROFILE_FILENAME;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    return profile.fileName;
+  } catch (err) {
+    console.warn('Direct synchronous download failed, falling back to blob', err);
+    // Fallback: trigger async blob download
+    getCompanyProfileBlob().then(({ blob, fileName }) => {
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+    });
+    return profile.fileName;
+  }
 }
+
+/**
+ * Returns a File object representing the company profile PDF for Web Share API.
+ */
+export async function getCompanyProfileFile(): Promise<File> {
+  const { blob, fileName } = await getCompanyProfileBlob();
+  return new File([blob], fileName, { type: 'application/pdf' });
+}
+
 
 /**
  * Formats byte size into human readable string.

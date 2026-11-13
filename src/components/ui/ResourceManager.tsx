@@ -309,31 +309,29 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
   });
 
   return (
-    <div className={`space-y-4 ${className}`}>
+    <div className={`space-y-3 ${className}`}>
       {/* Header & Action Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 bg-white dark:bg-[#1E293B] rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold">
-              <FileText className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-                Documents & Resources
-                <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                  {resources.length}
-                </span>
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {ownerType === 'prospect'
-                  ? 'Attach quotations, briefs, and scoping files for this prospect. Automatically preserved if converted to client.'
-                  : 'Manage all quotations, agreements, audits, and service-specific resources attached to this client.'}
-              </p>
-            </div>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3.5 bg-white dark:bg-[#1E293B] rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+            <FileText className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+              Documents & Resources
+              <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                {resources.length}
+              </span>
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {ownerType === 'prospect'
+                ? 'Attach quotations, briefs, or scoping files for this prospect.'
+                : 'Manage agreements, audits, and service documents for this client.'}
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <Button
             size="sm"
             onClick={() => {
@@ -343,7 +341,7 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
               setServiceCategory(defaultService || '');
               setIsUploadOpen(true);
             }}
-            className="flex items-center gap-1.5 shadow-sm bg-blue-600 hover:bg-blue-700 text-white"
+            className="flex items-center gap-1.5 shadow-2xs bg-blue-600 hover:bg-blue-700 text-white"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>Upload Document</span>
@@ -400,29 +398,18 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
 
       {/* Resources List / Empty State */}
       {loading ? (
-        <div className="py-12 flex flex-col items-center justify-center text-slate-400">
-          <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mb-2" />
+        <div className="py-8 flex flex-col items-center justify-center text-slate-400">
+          <div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mb-2" />
           <p className="text-xs">Loading documents...</p>
         </div>
       ) : resources.length === 0 ? (
-        <div className="border border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-8 text-center bg-slate-50/50 dark:bg-slate-900/30">
-          <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto mb-3">
-            <Upload className="w-6 h-6" />
-          </div>
-          <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+        <div className="border border-dashed border-slate-200 dark:border-slate-700 rounded-xl px-4 py-5 text-center bg-slate-50/50 dark:bg-slate-900/30">
+          <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
             No documents uploaded yet
-          </h4>
-          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-1 mb-4">
-            Upload quotations, requirement briefs, agreements, or SEO audits. Everything is stored permanently and organized by service.
           </p>
-          <Button
-            size="sm"
-            onClick={() => setIsUploadOpen(true)}
-            className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white"
-          >
-            <Upload className="w-4 h-4" />
-            <span>Upload First Document</span>
-          </Button>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+            Click "Upload Document" above to attach files.
+          </p>
         </div>
       ) : filteredResources.length === 0 ? (
         <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-6 text-center bg-white dark:bg-slate-900 text-slate-500 text-xs">

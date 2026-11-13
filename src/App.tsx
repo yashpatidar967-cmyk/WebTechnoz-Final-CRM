@@ -23,9 +23,7 @@ import {
   CompanySettings,
   Expense,
   Prospect,
-  Proposal,
 } from './types';
-import { getAllProposals } from './services/proposalService';
 import {
   getClients,
   getClientServices,
@@ -73,7 +71,7 @@ function CRMContent() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
-  const [settingsInitialTab, setSettingsInitialTab] = useState<'company' | 'invoices' | 'templates' | 'notifications' | 'categories' | 'data' | 'security' | undefined>(undefined);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'company' | 'templates' | 'notifications' | 'categories' | 'data' | 'security' | undefined>(undefined);
   const [remindersInitialTab, setRemindersInitialTab] = useState<string>('all');
   const [isChatbotOpen, setIsChatbotOpen] = useState(false);
 
@@ -90,7 +88,6 @@ function CRMContent() {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [prospects, setProspects] = useState<Prospect[]>([]);
-  const [proposals, setProposals] = useState<Proposal[]>([]);
   const [convertProspectTarget, setConvertProspectTarget] = useState<Prospect | null>(null);
   const [categories, setCategories] = useState<ServiceCategory[]>([]);
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
@@ -106,7 +103,7 @@ function CRMContent() {
       setLoading(true);
       setFetchError(null);
 
-      const [c, s, inv, p, exp, pros, props, cats, acts, st] = await Promise.all([
+      const [c, s, inv, p, exp, pros, cats, acts, st] = await Promise.all([
         getClients().catch((err) => {
           console.warn('Clients sync note:', err);
           return null;
@@ -129,10 +126,6 @@ function CRMContent() {
         }),
         getProspects().catch((err) => {
           console.warn('Prospects sync note:', err);
-          return null;
-        }),
-        getAllProposals().catch((err) => {
-          console.warn('Proposals sync note:', err);
           return null;
         }),
         getServiceCategories().catch((err) => {
@@ -169,7 +162,6 @@ function CRMContent() {
       }
       if (exp !== null && Array.isArray(exp)) setExpenses(exp);
       if (pros !== null && Array.isArray(pros)) setProspects(pros);
-      if (props !== null && Array.isArray(props)) setProposals(props);
       if (cats !== null && Array.isArray(cats)) setCategories(cats);
       if (acts !== null && Array.isArray(acts)) setActivityLogs(acts);
       if (st !== null) setCompanySettings(st);
@@ -462,6 +454,7 @@ function CRMContent() {
             <RemindersModule
               clients={clients}
               services={services}
+              invoices={invoices}
               onNavigateToClient={(id) => {
                 setSelectedClientId(id);
                 setActiveModule('clients');

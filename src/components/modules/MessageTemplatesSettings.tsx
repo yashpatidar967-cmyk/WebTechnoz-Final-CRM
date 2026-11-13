@@ -33,7 +33,7 @@ import {
   downloadCompanyProfilePdf,
   CompanyProfileInfo,
 } from '../../utils/companyProfileManager';
-import { renderFormattedTextToReact, toggleBoldInTextarea } from '../../utils/textFormatter';
+import { renderFormattedTextToReact, toggleBoldInTextarea, formatTextForWhatsApp } from '../../utils/textFormatter';
 import { MessageOperationId, MessageOperationCategory, MessageTemplate, CompanySettings } from '../../types';
 import {
   DEFAULT_MESSAGE_TEMPLATES,
@@ -233,7 +233,15 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
   const handleSaveCurrent = async () => {
     try {
       setSaving(true);
-      await saveMessageTemplate(currentTemplate);
+      const toSave: MessageTemplate = {
+        ...currentTemplate,
+        whatsappText: formatTextForWhatsApp(currentTemplate.whatsappText || ''),
+      };
+      await saveMessageTemplate(toSave);
+      setTemplates((prev) => ({
+        ...prev,
+        [selectedOpId]: toSave,
+      }));
       if (onRefresh) await onRefresh();
       setFeedback({ type: 'success', message: `Saved changes for "${currentTemplate.title}"!` });
       setTimeout(() => setFeedback(null), 3500);
@@ -249,7 +257,16 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
   const handleSaveAll = async () => {
     try {
       setSaving(true);
-      await saveAllMessageTemplates(templates);
+      const sanitizedTemplates: Record<MessageOperationId, MessageTemplate> = { ...templates };
+      Object.keys(sanitizedTemplates).forEach((key) => {
+        const opKey = key as MessageOperationId;
+        sanitizedTemplates[opKey] = {
+          ...sanitizedTemplates[opKey],
+          whatsappText: formatTextForWhatsApp(sanitizedTemplates[opKey].whatsappText || ''),
+        };
+      });
+      await saveAllMessageTemplates(sanitizedTemplates);
+      setTemplates(sanitizedTemplates);
       if (onRefresh) await onRefresh();
       setFeedback({ type: 'success', message: 'All message templates successfully saved to Firestore!' });
       setTimeout(() => setFeedback(null), 4000);

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Mail,
   ExternalLink,
@@ -27,12 +27,16 @@ import {
 } from '../../utils/companyProfileManager';
 import {
   copyFormattedTextToClipboard,
+  copyRichEmailToClipboard,
+  copyWhatsAppTextToClipboard,
+  formatTextForWhatsApp,
+  stripFormatting,
   renderFormattedTextToReact,
   toggleBoldInTextarea,
 } from '../../utils/textFormatter';
 import { Button } from './Button';
 import { Modal } from './Modal';
-import { GmailIcon, WhatsAppIcon } from './BrandIcons';
+import { GmailIcon } from './BrandIcons';
 import {
   DEFAULT_MESSAGE_TEMPLATES,
   getMessageTemplates,
@@ -128,6 +132,39 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
     return entityType === 'prospect' || initialOpId === 'prospect_welcome';
   });
   const profileFileInputRef = useRef<HTMLInputElement>(null);
+
+  // Excluded templates per user preference (prospect follow-up and meeting were removed)
+  const excludedTemplateIds = useMemo(() => new Set<string>(['prospect_followup', 'prospect_meeting']), []);
+
+  // Compute all available active templates dynamically (7 active templates + any added down the line)
+  const activeTemplateList = useMemo(() => {
+    return Object.values(templates).filter(
+      (tpl) => tpl.category !== 'payments' && !excludedTemplateIds.has(tpl.id)
+    );
+  }, [templates, excludedTemplateIds]);
+
+  // Group templates cleanly by category for the selector
+  const groupedTemplates = useMemo(() => {
+    const groups: { key: string; label: string; templates: MessageTemplate[] }[] = [
+      { key: 'prospects', label: 'Prospect Enquiries', templates: [] },
+      { key: 'clients', label: 'Client Onboarding', templates: [] },
+      { key: 'invoices', label: 'Invoices & Billing', templates: [] },
+      { key: 'services', label: 'Services & Renewals', templates: [] },
+      { key: 'other', label: 'Custom & Other Templates', templates: [] },
+    ];
+
+    activeTemplateList.forEach((tpl) => {
+      const g = groups.find((grp) => grp.key === tpl.category);
+      if (g) {
+        g.templates.push(tpl);
+      } else {
+        const otherGroup = groups.find((grp) => grp.key === 'other');
+        if (otherGroup) otherGroup.templates.push(tpl);
+      }
+    });
+
+    return groups.filter((g) => g.templates.length > 0);
+  }, [activeTemplateList]);
 
   useEffect(() => {
     if (isOpen) {
@@ -303,17 +340,17 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
     }
   };
 
-  const handleOpenInGmail = () => {
-    // If an invoice file is attached, trigger immediate download so it's in recent downloads to drag/drop into Gmail
+  const handleOpenInGmail = async () => {
+    // 1. Pre-copy rich text so pasting in Gmail retains bold styling
+    await copyRichEmailToClipboard(body, subject);
+
+    // 2. Download attached documents synchronously
     if (attachedFile) {
       handlePreviewOrDownloadAttachment();
     }
     if (attachCompanyProfile) {
       downloadCompanyProfilePdf();
     }
-
-    // Pre-copy rich text so pasting in Gmail retains bold styling
-    copyFormattedTextToClipboard(body, subject);
 
     const url = generateGmailComposeUrl(recipient, subject, body);
     window.open(url, '_blank', 'noopener,noreferrer');
@@ -331,7 +368,9 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
     onClose();
   };
 
-  const handleOpenInDefaultMail = () => {
+  const handleOpenInDefaultMail = async () => {
+    await copyRichEmailToClipboard(body, subject);
+
     if (attachedFile) {
       handlePreviewOrDownloadAttachment();
     }
@@ -356,19 +395,26 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
   };
 
   const handleCopyText = async () => {
-    const res = await copyFormattedTextToClipboard(body, subject);
+    const res = await copyRichEmailToClipboard(body, subject);
     if (res.success) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     }
   };
 
-  const handleOpenInWhatsApp = () => {
+  const handleOpenInWhatsApp = async () => {
     if (!recipientPhone) return;
+    const whatsappText = `${subject ? `*${subject}*\n\n` : ''}${body}`;
+    await copyWhatsAppTextToClipboard(whatsappText);
+
+    if (attachedFile) {
+      handlePreviewOrDownloadAttachment();
+    }
     if (attachCompanyProfile) {
       downloadCompanyProfilePdf();
     }
-    const url = generateWhatsAppUrl(recipientPhone, `${subject ? `*${subject}*\n\n` : ''}${body}`);
+
+    const url = generateWhatsAppUrl(recipientPhone, whatsappText);
     window.open(url, '_blank', 'noopener,noreferrer');
     if (onSuccess) onSuccess();
     onClose();
@@ -426,20 +472,15 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
                 onChange={(e) => setSelectedOpId(e.target.value as MessageOperationId)}
                 className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 rounded-lg text-xs font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#2563EB] cursor-pointer"
               >
-                <optgroup label="Prospect Templates">
-                  <option value="prospect_welcome">New Prospect Welcome / Enquiry</option>
-                </optgroup>
-                <optgroup label="Client Templates">
-                  <option value="client_welcome">Client Onboarding Welcome</option>
-                  <option value="service_renewal_reminder">Service Renewal Reminder</option>
-                  <option value="service_renewed_confirmation">Service Renewed Confirmation</option>
-                </optgroup>
-                <optgroup label="Invoice & Billing Templates">
-                  <option value="invoice_new">New Invoice Generated</option>
-                  <option value="invoice_reminder">Invoice Payment Reminder</option>
-                  <option value="invoice_overdue">Invoice Overdue Notice</option>
-                  <option value="payment_receipt">Payment Receipt Confirmation</option>
-                </optgroup>
+                {groupedTemplates.map((group) => (
+                  <optgroup key={group.key} label={group.label}>
+                    {group.templates.map((tpl) => (
+                      <option key={tpl.id} value={tpl.id}>
+                        {tpl.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
               </select>
             </div>
           </div>
@@ -799,20 +840,6 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
             <Button type="button" variant="secondary" size="sm" onClick={onClose}>
               Cancel
             </Button>
-
-            {recipientPhone && (
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                className="bg-[#25D366] hover:bg-[#20ba5a] text-white border-transparent shadow-xs font-semibold"
-                icon={<WhatsAppIcon className="w-3.5 h-3.5" />}
-                onClick={handleOpenInWhatsApp}
-                title="Send via WhatsApp"
-              >
-                Open in WhatsApp
-              </Button>
-            )}
 
             <Button
               type="button"

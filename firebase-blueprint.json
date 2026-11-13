@@ -229,41 +229,6 @@
       },
       "required": ["id", "title", "category", "emailSubject", "emailBody", "whatsappText"]
     },
-    "Proposal": {
-      "title": "Proposal",
-      "description": "Multi-page dynamic quotation and commercial proposal document",
-      "type": "object",
-      "properties": {
-        "id": { "type": "string", "description": "Proposal ID" },
-        "proposalNumber": { "type": "string", "description": "Proposal reference number e.g. WT/PROP/2026/001" },
-        "prospectId": { "type": "string", "description": "Target Prospect ID" },
-        "prospectName": { "type": "string", "description": "Prospect or contact name" },
-        "companyName": { "type": "string", "description": "Company name" },
-        "email": { "type": "string", "description": "Email address" },
-        "phone": { "type": "string", "description": "Phone number" },
-        "proposalDate": { "type": "string", "description": "Proposal date YYYY-MM-DD" },
-        "serviceType": { "type": "string", "description": "Service package identifier" },
-        "serviceTypeName": { "type": "string", "description": "Display name of service package" },
-        "projectPrice": { "type": "number", "description": "Quoted investment price in INR" },
-        "projectDuration": { "type": "string", "description": "Estimated timeline" },
-        "websitePages": { "type": "number", "description": "Number of pages in scope" },
-        "status": { "type": "string", "enum": ["draft", "sent", "accepted", "declined", "archived"] },
-        "createdAt": { "type": "string", "description": "Creation timestamp" }
-      },
-      "required": ["id", "proposalNumber", "prospectId", "prospectName", "projectPrice", "status"]
-    },
-    "MasterProposalTemplate": {
-      "title": "MasterProposalTemplate",
-      "description": "Central master template configurations for quotation branding, deliverables and clauses",
-      "type": "object",
-      "properties": {
-        "aboutUs": { "type": "object", "description": "About WebTechnoz content" },
-        "coreServices": { "type": "object", "description": "Core services breakdown" },
-        "whyWebTechnoz": { "type": "object", "description": "Strategic differentiators" },
-        "portfolioProjects": { "type": "array", "description": "Recent project case studies" },
-        "updatedAt": { "type": "string", "description": "Update timestamp" }
-      }
-    },
     "SecurityAuditLog": {
       "title": "SecurityAuditLog",
       "description": "Immutable audit events recording authentication, password changes, and access security",
@@ -353,14 +318,6 @@
     "/messageTemplates/{templateId}": {
       "schema": { "$ref": "#/entities/MessageTemplate" },
       "description": "Customized message templates for email and WhatsApp"
-    },
-    "/proposals/{proposalId}": {
-      "schema": { "$ref": "#/entities/Proposal" },
-      "description": "Generated and drafted commercial proposals"
-    },
-    "/proposalTemplates/{templateId}": {
-      "schema": { "$ref": "#/entities/MasterProposalTemplate" },
-      "description": "Master proposal template configurations"
     },
     "/securityAuditLogs/{logId}": {
       "schema": { "$ref": "#/entities/SecurityAuditLog" },

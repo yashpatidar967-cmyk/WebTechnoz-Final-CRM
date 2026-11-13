@@ -17,14 +17,9 @@ import {
   Archive,
   ArrowUpRight,
   Briefcase,
-  Share2,
   Trash2,
-  Copy,
-  Download,
   Mail,
   Edit2,
-  Settings,
-  Sparkles,
   IndianRupee,
   ListOrdered,
   CalendarClock,
@@ -36,8 +31,6 @@ import {
   ProspectActivityType,
   ResourceType,
   Client,
-  Proposal,
-  MasterProposalTemplate,
   CompanySettings,
 } from '../../types';
 import {
@@ -48,38 +41,15 @@ import {
   addProspectActivity,
   deleteProspectActivity,
   deleteProspect,
-  DEFAULT_COMPANY_SETTINGS,
   DEFAULT_SERVICE_CATEGORIES,
 } from '../../services/db';
-import {
-  getProposalsForProspect,
-  getAllProposals,
-  saveProposal,
-  duplicateProposal,
-  deleteProposal,
-  getMasterProposalTemplate,
-  uploadProposalPdf,
-  DEFAULT_MASTER_PROPOSAL_TEMPLATE,
-} from '../../services/proposalService';
-import { downloadProposalPdfFile, generateProposalPdfBlob } from '../../utils/proposalPdfGenerator';
-import { ProposalCreateModal } from './proposal/ProposalCreateModal';
-import { ProposalPreviewModal } from './proposal/ProposalPreviewModal';
-import { ProposalEmailModal } from './proposal/ProposalEmailModal';
-import { MasterTemplateSettingsModal } from './proposal/MasterTemplateSettingsModal';
 import { ResourceManager } from '../ui/ResourceManager';
 import { getTodayKolkata, formatDate, formatCurrency } from '../../utils/formatters';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
 import { SendMessageModal } from '../ui/SendMessageModal';
-import { SendGmailModal } from '../ui/SendGmailModal';
 import { GmailIcon, WhatsAppIcon } from '../ui/BrandIcons';
-import {
-  buildProspectDirectEmail,
-  buildProspectDirectWhatsApp,
-  openGmailCompose,
-  openWhatsAppDirect,
-} from '../../services/templateService';
 
 interface ProspectsModuleProps {
   prospects: Prospect[];
@@ -117,24 +87,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
   // Send Message / WhatsApp modal state
   const [messagingProspect, setMessagingProspect] = useState<Prospect | null>(null);
-
-  // Proposal management states
-  const [proposals, setProposals] = useState<Proposal[]>([]);
-  const [loadingProposals, setLoadingProposals] = useState(false);
-  const [allProposalsList, setAllProposalsList] = useState<Proposal[]>([]);
-  const [loadingAllProposals, setLoadingAllProposals] = useState(false);
-  const [viewTab, setViewTab] = useState<'prospects' | 'proposals'>('prospects');
-  const [proposalSearchQuery, setProposalSearchQuery] = useState('');
-  const [proposalStatusFilter, setProposalStatusFilter] = useState<'all' | 'draft' | 'sent' | 'accepted' | 'declined'>('all');
-
-  const [masterTemplate, setMasterTemplate] = useState<MasterProposalTemplate | null>(null);
-  const [isProposalCreateOpen, setIsProposalCreateOpen] = useState(false);
-  const [isProposalPreviewOpen, setIsProposalPreviewOpen] = useState(false);
-  const [isProposalEmailOpen, setIsProposalEmailOpen] = useState(false);
-  const [isMasterTemplateOpen, setIsMasterTemplateOpen] = useState(false);
-  const [activeProposal, setActiveProposal] = useState<Proposal | null>(null);
-  const [proposalToDelete, setProposalToDelete] = useState<Proposal | null>(null);
-  const [isDeletingProposal, setIsDeletingProposal] = useState(false);
+  const [messagingTab, setMessagingTab] = useState<'whatsapp' | 'email'>('whatsapp');
 
   // Add Prospect Form state
   const [newName, setNewName] = useState('');
@@ -160,10 +113,6 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
   const [editNotes, setEditNotes] = useState('');
   const [editEstimatedBudget, setEditEstimatedBudget] = useState<string>('');
 
-  // Email via Gmail Modal state
-  const [emailTargetProspect, setEmailTargetProspect] = useState<Prospect | null>(null);
-  const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
-
   // Add Activity Form state
   const [actType, setActType] = useState<ProspectActivityType>('call');
   const [actNote, setActNote] = useState('');
@@ -187,23 +136,10 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
   const todayStr = getTodayKolkata();
 
-  // Load all proposals & activities across the CRM on mount
+  // Load all activities across the CRM on mount
   useEffect(() => {
-    loadAllProposalsList();
     loadAllActivitiesList();
   }, []);
-
-  const loadAllProposalsList = async () => {
-    try {
-      setLoadingAllProposals(true);
-      const all = await getAllProposals();
-      setAllProposalsList(all || []);
-    } catch (err) {
-      console.error('Failed to load all proposals:', err);
-    } finally {
-      setLoadingAllProposals(false);
-    }
-  };
 
   const loadAllActivitiesList = async () => {
     try {
@@ -217,11 +153,10 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
     }
   };
 
-  // Load activities & proposals when drawer selects a prospect
+  // Load activities when drawer selects a prospect
   useEffect(() => {
     if (selectedProspect) {
       loadActivities(selectedProspect.id);
-      loadProposals(selectedProspect.id);
     }
   }, [selectedProspect]);
 
@@ -237,251 +172,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
     }
   };
 
-  const loadProposals = async (prospectId: string) => {
-    try {
-      setLoadingProposals(true);
-      const [propsList, template] = await Promise.all([
-        getProposalsForProspect(prospectId),
-        getMasterProposalTemplate(),
-      ]);
-      setProposals(propsList || []);
-      setMasterTemplate(template || DEFAULT_MASTER_PROPOSAL_TEMPLATE);
-    } catch (err) {
-      console.error('Failed to load proposals', err);
-    } finally {
-      setLoadingProposals(false);
-    }
-  };
 
-  const handleOpenCreateProposal = async (targetProspect?: Prospect) => {
-    const prospectToUse = targetProspect || selectedProspect || (prospects.length > 0 ? prospects[0] : null);
-    if (!prospectToUse) {
-      setFeedback({
-        type: 'error',
-        message: 'Please add at least one prospect first before creating a proposal.',
-      });
-      setTimeout(() => setFeedback(null), 4000);
-      return;
-    }
-    setSelectedProspect(prospectToUse);
-    if (!masterTemplate) {
-      const tmpl = await getMasterProposalTemplate();
-      setMasterTemplate(tmpl || DEFAULT_MASTER_PROPOSAL_TEMPLATE);
-    }
-    setActiveProposal(null);
-    setIsProposalCreateOpen(true);
-  };
-
-  const handleEditProposal = (prop: Proposal) => {
-    const matchProspect = prospects.find((p) => p.id === prop.prospectId);
-    if (matchProspect) {
-      setSelectedProspect(matchProspect);
-    }
-    setActiveProposal(prop);
-    setIsProposalCreateOpen(true);
-  };
-
-  const handleSaveProposalData = async (proposalData: Proposal) => {
-    const targetProspect = selectedProspect || prospects.find((p) => p.id === proposalData.prospectId);
-    const saved = await saveProposal(proposalData);
-    if (targetProspect) {
-      await loadProposals(targetProspect.id);
-      try {
-        await addProspectActivity({
-          prospectId: targetProspect.id,
-          activityType: 'note',
-          discussionNote: `Saved Proposal #${saved.proposalNumber} (${saved.serviceTypeName} — ₹${saved.projectPrice.toLocaleString('en-IN')}) [v${saved.version}]`,
-        });
-        if (selectedProspect?.id === targetProspect.id) {
-          await loadActivities(targetProspect.id);
-        }
-      } catch (e) {
-        console.warn('Activity log failed', e);
-      }
-    }
-    await loadAllProposalsList();
-    setFeedback({
-      message: `Proposal ${saved.proposalNumber} saved successfully.`,
-      type: 'success',
-    });
-  };
-
-  const handlePreviewProposalModal = (prop: Proposal) => {
-    const matchProspect = prospects.find((p) => p.id === prop.prospectId);
-    if (matchProspect) {
-      setSelectedProspect(matchProspect);
-    }
-    setActiveProposal(prop);
-    setIsProposalPreviewOpen(true);
-  };
-
-  const handleDuplicateProposalItem = async (prop: Proposal) => {
-    const targetProspect = selectedProspect || prospects.find((p) => p.id === prop.prospectId);
-    try {
-      const duplicated = await duplicateProposal(prop);
-      if (targetProspect) {
-        await loadProposals(targetProspect.id);
-        await addProspectActivity({
-          prospectId: targetProspect.id,
-          activityType: 'note',
-          discussionNote: `Duplicated Proposal #${prop.proposalNumber} to new Draft #${duplicated.proposalNumber}`,
-        });
-        if (selectedProspect?.id === targetProspect.id) {
-          await loadActivities(targetProspect.id);
-        }
-      }
-      await loadAllProposalsList();
-      setFeedback({
-        message: `Proposal duplicated as ${duplicated.proposalNumber}`,
-        type: 'success',
-      });
-    } catch (e: any) {
-      console.error('Failed to duplicate proposal', e);
-      setFeedback({
-        message: e?.message || 'Failed to duplicate proposal',
-        type: 'error',
-      });
-    }
-  };
-
-  const handleDownloadProposalItem = (prop: Proposal) => {
-    downloadProposalPdfFile(
-      prop,
-      masterTemplate || DEFAULT_MASTER_PROPOSAL_TEMPLATE,
-      companySettings || DEFAULT_COMPANY_SETTINGS
-    );
-  };
-
-  const handleOpenSendEmailModal = (prop: Proposal) => {
-    setActiveProposal(prop);
-    setIsProposalEmailOpen(true);
-  };
-
-  const handleConfirmSendEmail = async (emailData: {
-    recipientEmail: string;
-    subject: string;
-    body: string;
-  }) => {
-    if (!activeProposal) return;
-    const targetProspect = selectedProspect || prospects.find((p) => p.id === activeProposal.prospectId);
-    const updatedProp: Proposal = {
-      ...activeProposal,
-      status: 'sent',
-      sentAt: new Date().toISOString(),
-      sentVia: 'email',
-    };
-    await saveProposal(updatedProp);
-    if (targetProspect) {
-      await loadProposals(targetProspect.id);
-      await addProspectActivity({
-        prospectId: targetProspect.id,
-        activityType: 'resource-shared',
-        resourceType: 'portfolio',
-        discussionNote: `Dispatched Proposal ${updatedProp.proposalNumber} (${updatedProp.serviceTypeName} — ₹${updatedProp.projectPrice.toLocaleString('en-IN')}) via Email to ${emailData.recipientEmail}\nSubject: ${emailData.subject}`,
-      });
-      if (selectedProspect?.id === targetProspect.id) {
-        await loadActivities(targetProspect.id);
-      }
-    }
-    await loadAllProposalsList();
-
-    try {
-      const pdfBlob = generateProposalPdfBlob(
-        updatedProp,
-        masterTemplate || DEFAULT_MASTER_PROPOSAL_TEMPLATE,
-        companySettings || DEFAULT_COMPANY_SETTINGS
-      );
-      uploadProposalPdf(updatedProp.id, pdfBlob).catch((err) => {
-        console.warn('Background Storage upload failed:', err);
-      });
-    } catch (blobErr) {
-      console.warn('PDF blob generation error:', blobErr);
-    }
-
-    setFeedback({
-      message: `Proposal ${updatedProp.proposalNumber} sent via email to ${emailData.recipientEmail}. Activity recorded.`,
-      type: 'success',
-    });
-  };
-
-  const handleShareWhatsApp = async (prop: Proposal) => {
-    const targetProspect = selectedProspect || prospects.find((p) => p.id === prop.prospectId);
-    const cleanPhone = prop.phone.replace(/[^0-9]/g, '');
-    const phoneWithCountry = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
-    const appSettings = companySettings || DEFAULT_COMPANY_SETTINGS;
-
-    const messageText =
-      `Hello ${prop.prospectName},\n\n` +
-      `We are pleased to share our official proposal for your *${prop.serviceTypeName}* (*${prop.proposalNumber}*) from *${appSettings.companyName || 'WebTechnoz'}*.\n\n` +
-      `• *Project Scope:* ${prop.websitePages} Web Pages\n` +
-      `• *Investment:* ₹${prop.projectPrice.toLocaleString('en-IN')}\n` +
-      `• *Timeline:* ${prop.projectDuration}\n` +
-      `• *Milestones:* 50% Advance · 30% First Draft · 20% Handover\n\n` +
-      `Please let us know when we can connect for a brief discussion!`;
-
-    const waUrl = `https://wa.me/${phoneWithCountry}?text=${encodeURIComponent(messageText)}`;
-    window.open(waUrl, '_blank');
-
-    const updatedProp: Proposal = {
-      ...prop,
-      status: 'sent',
-      sentAt: new Date().toISOString(),
-      sentVia: 'whatsapp',
-    };
-    await saveProposal(updatedProp);
-    if (targetProspect) {
-      await loadProposals(targetProspect.id);
-      await addProspectActivity({
-        prospectId: targetProspect.id,
-        activityType: 'resource-shared',
-        resourceType: 'portfolio',
-        discussionNote: `Shared Proposal ${prop.proposalNumber} via WhatsApp to ${prop.phone}`,
-      });
-      if (selectedProspect?.id === targetProspect.id) {
-        await loadActivities(targetProspect.id);
-      }
-    }
-    await loadAllProposalsList();
-
-    setFeedback({
-      message: `Proposal shared via WhatsApp. Logged in timeline.`,
-      type: 'success',
-    });
-  };
-
-  const handleConfirmDeleteProposal = async () => {
-    if (!proposalToDelete) return;
-    const targetProspect = selectedProspect || prospects.find((p) => p.id === proposalToDelete.prospectId);
-    try {
-      setIsDeletingProposal(true);
-      await deleteProposal(proposalToDelete.id);
-      if (targetProspect) {
-        await loadProposals(targetProspect.id);
-        await addProspectActivity({
-          prospectId: targetProspect.id,
-          activityType: 'note',
-          discussionNote: `Deleted Proposal #${proposalToDelete.proposalNumber}`,
-        });
-        if (selectedProspect?.id === targetProspect.id) {
-          await loadActivities(targetProspect.id);
-        }
-      }
-      await loadAllProposalsList();
-      setProposalToDelete(null);
-      setFeedback({
-        message: `Proposal deleted.`,
-        type: 'success',
-      });
-    } catch (e: any) {
-      console.error('Delete proposal error:', e);
-      setFeedback({
-        message: e?.message || 'Failed to delete proposal',
-        type: 'error',
-      });
-    } finally {
-      setIsDeletingProposal(false);
-    }
-  };
 
   // Helper for activity type label, icon, and colors
   const getActivityTypeInfo = (type: ProspectActivityType) => {
@@ -784,51 +475,16 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
     }
   };
 
-  const handleOpenEmail = (p: Prospect, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    setEmailTargetProspect(p);
-    setIsEmailModalOpen(true);
-  };
-
   const handleDirectGmail = (prospect: Prospect, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    if (!prospect.email) {
-      setFeedback({
-        type: 'error',
-        message: `No email address recorded for "${prospect.name}". Please edit prospect to add an email.`,
-      });
-      setTimeout(() => setFeedback(null), 4000);
-      return;
-    }
-    const { subject, body } = buildProspectDirectEmail(prospect, companySettings);
-    openGmailCompose(prospect.email, subject, body);
-    addProspectActivity({
-      prospectId: prospect.id,
-      activityType: 'email',
-      discussionNote: `Opened Gmail compose for ${prospect.name} (${prospect.email}) with autofilled template: "${subject}".`,
-      status: prospect.status,
-    }).catch(() => {});
+    setMessagingTab('email');
+    setMessagingProspect(prospect);
   };
 
   const handleDirectWhatsApp = (prospect: Prospect, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    const phone = prospect.phone;
-    if (!phone) {
-      setFeedback({
-        type: 'error',
-        message: `No phone number recorded for "${prospect.name}".`,
-      });
-      setTimeout(() => setFeedback(null), 4000);
-      return;
-    }
-    const { text } = buildProspectDirectWhatsApp(prospect, companySettings);
-    openWhatsAppDirect(phone, text);
-    addProspectActivity({
-      prospectId: prospect.id,
-      activityType: 'note',
-      discussionNote: `Opened WhatsApp chat for ${prospect.name} (${phone}) with autofilled template.`,
-      status: prospect.status,
-    }).catch(() => {});
+    setMessagingTab('whatsapp');
+    setMessagingProspect(prospect);
   };
 
   const handleSaveActivity = async (e: React.FormEvent) => {
@@ -986,21 +642,6 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
     return aDate.localeCompare(bDate);
   });
 
-  // Filtered proposals list for Proposals View
-  const filteredProposals = allProposalsList.filter((prop) => {
-    const q = proposalSearchQuery.toLowerCase().trim();
-    const matchesSearch =
-      !q ||
-      prop.proposalNumber.toLowerCase().includes(q) ||
-      prop.prospectName.toLowerCase().includes(q) ||
-      (prop.companyName && prop.companyName.toLowerCase().includes(q)) ||
-      prop.serviceTypeName.toLowerCase().includes(q) ||
-      prop.proposalSubject.toLowerCase().includes(q);
-
-    const matchesStatus = proposalStatusFilter === 'all' || prop.status === proposalStatusFilter;
-    return matchesSearch && matchesStatus;
-  });
-
   const formatProspectStatus = (status: ProspectStatus): string => {
     switch (status) {
       case 'new': return 'New Lead';
@@ -1074,29 +715,11 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         <div>
           <h1 className="text-xl md:text-2xl font-bold text-[#0F172A] tracking-tight">Prospects & Leads</h1>
           <p className="text-xs md:text-sm text-[#64748B] mt-0.5">
-            Manage inquiries, track follow-ups, generate proposals, and convert leads into clients.
+            Manage inquiries, track follow-ups, and convert leads into clients.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            icon={<Settings className="w-4 h-4 text-[#475569]" />}
-            onClick={() => setIsMasterTemplateOpen(true)}
-            title="Configure Master 9-Page Quotation Template"
-          >
-            Quotation Template
-          </Button>
-
-          <Button
-            variant="secondary"
-            icon={<FileText className="w-4 h-4 text-[#2563EB]" />}
-            onClick={() => handleOpenCreateProposal()}
-            title="Generate WebTechnoz 9-Page Proposal PDF"
-          >
-            Create Proposal
-          </Button>
-
           <Button
             variant="primary"
             icon={<Plus className="w-4 h-4" />}
@@ -1114,7 +737,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
         {/* Card 1: Active Prospects */}
         <div
-          onClick={() => { setViewTab('prospects'); setFollowupFilter('active'); setStatusFilter('all'); }}
+          onClick={() => { setFollowupFilter('active'); setStatusFilter('all'); }}
           className={`bg-white p-3 sm:p-3.5 rounded-xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all ${
             followupFilter === 'active' && statusFilter === 'all'
               ? 'border-[#2563EB] bg-[#EFF6FF]/40 ring-2 ring-[#2563EB]/20 shadow-xs'
@@ -1137,7 +760,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
         {/* Card 2: Pending Follow-ups Today */}
         <div
-          onClick={() => { setViewTab('prospects'); setFollowupFilter('today'); setStatusFilter('all'); }}
+          onClick={() => { setFollowupFilter('today'); setStatusFilter('all'); }}
           className={`bg-white p-3 sm:p-3.5 rounded-xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all ${
             followupFilter === 'today'
               ? 'border-[#D97706] bg-[#FFFBEB]/50 ring-2 ring-[#D97706]/20 shadow-xs'
@@ -1159,7 +782,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         </div>
 
         <div
-          onClick={() => { setViewTab('prospects'); setFollowupFilter('overdue'); setStatusFilter('all'); }}
+          onClick={() => { setFollowupFilter('overdue'); setStatusFilter('all'); }}
           className={`bg-white p-3 sm:p-3.5 rounded-xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all ${
             followupFilter === 'overdue'
               ? 'border-[#DC2626] bg-[#FEF2F2]/40 ring-2 ring-[#DC2626]/20 shadow-xs'
@@ -1181,7 +804,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         </div>
 
         <div
-          onClick={() => { setViewTab('prospects'); setFollowupFilter('converted'); setStatusFilter('all'); }}
+          onClick={() => { setFollowupFilter('converted'); setStatusFilter('all'); }}
           className={`bg-white p-3 sm:p-3.5 rounded-xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all ${
             followupFilter === 'converted'
               ? 'border-[#059669] bg-[#ECFDF5]/40 ring-2 ring-[#059669]/20 shadow-xs'
@@ -1206,9 +829,9 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
       {/* Tab Filter Navigation */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
         <button
-          onClick={() => { setViewTab('prospects'); setFollowupFilter('active'); setStatusFilter('all'); }}
+          onClick={() => { setFollowupFilter('active'); setStatusFilter('all'); }}
           className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            viewTab === 'prospects' && followupFilter === 'active' && statusFilter === 'all'
+            followupFilter === 'active' && statusFilter === 'all'
               ? 'bg-[#EFF6FF] text-[#2563EB] font-bold border border-[#BFDBFE]'
               : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] font-medium'
           }`}
@@ -1216,7 +839,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
           <UserPlus className="w-3.5 h-3.5 text-[#2563EB]" />
           <span>Active Prospects</span>
           <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-            viewTab === 'prospects' && followupFilter === 'active' && statusFilter === 'all'
+            followupFilter === 'active' && statusFilter === 'all'
               ? 'bg-[#2563EB] text-white'
               : 'bg-[#E2E8F0] text-[#64748B]'
           }`}>
@@ -1225,9 +848,9 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         </button>
 
         <button
-          onClick={() => { setViewTab('prospects'); setFollowupFilter('today'); setStatusFilter('all'); }}
+          onClick={() => { setFollowupFilter('today'); setStatusFilter('all'); }}
           className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            viewTab === 'prospects' && followupFilter === 'today'
+            followupFilter === 'today'
               ? 'bg-[#FFFBEB] text-[#D97706] font-bold border border-[#FDE68A] shadow-2xs'
               : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] font-medium'
           }`}
@@ -1235,7 +858,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
           <Calendar className="w-3.5 h-3.5 text-[#D97706]" />
           <span>Pending Follow-ups Today</span>
           <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-            viewTab === 'prospects' && followupFilter === 'today'
+            followupFilter === 'today'
               ? 'bg-[#D97706] text-white'
               : 'bg-[#FDE68A] text-[#92400E]'
           }`}>
@@ -1244,9 +867,9 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         </button>
 
         <button
-          onClick={() => { setViewTab('prospects'); setFollowupFilter('overdue'); setStatusFilter('all'); }}
+          onClick={() => { setFollowupFilter('overdue'); setStatusFilter('all'); }}
           className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            viewTab === 'prospects' && followupFilter === 'overdue'
+            followupFilter === 'overdue'
               ? 'bg-[#FEF2F2] text-[#DC2626] font-bold border border-[#FECACA]'
               : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] font-medium'
           }`}
@@ -1260,9 +883,9 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         </button>
 
         <button
-          onClick={() => { setViewTab('prospects'); setFollowupFilter('date'); }}
+          onClick={() => { setFollowupFilter('date'); }}
           className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            viewTab === 'prospects' && followupFilter === 'date'
+            followupFilter === 'date'
               ? 'bg-[#EFF6FF] text-[#2563EB] font-bold border border-[#BFDBFE]'
               : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] font-medium'
           }`}
@@ -1277,16 +900,16 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         </button>
 
         <button
-          onClick={() => { setViewTab('prospects'); setFollowupFilter('converted'); setStatusFilter('all'); }}
+          onClick={() => { setFollowupFilter('converted'); setStatusFilter('all'); }}
           className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            viewTab === 'prospects' && followupFilter === 'converted'
+            followupFilter === 'converted'
               ? 'bg-[#ECFDF5] text-[#059669] font-bold border border-[#A7F3D0]'
               : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] font-medium'
           }`}
         >
           <span>Converted Prospects</span>
           <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-            viewTab === 'prospects' && followupFilter === 'converted'
+            followupFilter === 'converted'
               ? 'bg-[#059669] text-white'
               : 'bg-[#E2E8F0] text-[#64748B]'
           }`}>
@@ -1295,9 +918,9 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         </button>
 
         <button
-          onClick={() => { setViewTab('prospects'); setFollowupFilter('all'); }}
+          onClick={() => { setFollowupFilter('all'); }}
           className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            viewTab === 'prospects' && followupFilter === 'all'
+            followupFilter === 'all'
               ? 'bg-[#F1F5F9] text-[#0F172A] font-bold border border-[#CBD5E1]'
               : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] font-medium'
           }`}
@@ -1309,9 +932,9 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         </button>
 
         <button
-          onClick={() => { setViewTab('prospects'); setFollowupFilter('closed'); }}
+          onClick={() => { setFollowupFilter('closed'); }}
           className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            viewTab === 'prospects' && followupFilter === 'closed'
+            followupFilter === 'closed'
               ? 'bg-[#F8FAFC] text-[#64748B] font-bold border border-[#CBD5E1]'
               : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] font-medium'
           }`}
@@ -1321,260 +944,10 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
             {prospects.filter(p => p.status === 'closed').length}
           </span>
         </button>
-
-        {/* Dedicated Proposals & Quotations Tab */}
-        <button
-          onClick={() => setViewTab('proposals')}
-          className={`flex items-center gap-2 px-3.5 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            viewTab === 'proposals'
-              ? 'bg-[#2563EB] text-white font-bold shadow-xs'
-              : 'bg-[#EFF6FF] text-[#2563EB] hover:bg-[#DBEAFE] font-bold border border-[#BFDBFE]'
-          }`}
-        >
-          <FileText className="w-3.5 h-3.5" />
-          <span>Proposals & Quotations</span>
-          <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-            viewTab === 'proposals'
-              ? 'bg-white text-[#2563EB]'
-              : 'bg-[#2563EB] text-white'
-          }`}>
-            {allProposalsList.length}
-          </span>
-        </button>
       </div>
 
-      {viewTab === 'proposals' ? (
-        /* Dedicated Proposals & Quotations View */
-        <div className="space-y-4">
-          {/* Top Proposals Controls & Filter Bar */}
-          <div className="bg-white p-4 rounded-xl border border-[#E2E8F0] shadow-2xs flex flex-col sm:flex-row gap-3 items-center justify-between">
-            <div className="relative w-full sm:w-80">
-              <Search className="absolute left-3 top-2.5 w-4 h-4 text-[#94A3B8]" />
-              <input
-                type="text"
-                placeholder="Search proposal #, prospect, or service..."
-                value={proposalSearchQuery}
-                onChange={(e) => setProposalSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-              <select
-                value={proposalStatusFilter}
-                onChange={(e) => setProposalStatusFilter(e.target.value as any)}
-                className="px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#475569] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-              >
-                <option value="all">All Proposal Statuses</option>
-                <option value="draft">Drafts</option>
-                <option value="sent">Sent</option>
-                <option value="accepted">Accepted</option>
-                <option value="declined">Declined</option>
-              </select>
-
-              <Button
-                variant="outline"
-                size="sm"
-                icon={<Settings className="w-3.5 h-3.5 text-[#475569]" />}
-                onClick={() => setIsMasterTemplateOpen(true)}
-              >
-                Template Settings
-              </Button>
-
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<Plus className="w-3.5 h-3.5" />}
-                onClick={() => handleOpenCreateProposal()}
-              >
-                Create Proposal
-              </Button>
-            </div>
-          </div>
-
-          {/* Proposals Table */}
-          <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xs overflow-hidden">
-            <div className="overflow-x-auto">
-              {loadingAllProposals ? (
-                <div className="p-12 text-center text-xs text-[#64748B]">
-                  Loading proposals...
-                </div>
-              ) : filteredProposals.length === 0 ? (
-                <div className="p-10 text-center space-y-3">
-                  <div className="w-12 h-12 mx-auto rounded-full bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center">
-                    <FileText className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-[#0F172A]">No Proposals Found</h3>
-                    <p className="text-xs text-[#64748B] max-w-md mx-auto mt-1">
-                      {allProposalsList.length === 0
-                        ? 'Generate complete 9-page branded proposals with cover letter, deliverables, portfolio showcase, 50/30/20 milestones, and contract terms directly from your CRM.'
-                        : 'No proposals match your current filter or search criteria.'}
-                    </p>
-                  </div>
-                  <div className="pt-2 flex items-center justify-center gap-2">
-                    <Button
-                      variant="primary"
-                      icon={<Plus className="w-4 h-4" />}
-                      onClick={() => handleOpenCreateProposal()}
-                    >
-                      Create 9-Page Proposal
-                    </Button>
-                    <Button
-                      variant="outline"
-                      icon={<Settings className="w-4 h-4 text-[#475569]" />}
-                      onClick={() => setIsMasterTemplateOpen(true)}
-                    >
-                      Master Template Settings
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <table className="w-full min-w-[720px] text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
-                      <th className="py-3 px-4 font-semibold">Proposal #</th>
-                      <th className="py-3 px-4 font-semibold">Client / Prospect</th>
-                      <th className="py-3 px-4 font-semibold">Service Package</th>
-                      <th className="py-3 px-4 font-semibold">Quoted Amount</th>
-                      <th className="py-3 px-3 font-semibold">Status</th>
-                      <th className="py-3 px-4 font-semibold">Date & Validity</th>
-                      <th className="py-3 px-4 font-semibold text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#F1F5F9]">
-                    {filteredProposals.map((prop) => {
-                      const matchedProspect = prospects.find((p) => p.id === prop.prospectId);
-                      return (
-                        <tr key={prop.id} className="hover:bg-[#F8FAFC] transition-colors">
-                          <td className="py-3 px-4 font-mono font-bold text-[#0F172A]">
-                            <div className="flex items-center gap-1.5">
-                              <span>{prop.proposalNumber}</span>
-                              {prop.version > 1 && (
-                                <span className="text-[10px] bg-[#F1F5F9] text-[#64748B] px-1 py-0.2 rounded font-semibold">
-                                  v{prop.version}
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11px] text-[#64748B] font-normal line-clamp-1 max-w-[200px] mt-0.5">
-                              {prop.proposalSubject}
-                            </p>
-                          </td>
-                          <td className="py-3 px-4">
-                            {matchedProspect ? (
-                              <button
-                                onClick={() => setSelectedProspect(matchedProspect)}
-                                className="font-semibold text-[#0F172A] hover:text-[#2563EB] text-left cursor-pointer"
-                              >
-                                {prop.prospectName}
-                              </button>
-                            ) : (
-                              <span className="font-semibold text-[#0F172A]">{prop.prospectName}</span>
-                            )}
-                            {prop.companyName && (
-                              <p className="text-[11px] text-[#64748B]">{prop.companyName}</p>
-                            )}
-                          </td>
-                          <td className="py-3 px-4">
-                            <span className="inline-block px-2 py-0.5 bg-[#EFF6FF] text-[#2563EB] rounded text-[11px] font-semibold">
-                              {prop.serviceTypeName}
-                            </span>
-                            <p className="text-[11px] text-[#64748B] mt-0.5">
-                              {prop.websitePages} Pages • {prop.projectDuration}
-                            </p>
-                          </td>
-                          <td className="py-3 px-4 font-bold text-[#0F172A]">
-                            <span className="text-sm font-semibold">{formatCurrency(prop.projectPrice)}</span>
-                            {prop.applyDiscount && prop.originalPrice && (
-                              <p className="text-[10px] text-[#94A3B8] line-through font-normal">
-                                {formatCurrency(prop.originalPrice)}
-                              </p>
-                            )}
-                          </td>
-                          <td className="py-3 px-3">
-                            <Badge
-                              variant={
-                                prop.status === 'sent'
-                                  ? 'info'
-                                  : prop.status === 'accepted'
-                                  ? 'success'
-                                  : prop.status === 'declined'
-                                  ? 'danger'
-                                  : 'neutral'
-                              }
-                            >
-                              {prop.status.toUpperCase()}
-                            </Badge>
-                          </td>
-                          <td className="py-3 px-4 font-mono text-[#475569]">
-                            <div>{formatDate(prop.proposalDate)}</div>
-                            <div className="text-[10px] text-[#94A3B8]">Valid: {prop.validityDays} days</div>
-                          </td>
-                          <td className="py-3 px-4 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                onClick={() => handlePreviewProposalModal(prop)}
-                                className="p-1.5 bg-[#EFF6FF] text-[#2563EB] hover:bg-[#DBEAFE] rounded-lg transition-colors cursor-pointer"
-                                title="Preview 9-Page Branded PDF"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onClick={() => handleDownloadProposalItem(prop)}
-                                className="p-1.5 bg-[#F1F5F9] text-[#0F172A] hover:bg-[#E2E8F0] rounded-lg transition-colors cursor-pointer"
-                                title="Download PDF"
-                              >
-                                <Download className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onClick={() => handleEditProposal(prop)}
-                                className="p-1.5 bg-[#FFFBEB] text-[#D97706] hover:bg-[#FEF3C7] rounded-lg transition-colors cursor-pointer"
-                                title="Edit Proposal Draft"
-                              >
-                                <Edit2 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onClick={() => handleOpenSendEmailModal(prop)}
-                                className="p-1.5 bg-[#EFF6FF] text-[#2563EB] hover:bg-[#DBEAFE] rounded-lg transition-colors cursor-pointer"
-                                title="Send via Email"
-                              >
-                                <Mail className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onClick={() => handleShareWhatsApp(prop)}
-                                className="p-1.5 bg-[#ECFDF5] text-[#059669] hover:bg-[#D1FAE5] rounded-lg transition-colors cursor-pointer"
-                                title="Share on WhatsApp"
-                              >
-                                <Share2 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onClick={() => handleDuplicateProposalItem(prop)}
-                                className="p-1.5 bg-[#F1F5F9] text-[#64748B] hover:bg-[#E2E8F0] rounded-lg transition-colors cursor-pointer"
-                                title="Duplicate Proposal"
-                              >
-                                <Copy className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onClick={() => setProposalToDelete(prop)}
-                                className="p-1.5 bg-[#FEF2F2] text-[#DC2626] hover:bg-[#FEE2E2] rounded-lg transition-colors cursor-pointer"
-                                title="Delete Proposal"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </div>
-        </div>
-      ) : (
-        /* Regular Prospects Table View */
-        <>
+      {/* Prospects Table View */}
+      <>
           {/* Filters & Search */}
           <div className="bg-white p-4 rounded-xl border border-[#E2E8F0] shadow-2xs flex flex-col sm:flex-row gap-3 items-center justify-between">
             <div className="relative w-full sm:w-72">
@@ -1794,7 +1167,6 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                       const pDate = getCleanDate(p.nextFollowupDate);
                       const isOverdue = !!pDate && pDate < todayStr && p.status !== 'closed' && p.status !== 'converted';
                       const isToday = pDate === todayStr;
-                      const prospectProps = allProposalsList.filter((pr) => pr.prospectId === p.id);
 
                       return (
                         <tr
@@ -1813,16 +1185,6 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                               {p.name}
                             </button>
                             {p.companyName && <p className="text-[11px] text-[#64748B] font-normal">{p.companyName}</p>}
-                            {prospectProps.length > 0 && (
-                              <button
-                                onClick={() => setSelectedProspect(p)}
-                                className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE] hover:bg-[#DBEAFE] cursor-pointer"
-                                title={`${prospectProps.length} proposal(s) created`}
-                              >
-                                <FileText className="w-2.5 h-2.5" />
-                                <span>{prospectProps.length} {prospectProps.length === 1 ? 'Proposal' : 'Proposals'}</span>
-                              </button>
-                            )}
                           </td>
                           <td className="py-3 px-4 font-mono text-[#475569]">
                             <div>{p.phone || <span className="text-[#94A3B8] font-sans italic text-[11px]">—</span>}</div>
@@ -1930,23 +1292,10 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                           </td>
                           <td className="py-3 px-4 text-right">
                             <div className="flex items-center justify-end gap-1.5">
-                              {/* Create Proposal Quick Action */}
-                              <button
-                                onClick={() => {
-                                  setSelectedProspect(p);
-                                  handleOpenCreateProposal(p);
-                                }}
-                                className="flex items-center gap-1 px-2.5 py-1.5 bg-[#EFF6FF] text-[#2563EB] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded-lg font-bold text-xs transition-colors cursor-pointer shadow-2xs"
-                                title="Create 9-Page Proposal PDF for this prospect"
-                              >
-                                <FileText className="w-3.5 h-3.5" />
-                                <span className="hidden sm:inline">Proposal</span>
-                              </button>
-
                               {/* 1. Direct Call (if phone available) */}
                               {p.phone && (
                                 <a
-                                  href={`tel:${p.phone}`}
+                                  href={`tel:${p.phone.replace(/[^0-9+]/g, '')}`}
                                   onClick={(e) => e.stopPropagation()}
                                   className="p-1.5 bg-[#EFF6FF] text-[#2563EB] hover:bg-[#DBEAFE] rounded-lg transition-colors cursor-pointer"
                                   title={`Call ${p.name} (${p.phone})`}
@@ -2012,7 +1361,6 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
             </div>
           </div>
         </>
-      )}
 
       {/* Add Prospect Modal */}
       <Modal
@@ -2325,17 +1673,10 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
             <div className="p-5 flex-1 overflow-y-auto space-y-6 text-xs">
               {/* Quick Actions Bar */}
               <div className="flex flex-wrap items-center gap-2 pb-4 border-b border-[#E2E8F0]">
-                <button
-                  onClick={() => handleOpenCreateProposal()}
-                  className="px-3 py-1.5 bg-[#2563EB] text-white font-semibold rounded-lg hover:bg-[#1D4ED8] transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
-                >
-                  <FileText className="w-3.5 h-3.5" /> Create Proposal
-                </button>
-
                 {/* 1. Direct Call (if phone available) */}
                 {selectedProspect.phone && (
                   <a
-                    href={`tel:${selectedProspect.phone}`}
+                    href={`tel:${selectedProspect.phone.replace(/[^0-9+]/g, '')}`}
                     className="px-3 py-1.5 bg-[#EFF6FF] text-[#2563EB] font-semibold rounded-lg hover:bg-[#DBEAFE] transition-colors flex items-center gap-1.5 cursor-pointer"
                     title={`Call ${selectedProspect.name} (${selectedProspect.phone})`}
                   >
@@ -2427,7 +1768,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                   <p className="mt-0.5 font-medium text-[#0F172A]">
                     {selectedProspect.email ? (
                       <button
-                        onClick={() => handleOpenEmail(selectedProspect)}
+                        onClick={() => handleDirectGmail(selectedProspect)}
                         className="text-[#2563EB] hover:underline flex items-center gap-1 cursor-pointer truncate max-w-full"
                         title="Click to send email via Gmail"
                       >
@@ -2446,153 +1787,8 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                 </div>
               </div>
 
-              {/* Proposals & Quotations Section */}
-              <div className="space-y-3 p-4 bg-[#F8FAFC] rounded-xl border border-[#E2E8F0]">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-[#2563EB]" />
-                    <h3 className="text-xs font-bold text-[#0F172A] uppercase tracking-wider">
-                      Proposals & Quotations ({proposals.length})
-                    </h3>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={() => setIsMasterTemplateOpen(true)}
-                      className="px-2 py-1 text-[11px] font-medium text-[#64748B] hover:text-[#0F172A] bg-white border border-[#E2E8F0] hover:border-[#CBD5E1] rounded-md transition-colors flex items-center gap-1 cursor-pointer"
-                      title="Customize Master Template Deliverables & Clauses"
-                    >
-                      <Settings className="w-3 h-3 text-[#2563EB]" /> Template Settings
-                    </button>
-                    <button
-                      onClick={() => handleOpenCreateProposal()}
-                      className="px-2 py-1 text-[11px] font-semibold text-white bg-[#2563EB] hover:bg-[#1D4ED8] rounded-md transition-colors flex items-center gap-1 cursor-pointer"
-                    >
-                      <Plus className="w-3 h-3" /> New Proposal
-                    </button>
-                  </div>
-                </div>
-
-                {loadingProposals ? (
-                  <div className="py-6 text-center text-[#64748B]">Loading proposals...</div>
-                ) : proposals.length === 0 ? (
-                  <div className="p-4 bg-white rounded-lg border border-dashed border-[#CBD5E1] text-center space-y-2">
-                    <p className="text-[#64748B]">No proposals created for {selectedProspect.name} yet.</p>
-                    <button
-                      onClick={() => handleOpenCreateProposal()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#EFF6FF] text-[#2563EB] font-semibold rounded-lg hover:bg-[#DBEAFE] transition-colors cursor-pointer"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" /> Generate 9-Page Branded Quotation
-                    </button>
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {proposals.map((prop) => (
-                      <div
-                        key={prop.id}
-                        className="p-3 bg-white rounded-lg border border-[#E2E8F0] shadow-2xs hover:border-[#BFDBFE] transition-colors space-y-2"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono font-bold text-xs text-[#0F172A]">{prop.proposalNumber}</span>
-                              <Badge
-                                variant={
-                                  prop.status === 'sent'
-                                    ? 'info'
-                                    : prop.status === 'accepted'
-                                    ? 'success'
-                                    : prop.status === 'declined'
-                                    ? 'danger'
-                                    : 'neutral'
-                                }
-                                size="sm"
-                              >
-                                {prop.status.toUpperCase()}
-                              </Badge>
-                              {prop.version > 1 && (
-                                <span className="text-[10px] bg-[#F1F5F9] text-[#64748B] px-1.5 py-0.5 rounded font-mono font-semibold">
-                                  v{prop.version}
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11px] text-[#475569] font-medium mt-0.5 line-clamp-1">{prop.proposalSubject}</p>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <span className="font-bold text-xs text-[#0F172A]">{formatCurrency(prop.projectPrice)}</span>
-                            <p className="text-[10px] text-[#94A3B8] font-mono">{formatDate(prop.proposalDate)}</p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between pt-2 border-t border-[#F1F5F9] text-[11px] text-[#64748B]">
-                          <div className="flex items-center gap-2">
-                            <span className="bg-[#EFF6FF] text-[#2563EB] px-1.5 py-0.5 rounded text-[10px] font-semibold">
-                              {prop.serviceTypeName}
-                            </span>
-                            <span>{prop.websitePages} Pages</span>
-                            <span>· {prop.projectDuration}</span>
-                          </div>
-
-                          {/* Actions Toolbar */}
-                          <div className="flex items-center gap-1">
-                            <button
-                              onClick={() => handlePreviewProposalModal(prop)}
-                              className="p-1 text-[#2563EB] hover:bg-[#EFF6FF] rounded cursor-pointer transition-colors"
-                              title="Preview 9-Page PDF"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => handleDownloadProposalItem(prop)}
-                              className="p-1 text-[#0F172A] hover:bg-[#F1F5F9] rounded cursor-pointer transition-colors"
-                              title="Download PDF"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => handleEditProposal(prop)}
-                              className="p-1 text-[#D97706] hover:bg-[#FFFBEB] rounded cursor-pointer transition-colors"
-                              title="Edit Proposal Draft"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => handleDuplicateProposalItem(prop)}
-                              className="p-1 text-[#64748B] hover:bg-[#F1F5F9] rounded cursor-pointer transition-colors"
-                              title="Duplicate / Copy"
-                            >
-                              <Copy className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => handleOpenSendEmailModal(prop)}
-                              className="p-1 text-[#2563EB] hover:bg-[#EFF6FF] rounded cursor-pointer transition-colors"
-                              title="Send via Email"
-                            >
-                              <Mail className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => handleShareWhatsApp(prop)}
-                              className="p-1 text-[#059669] hover:bg-[#ECFDF5] rounded cursor-pointer transition-colors"
-                              title="Share on WhatsApp"
-                            >
-                              <Share2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => setProposalToDelete(prop)}
-                              className="p-1 text-[#DC2626] hover:bg-[#FEF2F2] rounded cursor-pointer transition-colors"
-                              title="Delete Proposal"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
               {/* Uploaded Resources & Quotation Documents */}
-              <div className="space-y-3 p-4 bg-[#F8FAFC] rounded-xl border border-[#E2E8F0]">
+              <div className="space-y-3">
                 {(() => {
                   const activeSettingCategories = (serviceCategories || [])
                     .filter((c: any) => c.active !== false)
@@ -2985,162 +2181,18 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
             isOpen={!!messagingProspect}
             onClose={() => setMessagingProspect(null)}
             operationId="prospect_welcome"
-            availableOperations={[
-              { id: 'prospect_welcome', label: 'New Enquiry / Welcome' },
-            ]}
+            initialTab={messagingTab}
+            lockedChannel={messagingTab}
             recipientName={messagingProspect.name}
             recipientPhone={messagingProspect.phone}
-            recipientEmail={`${messagingProspect.name.toLowerCase().replace(/[^a-z0-9]/g, '')}@client.in`}
+            recipientEmail={messagingProspect.email || `${messagingProspect.name.toLowerCase().replace(/[^a-z0-9]/g, '')}@client.in`}
+            companySettings={companySettings}
             data={{
               prospect_name: messagingProspect.name,
               company_name: messagingProspect.companyName || messagingProspect.name,
               requirement: messagingProspect.requirement,
               last_discussion: messagingProspect.lastDiscussionNote || messagingProspect.notes || 'Follow-up regarding your project requirement',
               next_followup_date: formatDate(messagingProspect.nextFollowupDate),
-            }}
-          />
-        )}
-
-        {/* Create / Edit Proposal Modal */}
-        {selectedProspect && isProposalCreateOpen && (
-          <ProposalCreateModal
-            isOpen={isProposalCreateOpen}
-            onClose={() => setIsProposalCreateOpen(false)}
-            prospect={selectedProspect}
-            allProspects={prospects}
-            onSelectProspect={(p) => setSelectedProspect(p)}
-            companySettings={companySettings || DEFAULT_COMPANY_SETTINGS}
-            masterTemplate={masterTemplate || DEFAULT_MASTER_PROPOSAL_TEMPLATE}
-            existingProposal={activeProposal}
-            onSaveProposal={handleSaveProposalData}
-            onOpenPreview={(propObj) => {
-              setActiveProposal(propObj);
-              setIsProposalPreviewOpen(true);
-            }}
-            onOpenTemplateSettings={() => setIsMasterTemplateOpen(true)}
-          />
-        )}
-
-        {/* 9-Page Proposal PDF Live Preview Modal */}
-        {activeProposal && isProposalPreviewOpen && (
-          <ProposalPreviewModal
-            isOpen={isProposalPreviewOpen}
-            onClose={() => setIsProposalPreviewOpen(false)}
-            proposal={activeProposal}
-            masterTemplate={masterTemplate || DEFAULT_MASTER_PROPOSAL_TEMPLATE}
-            companySettings={companySettings || DEFAULT_COMPANY_SETTINGS}
-            onEditProposal={() => {
-              setIsProposalPreviewOpen(false);
-              setIsProposalCreateOpen(true);
-            }}
-            onOpenSendEmail={() => {
-              setIsProposalPreviewOpen(false);
-              setIsProposalEmailOpen(true);
-            }}
-            onOpenWhatsApp={() => {
-              handleShareWhatsApp(activeProposal);
-            }}
-          />
-        )}
-
-        {/* Proposal Email Dispatch Modal */}
-        {activeProposal && isProposalEmailOpen && (
-          <ProposalEmailModal
-            isOpen={isProposalEmailOpen}
-            onClose={() => setIsProposalEmailOpen(false)}
-            proposal={activeProposal}
-            companySettings={companySettings || DEFAULT_COMPANY_SETTINGS}
-            onConfirmSend={handleConfirmSendEmail}
-          />
-        )}
-
-        {/* Master Template Customization Settings Modal */}
-        {masterTemplate && isMasterTemplateOpen && (
-          <MasterTemplateSettingsModal
-            isOpen={isMasterTemplateOpen}
-            onClose={() => setIsMasterTemplateOpen(false)}
-            masterTemplate={masterTemplate}
-            onTemplateUpdated={(updated) => {
-              setMasterTemplate(updated);
-              setFeedback({
-                message: 'Master Proposal Template updated successfully. Future proposals will inherit these settings.',
-                type: 'success',
-              });
-            }}
-          />
-        )}
-
-        {/* Delete Proposal Confirmation Modal */}
-        {proposalToDelete && (
-          <Modal
-            isOpen={!!proposalToDelete}
-            onClose={() => setProposalToDelete(null)}
-            title="Delete Proposal"
-            description="Are you sure you want to delete this proposal document? This action is permanent."
-            maxWidth="sm"
-          >
-            <div className="space-y-4 text-xs">
-              <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded-lg text-[#991B1B]">
-                You are about to delete proposal <strong>{proposalToDelete.proposalNumber}</strong> ({proposalToDelete.proposalSubject}).
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <Button variant="secondary" size="sm" disabled={isDeletingProposal} onClick={() => setProposalToDelete(null)}>
-                  Cancel
-                </Button>
-                <Button
-                  variant="danger"
-                  size="sm"
-                  loading={isDeletingProposal}
-                  icon={<Trash2 className="w-3.5 h-3.5" />}
-                  onClick={handleConfirmDeleteProposal}
-                >
-                  Yes, Delete Proposal
-                </Button>
-              </div>
-            </div>
-          </Modal>
-        )}
-
-        {/* Send Direct Email via Connected Gmail Modal */}
-        {emailTargetProspect && isEmailModalOpen && (
-          <SendGmailModal
-            isOpen={isEmailModalOpen}
-            onClose={() => {
-              setIsEmailModalOpen(false);
-              setEmailTargetProspect(null);
-            }}
-            recipientEmail={emailTargetProspect.email || ''}
-            recipientName={emailTargetProspect.name}
-            entityType="prospect"
-            entityName={emailTargetProspect.companyName || emailTargetProspect.name}
-            operationId="prospect_welcome"
-            templateData={{
-              prospect_name: emailTargetProspect.name,
-              company_name: emailTargetProspect.companyName || emailTargetProspect.name,
-              requirement: emailTargetProspect.requirement,
-              last_discussion: emailTargetProspect.lastDiscussionNote || emailTargetProspect.notes || '',
-              next_followup_date: emailTargetProspect.nextFollowupDate ? formatDate(emailTargetProspect.nextFollowupDate) : '',
-            }}
-            companySettings={companySettings || DEFAULT_COMPANY_SETTINGS}
-            onEmailSent={async (sentDetails) => {
-              try {
-                await addProspectActivity({
-                  prospectId: emailTargetProspect.id,
-                  activityType: 'email',
-                  discussionNote: `Sent direct email via Gmail: "${sentDetails.subject}" to ${sentDetails.recipientEmail}`,
-                  nextFollowupDate: emailTargetProspect.nextFollowupDate,
-                });
-                if (selectedProspect?.id === emailTargetProspect.id) {
-                  await loadActivities(emailTargetProspect.id);
-                }
-              } catch (e) {
-                console.warn('Failed to log prospect email activity:', e);
-              }
-              setFeedback({
-                message: `Email successfully sent to ${sentDetails.recipientEmail} via Gmail.`,
-                type: 'success',
-              });
-              setTimeout(() => setFeedback(null), 4000);
             }}
           />
         )}

@@ -1,5 +1,6 @@
 import { MessageOperationId, MessageTemplate, MessageVariable, Client, Prospect, CompanySettings, ReminderItem, Invoice } from '../types';
 import { normalizePhoneForWhatsApp, formatDate, formatCurrency, calculateDaysRemaining } from '../utils/formatters';
+import { formatTextForWhatsApp, stripFormatting } from '../utils/textFormatter';
 import { getActiveRepository } from './repository';
 
 export const COMMON_AGENCY_VARIABLES: MessageVariable[] = [
@@ -559,30 +560,39 @@ export function renderMessageTemplate(templateStr: string, data: Record<string, 
 }
 
 /**
- * Generates official click-to-chat WhatsApp link
+ * Generates official click-to-chat WhatsApp link with sanitized text
+ * (normalized \n line breaks, valid UTF-8 emojis, no \r carriage return diamonds, and clean *bold* syntax).
  */
 export function generateWhatsAppUrl(phone: string, text: string): string {
   const normalizedPhone = normalizePhoneForWhatsApp(phone || '');
-  return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(text)}`;
+  const cleanText = formatTextForWhatsApp(text || '');
+  return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(cleanText)}`;
 }
 
 /**
- * Generates mailto: URL with subject and encoded body
+ * Generates mailto: URL with subject and clean plain-text encoded body (no asterisks).
  */
 export function generateMailtoUrl(email: string, subject: string, body: string): string {
   const cleanEmail = (email || '').trim();
   const encSubject = encodeURIComponent(subject || '');
-  const encBody = encodeURIComponent(body || '');
+  const cleanBody = stripFormatting(body || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n');
+  const encBody = encodeURIComponent(cleanBody);
   return `mailto:${cleanEmail}?subject=${encSubject}&body=${encBody}`;
 }
 
 /**
- * Generates web Gmail compose URL that immediately opens Gmail web with To, Subject, and Body autofilled.
+ * Generates web Gmail compose URL with clean plain-text body (no asterisks) so Gmail compose doesn't show raw markdown.
+ * Rich bold HTML is simultaneously copied to the user's clipboard for Ctrl+V pasting.
  */
 export function generateGmailComposeUrl(email: string, subject: string, body: string): string {
   const cleanEmail = (email || '').trim();
   const encSubject = encodeURIComponent(subject || '');
-  const encBody = encodeURIComponent(body || '');
+  const cleanBody = stripFormatting(body || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n');
+  const encBody = encodeURIComponent(cleanBody);
   return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(cleanEmail)}&su=${encSubject}&body=${encBody}`;
 }
 

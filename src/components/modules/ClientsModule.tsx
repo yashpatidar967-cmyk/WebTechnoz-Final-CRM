@@ -24,7 +24,6 @@ import {
   X,
   CreditCard,
   Download,
-  MessageSquare,
 } from 'lucide-react';
 import {
   Client,
@@ -43,15 +42,8 @@ import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
 import { SendMessageModal } from '../ui/SendMessageModal';
-import { SendGmailModal } from '../ui/SendGmailModal';
 import { ResourceManager } from '../ui/ResourceManager';
 import { GmailIcon, WhatsAppIcon } from '../ui/BrandIcons';
-import {
-  buildClientDirectEmail,
-  buildClientDirectWhatsApp,
-  openGmailCompose,
-  openWhatsAppDirect,
-} from '../../services/templateService';
 import {
   createClient,
   updateClient,
@@ -59,7 +51,6 @@ import {
   addClientService,
   updateClientService,
   deleteClientService,
-  DEFAULT_COMPANY_SETTINGS,
   DEFAULT_SERVICE_CATEGORIES,
   logActivity,
 } from '../../services/db';
@@ -105,10 +96,6 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [activeProfileTab, setActiveProfileTab] = useState<'overview' | 'services' | 'invoices' | 'documents' | 'activity'>('overview');
 
-  // Direct Gmail Email Modal state
-  const [emailTargetClient, setEmailTargetClient] = useState<Client | null>(null);
-  const [isClientEmailModalOpen, setIsClientEmailModalOpen] = useState(false);
-
   // Modals & Action States
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -124,6 +111,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
   const [actionFeedback, setActionFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [messagingClient, setMessagingClient] = useState<Client | null>(null);
+  const [clientMessagingTab, setClientMessagingTab] = useState<'whatsapp' | 'email'>('whatsapp');
 
   // Form states for Onboarding
   const [companyName, setCompanyName] = useState('');
@@ -320,35 +308,14 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
       setTimeout(() => setActionFeedback(null), 4000);
       return;
     }
-    const { subject, body } = buildClientDirectEmail(client, companySettings);
-    openGmailCompose(client.email, subject, body);
-    logActivity({
-      clientId: client.id,
-      clientName: client.companyName,
-      actionType: 'client_updated',
-      description: `Opened Gmail compose for ${client.companyName} (${client.email}) with autofilled template.`,
-    }).catch(() => {});
+    setClientMessagingTab('email');
+    setMessagingClient(client);
   };
 
   const handleDirectWhatsApp = (client: Client, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    const phone = client.whatsapp || client.phone;
-    if (!phone) {
-      setActionFeedback({
-        type: 'error',
-        message: `No phone/WhatsApp number recorded for "${client.companyName}". Please edit client to add phone.`,
-      });
-      setTimeout(() => setActionFeedback(null), 4000);
-      return;
-    }
-    const { text } = buildClientDirectWhatsApp(client, companySettings);
-    openWhatsAppDirect(phone, text);
-    logActivity({
-      clientId: client.id,
-      clientName: client.companyName,
-      actionType: 'client_updated',
-      description: `Opened WhatsApp chat for ${client.companyName} (${phone}) with autofilled template.`,
-    }).catch(() => {});
+    setClientMessagingTab('whatsapp');
+    setMessagingClient(client);
   };
 
   const handleOpenDelete = (client: Client, e?: React.MouseEvent) => {
@@ -805,7 +772,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                         <td className="py-3 px-3 text-[#64748B]">
                           {client.phone ? (
                             <a
-                              href={`tel:${client.phone}`}
+                              href={`tel:${client.phone.replace(/[^0-9+]/g, '')}`}
                               onClick={(e) => e.stopPropagation()}
                               className="text-xs font-medium hover:text-[#2563EB] hover:underline inline-flex items-center gap-1 text-[#0F172A]"
                               title={`Click to call ${client.phone}`}
@@ -849,7 +816,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                             {/* Call Client Option */}
                             {client.phone ? (
                               <a
-                                href={`tel:${client.phone}`}
+                                href={`tel:${client.phone.replace(/[^0-9+]/g, '')}`}
                                 onClick={(e) => e.stopPropagation()}
                                 className="p-1 rounded text-[#2563EB] hover:bg-[#EFF6FF] cursor-pointer"
                                 title={`Call ${client.companyName} (${client.phone})`}
@@ -857,23 +824,23 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                                 <Phone className="w-3.5 h-3.5" />
                               </a>
                             ) : null}
-                            {/* Direct WhatsApp (automatically redirects with autofilled template) */}
+                            {/* WhatsApp with template selector */}
                             {client.phone && (
                               <button
                                 onClick={(e) => handleDirectWhatsApp(client, e)}
                                 className="p-1 rounded hover:bg-[#ECFDF5] cursor-pointer transition-colors"
-                                title={`Chat with ${client.companyName} on WhatsApp (autofilled template)`}
+                                title={`Send WhatsApp message to ${client.companyName} (choose template)`}
                               >
                                 <WhatsAppIcon className="w-3.5 h-3.5" />
                               </button>
                             )}
 
-                            {/* Direct Gmail (automatically redirects with autofilled template instead of pop-up) */}
+                            {/* Gmail with template selector */}
                             {client.email && (
                               <button
                                 onClick={(e) => handleDirectGmail(client, e)}
                                 className="p-1 rounded hover:bg-[#EFF6FF] cursor-pointer transition-colors"
-                                title={`Send Email to ${client.companyName} via Gmail (autofilled template)`}
+                                title={`Send Email to ${client.companyName} via Gmail (choose template)`}
                               >
                                 <GmailIcon className="w-3.5 h-3.5" />
                               </button>
@@ -959,7 +926,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                 {/* Direct Phone Call */}
                 {selectedClient.phone && (
                   <a
-                    href={`tel:${selectedClient.phone}`}
+                    href={`tel:${selectedClient.phone.replace(/[^0-9+]/g, '')}`}
                     className="inline-flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg border border-[#BFDBFE] bg-white text-[#2563EB] hover:bg-[#EFF6FF] text-xs font-semibold transition-colors cursor-pointer"
                     title={`Call ${selectedClient.contactPerson} (${selectedClient.phone})`}
                   >
@@ -969,13 +936,13 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   </a>
                 )}
 
-                {/* Direct WhatsApp (automatically redirects to WhatsApp with autofilled template) */}
+                {/* WhatsApp with template selector */}
                 {selectedClient.phone && (
                   <button
                     type="button"
                     onClick={() => handleDirectWhatsApp(selectedClient)}
                     className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46] hover:bg-[#D1FAE5] text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
-                    title={`Direct WhatsApp chat with ${selectedClient.companyName} (autofilled template)`}
+                    title={`Send WhatsApp message to ${selectedClient.companyName} (choose template)`}
                   >
                     <WhatsAppIcon className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">WhatsApp</span>
@@ -983,32 +950,19 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   </button>
                 )}
 
-                {/* Direct Gmail (automatically redirects to Gmail with autofilled template instead of pop-up) */}
+                {/* Gmail with template selector */}
                 {selectedClient.email && (
                   <button
                     type="button"
                     onClick={() => handleDirectGmail(selectedClient)}
                     className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
-                    title={`Direct Gmail compose to ${selectedClient.email} (autofilled template)`}
+                    title={`Send Email to ${selectedClient.email} via Gmail (choose template)`}
                   >
                     <GmailIcon className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">Gmail</span>
                     <span className="sm:hidden">Mail</span>
                   </button>
                 )}
-
-                {/* Message Pop-up Screen (preview/customize message with option to go to either WhatsApp or Gmail) */}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  icon={<MessageSquare className="w-3.5 h-3.5 text-[#2563EB]" />}
-                  onClick={() => setMessagingClient(selectedClient)}
-                  className="text-xs px-2 sm:px-3 text-[#2563EB] border-[#BFDBFE] hover:bg-[#EFF6FF]"
-                  title="Preview & Customize Message Template (WhatsApp / Gmail)"
-                >
-                  <span className="hidden sm:inline">Message Template</span>
-                  <span className="sm:hidden">Template</span>
-                </Button>
 
                 <Button
                   variant="outline"
@@ -1115,10 +1069,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                           <strong className="text-[#0F172A]">Email:</strong> {selectedClient.email || 'Not Provided'}
                           {selectedClient.email && (
                             <button
-                              onClick={() => {
-                                setEmailTargetClient(selectedClient);
-                                setIsClientEmailModalOpen(true);
-                              }}
+                              onClick={() => handleDirectGmail(selectedClient)}
                               className="inline-flex items-center gap-1 text-[11px] text-[#2563EB] hover:underline font-medium cursor-pointer ml-1 bg-[#EFF6FF] px-1.5 py-0.5 rounded border border-[#BFDBFE]"
                               title="Send Email via Gmail"
                             >
@@ -1131,7 +1082,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                           <strong className="text-[#0F172A]">Phone:</strong> {selectedClient.phone}
                           {selectedClient.phone && (
                             <a
-                              href={`tel:${selectedClient.phone}`}
+                              href={`tel:${selectedClient.phone.replace(/[^0-9+]/g, '')}`}
                               className="inline-flex items-center gap-1 text-[11px] text-[#2563EB] hover:underline font-medium cursor-pointer ml-1 bg-[#EFF6FF] px-1.5 py-0.5 rounded border border-[#BFDBFE]"
                               title={`Call ${selectedClient.phone}`}
                             >
@@ -2331,53 +2282,18 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
           isOpen={!!messagingClient}
           onClose={() => setMessagingClient(null)}
           operationId="client_welcome"
-          availableOperations={[
-            { id: 'client_welcome', label: 'Client Onboarding Welcome' },
-          ]}
+          initialTab={clientMessagingTab}
+          lockedChannel={clientMessagingTab}
           recipientName={messagingClient.contactPerson || messagingClient.companyName}
           recipientPhone={messagingClient.whatsapp || messagingClient.phone}
           recipientEmail={messagingClient.email}
+          companySettings={companySettings}
+          clientInvoices={invoices.filter((i) => i.clientId === messagingClient.id && i.status !== 'cancelled')}
+          clientServices={services.filter((s) => s.clientId === messagingClient.id)}
           data={{
             client_name: messagingClient.companyName,
             contact_person: messagingClient.contactPerson,
             onboarding_date: formatDate(messagingClient.onboardingDate),
-          }}
-        />
-      )}
-
-      {/* Direct Gmail Email Modal */}
-      {emailTargetClient && isClientEmailModalOpen && (
-        <SendGmailModal
-          isOpen={isClientEmailModalOpen}
-          onClose={() => {
-            setIsClientEmailModalOpen(false);
-            setEmailTargetClient(null);
-          }}
-          recipientEmail={emailTargetClient.email || ''}
-          recipientName={emailTargetClient.contactPerson || emailTargetClient.companyName}
-          recipientPhone={emailTargetClient.whatsapp || emailTargetClient.phone}
-          entityType="client"
-          entityName={emailTargetClient.companyName}
-          templateData={{
-            client_name: emailTargetClient.companyName,
-            contact_person: emailTargetClient.contactPerson,
-            onboarding_date: formatDate(emailTargetClient.onboardingDate),
-          }}
-          companySettings={companySettings || DEFAULT_COMPANY_SETTINGS}
-          onEmailSent={async (sentDetails) => {
-            try {
-              await logActivity({
-                actionType: 'client_updated',
-                description: `Sent direct email via Gmail to ${sentDetails.recipientName} (${sentDetails.recipientEmail}): "${sentDetails.subject}"`,
-              });
-            } catch (e) {
-              console.warn('Failed to log client email activity:', e);
-            }
-            setActionFeedback({
-              message: `Email successfully sent to ${sentDetails.recipientEmail} via Gmail.`,
-              type: 'success',
-            });
-            setTimeout(() => setActionFeedback(null), 4000);
           }}
         />
       )}

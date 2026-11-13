@@ -6,8 +6,6 @@ import {
   Expense,
   Prospect,
   ProspectActivity,
-  Proposal,
-  MasterProposalTemplate,
   ServiceCategory,
   ActivityLog,
   CompanySettings,
@@ -72,15 +70,6 @@ export interface ICRMRepository {
   getAllProspectActivities?(): Promise<ProspectActivity[]>;
   addProspectActivity(activity: Omit<ProspectActivity, 'id' | 'timestamp'>): Promise<ProspectActivity>;
   deleteProspectActivity?(id: string): Promise<void>;
-
-  // Proposals
-  getProposals(): Promise<Proposal[]>;
-  getProposalById(id: string): Promise<Proposal | null>;
-  createProposal(proposal: Omit<Proposal, 'id' | 'createdAt' | 'updatedAt'>): Promise<Proposal>;
-  updateProposal(id: string, updates: Partial<Proposal>): Promise<void>;
-  deleteProposal(id: string): Promise<void>;
-  getMasterProposalTemplate(): Promise<MasterProposalTemplate | null>;
-  saveMasterProposalTemplate(template: MasterProposalTemplate): Promise<void>;
 
   // Service Categories
   getServiceCategories(): Promise<ServiceCategory[]>;

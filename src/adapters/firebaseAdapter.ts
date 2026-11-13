@@ -22,8 +22,6 @@ import {
   Expense,
   Prospect,
   ProspectActivity,
-  Proposal,
-  MasterProposalTemplate,
   ServiceCategory,
   ActivityLog,
   CompanySettings,
@@ -538,81 +536,6 @@ export class FirebaseAdapter implements ICRMRepository {
       await deleteDoc(doc(db, 'prospectActivities', id));
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `prospectActivities/${id}`);
-    }
-  }
-
-  // ================= PROPOSALS =================
-  async getProposals(): Promise<Proposal[]> {
-    try {
-      const q = query(collection(db, 'proposals'), orderBy('createdAt', 'desc'));
-      const snapshot = await getDocs(q);
-      return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Proposal));
-    } catch (error) {
-      console.warn('Firestore getProposals note:', error);
-      return [];
-    }
-  }
-
-  async getProposalById(id: string): Promise<Proposal | null> {
-    try {
-      const snap = await getDoc(doc(db, 'proposals', id));
-      if (!snap.exists()) return null;
-      return { id: snap.id, ...snap.data() } as Proposal;
-    } catch (error) {
-      console.warn('Firestore getProposalById note:', error);
-      return null;
-    }
-  }
-
-  async createProposal(proposal: Omit<Proposal, 'id' | 'createdAt' | 'updatedAt'>): Promise<Proposal> {
-    const id = `prop_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    const now = new Date().toISOString();
-    const newProp = {
-      ...(proposal as any),
-      id,
-      createdAt: now,
-      updatedAt: now,
-    } as Proposal;
-    try {
-      await setDoc(doc(db, 'proposals', id), cleanFirestoreData(newProp));
-      return newProp;
-    } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, `proposals/${id}`);
-    }
-  }
-
-  async updateProposal(id: string, updates: Partial<Proposal>): Promise<void> {
-    try {
-      const data = cleanFirestoreData({ ...updates, updatedAt: new Date().toISOString() });
-      await updateDoc(doc(db, 'proposals', id), data);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `proposals/${id}`);
-    }
-  }
-
-  async deleteProposal(id: string): Promise<void> {
-    try {
-      await deleteDoc(doc(db, 'proposals', id));
-    } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, `proposals/${id}`);
-    }
-  }
-
-  async getMasterProposalTemplate(): Promise<MasterProposalTemplate | null> {
-    try {
-      const snap = await getDoc(doc(db, 'proposalTemplates', 'master_default'));
-      if (!snap.exists()) return null;
-      return { id: snap.id, ...snap.data() } as MasterProposalTemplate;
-    } catch {
-      return null;
-    }
-  }
-
-  async saveMasterProposalTemplate(template: MasterProposalTemplate): Promise<void> {
-    try {
-      await setDoc(doc(db, 'proposalTemplates', 'master_default'), cleanFirestoreData(template));
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'proposalTemplates/master_default');
     }
   }
 

@@ -17,7 +17,7 @@ import {
   Check,
   FileText,
 } from 'lucide-react';
-import { Client, ClientService, ReminderItem, CompanySettings } from '../../types';
+import { Client, ClientService, ReminderItem, CompanySettings, Invoice } from '../../types';
 import {
   formatCurrency,
   formatDate,
@@ -28,19 +28,13 @@ import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
 import { SendMessageModal } from '../ui/SendMessageModal';
-import { SendGmailModal } from '../ui/SendGmailModal';
 import { GmailIcon, WhatsAppIcon } from '../ui/BrandIcons';
-import {
-  buildRenewalReminderDirectEmail,
-  buildRenewalReminderDirectWhatsApp,
-  openGmailCompose,
-  openWhatsAppDirect,
-} from '../../services/templateService';
 import { logActivity } from '../../services/db';
 
 interface RemindersModuleProps {
   clients: Client[];
   services: ClientService[];
+  invoices?: Invoice[];
   onNavigateToClient: (clientId: string) => void;
   onOpenCreateInvoiceForService: (service: ClientService) => void;
   onMarkRenewService: (service: ClientService) => void;
@@ -51,6 +45,7 @@ interface RemindersModuleProps {
 export const RemindersModule: React.FC<RemindersModuleProps> = ({
   clients,
   services,
+  invoices = [],
   onNavigateToClient,
   onOpenCreateInvoiceForService,
   onMarkRenewService,
@@ -68,7 +63,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
   const [snoozedServiceIds, setSnoozedServiceIds] = useState<Record<string, number>>({});
   const [dismissedServiceIds, setDismissedServiceIds] = useState<Record<string, boolean>>({});
   const [messagingReminder, setMessagingReminder] = useState<ReminderItem | null>(null);
-  const [gmailReminder, setGmailReminder] = useState<ReminderItem | null>(null);
+  const [messagingTab, setMessagingTab] = useState<'whatsapp' | 'email'>('whatsapp');
 
   // Call Reminder Modal state
   const [callingReminder, setCallingReminder] = useState<ReminderItem | null>(null);
@@ -112,14 +107,8 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
       setTimeout(() => setActionFeedback(null), 4000);
       return;
     }
-    const { text } = buildRenewalReminderDirectWhatsApp(rem, companySettings);
-    openWhatsAppDirect(phone, text);
-    logActivity({
-      clientId: rem.clientId,
-      clientName: rem.clientName,
-      actionType: 'client_updated',
-      description: `Opened WhatsApp chat with ${rem.clientName} for service renewal reminder (${rem.serviceName} - Due ${formatDate(rem.renewalDate)}).`,
-    }).catch(() => {});
+    setMessagingTab('whatsapp');
+    setMessagingReminder(rem);
   };
 
   const handleDirectGmail = (rem: ReminderItem, e?: React.MouseEvent) => {
@@ -130,14 +119,8 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
       setTimeout(() => setActionFeedback(null), 4000);
       return;
     }
-    const { subject, body } = buildRenewalReminderDirectEmail(rem, client, companySettings);
-    openGmailCompose(client.email, subject, body);
-    logActivity({
-      clientId: rem.clientId,
-      clientName: rem.clientName,
-      actionType: 'client_updated',
-      description: `Opened Gmail compose for ${rem.clientName} (${client.email}) for service renewal reminder (${rem.serviceName}): "${subject}".`,
-    }).catch(() => {});
+    setMessagingTab('email');
+    setMessagingReminder(rem);
   };
 
   // Generate reminder items from recurring active services
@@ -555,49 +538,41 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
         </div>
       </div>
 
-      {messagingReminder && (
-        <SendMessageModal
-          isOpen={!!messagingReminder}
-          onClose={() => setMessagingReminder(null)}
-          operationId="service_renewal_reminder"
-          availableOperations={[
-            { id: 'service_renewal_reminder', label: 'Service Renewal Reminder' },
-            { id: 'service_renewed_confirmation', label: 'Service Renewed Confirmation' },
-          ]}
-          recipientName={messagingReminder.clientName}
-          recipientPhone={messagingReminder.clientPhone}
-          recipientEmail={clients.find((c) => c.id === messagingReminder.clientId)?.email || ''}
-          data={{
-            client_name: messagingReminder.clientName,
-            service_name: messagingReminder.serviceName,
-            renewal_date: formatDate(messagingReminder.renewalDate),
-            renewal_amount: formatCurrency(messagingReminder.amount),
-            billing_frequency: messagingReminder.frequency,
-            days_remaining: String(messagingReminder.daysRemaining),
-          }}
-        />
-      )}
+      {messagingReminder && (() => {
+        const remClient = clients.find((c) => c.id === messagingReminder.clientId);
+        const remClientServices = services
+          .filter((s) => s.clientId === messagingReminder.clientId)
+          .sort((a, b) => (a.id === messagingReminder.serviceId ? -1 : b.id === messagingReminder.serviceId ? 1 : 0));
 
-      {gmailReminder && (
-        <SendGmailModal
-          isOpen={!!gmailReminder}
-          onClose={() => setGmailReminder(null)}
-          operationId="service_renewal_reminder"
-          recipientName={gmailReminder.clientName}
-          recipientEmail={clients.find((c) => c.id === gmailReminder.clientId)?.email || ''}
-          entityType="service"
-          entityName={gmailReminder.clientName}
-          templateData={{
-            client_name: gmailReminder.clientName,
-            contact_person: clients.find((c) => c.id === gmailReminder.clientId)?.contactPerson || gmailReminder.clientName,
-            service_name: gmailReminder.serviceName,
-            renewal_date: formatDate(gmailReminder.renewalDate),
-            renewal_amount: formatCurrency(gmailReminder.amount),
-            billing_frequency: gmailReminder.frequency,
-            days_remaining: String(gmailReminder.daysRemaining),
-          }}
-        />
-      )}
+        const remClientInvoices = invoices.filter((i) => i.clientId === messagingReminder.clientId && i.status !== 'cancelled');
+
+        return (
+          <SendMessageModal
+            isOpen={!!messagingReminder}
+            onClose={() => setMessagingReminder(null)}
+            operationId="service_renewal_reminder"
+            initialTab={messagingTab}
+            lockedChannel={messagingTab}
+            recipientName={remClient?.contactPerson || messagingReminder.clientName}
+            recipientPhone={messagingReminder.clientWhatsapp || messagingReminder.clientPhone}
+            recipientEmail={remClient?.email || ''}
+            companySettings={companySettings}
+            clientInvoices={remClientInvoices}
+            clientServices={remClientServices}
+            data={{
+              client_name: messagingReminder.clientName,
+              company_name: remClient?.companyName || messagingReminder.clientName,
+              contact_person: remClient?.contactPerson || messagingReminder.clientName,
+              onboarding_date: remClient?.onboardingDate ? formatDate(remClient.onboardingDate) : '',
+              service_name: messagingReminder.serviceName,
+              renewal_date: formatDate(messagingReminder.renewalDate),
+              renewal_amount: formatCurrency(messagingReminder.amount),
+              billing_frequency: messagingReminder.frequency,
+              days_remaining: String(messagingReminder.daysRemaining),
+            }}
+          />
+        );
+      })()}
 
       {/* Renewal Call Modal */}
       {callingReminder && (

@@ -14,7 +14,6 @@ import {
   AlertTriangle,
   RefreshCw,
   MessageSquare,
-  IndianRupee,
   Sun,
   Moon,
   Palette,
@@ -52,7 +51,7 @@ interface SettingsModuleProps {
   invoices: Invoice[];
   payments: Payment[];
   onRefresh: () => Promise<void>;
-  initialTab?: 'company' | 'invoices' | 'templates' | 'notifications' | 'categories' | 'data' | 'security';
+  initialTab?: 'company' | 'templates' | 'notifications' | 'categories' | 'data' | 'security';
 }
 
 export const SettingsModule: React.FC<SettingsModuleProps> = ({
@@ -67,7 +66,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
 }) => {
   const { dbConnected, connectionStatusText, checkConnection, currentUser } = useAuth();
   const currentAdminEmail = currentUser?.email || (typeof window !== 'undefined' ? localStorage.getItem('wt_last_admin_email') : null) || DEFAULT_ADMIN_EMAIL;
-  const [activeTab, setActiveTab] = useState<'company' | 'invoices' | 'templates' | 'notifications' | 'categories' | 'data' | 'security'>(initialTab || 'company');
+  const [activeTab, setActiveTab] = useState<'company' | 'templates' | 'notifications' | 'categories' | 'data' | 'security'>(initialTab || 'company');
 
   useEffect(() => {
     if (initialTab) {
@@ -389,7 +388,6 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
               { id: 'company', label: 'Company Details', icon: Building2 },
               { id: 'templates', label: 'Message & WhatsApp Templates', icon: MessageSquare },
               { id: 'categories', label: 'Service Categories', icon: Briefcase },
-              { id: 'invoices', label: 'Invoice Settings', icon: IndianRupee },
               { id: 'notifications', label: 'Notification Settings', icon: Bell },
               { id: 'data', label: 'Google Firebase & Data Storage', icon: Database },
               { id: 'security', label: 'Security & Login', icon: ShieldCheck },
@@ -544,75 +542,6 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                 {saveSuccess && (
                   <span className="text-xs text-[#059669] font-medium flex items-center gap-1">
                     <CheckCircle2 className="w-4 h-4" /> Changes saved successfully!
-                  </span>
-                )}
-              </div>
-            </form>
-          )}
-
-          {activeTab === 'invoices' && (
-            <form onSubmit={handleSaveSettings} className="max-w-3xl space-y-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">Invoice Prefix *</label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.invoicePrefix}
-                    onChange={(e) => setFormData({ ...formData, invoicePrefix: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none font-mono"
-                  />
-                  <p className="text-[10px] text-[#64748B] mt-1">e.g. WT</p>
-                </div>
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">Financial Year Format *</label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.invoiceYearFormat}
-                    onChange={(e) => setFormData({ ...formData, invoiceYearFormat: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none font-mono"
-                  />
-                  <p className="text-[10px] text-[#64748B] mt-1">e.g. 2026-27</p>
-                </div>
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">Next Sequence Number</label>
-                  <input
-                    type="number"
-                    required
-                    value={formData.nextInvoiceNumber}
-                    onChange={(e) => setFormData({ ...formData, nextInvoiceNumber: Number(e.target.value) })}
-                    className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none font-mono"
-                  />
-                  <p className="text-[10px] text-[#64748B] mt-1">e.g. 1001</p>
-                </div>
-              </div>
-
-              <div className="p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0]">
-                <p className="text-xs text-[#64748B]">Next generated invoice number preview:</p>
-                <p className="text-base font-mono font-bold text-[#2563EB] mt-0.5">
-                  {formData.invoicePrefix}-{formData.invoiceYearFormat}-
-                  {formData.nextInvoiceNumber.toString().padStart(4, '0')}
-                </p>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Default Terms and Conditions</label>
-                <textarea
-                  rows={3}
-                  value={formData.invoiceTerms}
-                  onChange={(e) => setFormData({ ...formData, invoiceTerms: e.target.value })}
-                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
-                />
-              </div>
-
-              <div className="pt-4 flex items-center gap-3">
-                <Button type="submit" variant="primary" icon={<Save className="w-4 h-4" />} loading={saving}>
-                  Save Invoice Settings
-                </Button>
-                {saveSuccess && (
-                  <span className="text-xs text-[#059669] font-medium flex items-center gap-1">
-                    <CheckCircle2 className="w-4 h-4" /> Changes saved!
                   </span>
                 )}
               </div>

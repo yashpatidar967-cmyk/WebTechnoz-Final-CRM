@@ -7,8 +7,6 @@ import {
   Expense,
   Prospect,
   ProspectActivity,
-  Proposal,
-  MasterProposalTemplate,
   ServiceCategory,
   ActivityLog,
   CompanySettings,
@@ -61,7 +59,6 @@ export const INITIAL_DEMO_INVOICES: Invoice[] = [];
 export const INITIAL_DEMO_PAYMENTS: Payment[] = [];
 export const INITIAL_DEMO_EXPENSES: Expense[] = [];
 export const INITIAL_DEMO_PROSPECTS: Prospect[] = [];
-export const INITIAL_DEMO_PROPOSALS: Proposal[] = [];
 export const INITIAL_DEMO_ACTIVITY_LOGS: ActivityLog[] = [];
 
 /**
@@ -545,53 +542,6 @@ export class DemoDataAdapter implements ICRMRepository {
     await this.setStoreData('prospectActivities', all.filter(a => a.id !== id));
   }
 
-  // ================= PROPOSALS =================
-  async getProposals(): Promise<Proposal[]> {
-    return this.getStoreData<Proposal[]>('proposals', INITIAL_DEMO_PROPOSALS);
-  }
-
-  async getProposalById(id: string): Promise<Proposal | null> {
-    const list = await this.getProposals();
-    return list.find(p => p.id === id) || null;
-  }
-
-  async createProposal(proposal: Omit<Proposal, 'id' | 'createdAt' | 'updatedAt'>): Promise<Proposal> {
-    const list = await this.getProposals();
-    const now = new Date().toISOString();
-    const newProp = {
-      ...(proposal as any),
-      id: `prop_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      createdAt: now,
-      updatedAt: now,
-    } as Proposal;
-    list.unshift(newProp);
-    await this.setStoreData('proposals', list);
-    return newProp;
-  }
-
-  async updateProposal(id: string, updates: Partial<Proposal>): Promise<void> {
-    const list = await this.getProposals();
-    const idx = list.findIndex(p => p.id === id);
-    if (idx !== -1) {
-      list[idx] = { ...list[idx], ...updates, updatedAt: new Date().toISOString() };
-      await this.setStoreData('proposals', list);
-    }
-  }
-
-  async deleteProposal(id: string): Promise<void> {
-    const list = await this.getProposals();
-    const updated = list.filter(p => p.id !== id);
-    await this.setStoreData('proposals', updated);
-  }
-
-  async getMasterProposalTemplate(): Promise<MasterProposalTemplate | null> {
-    return this.getStoreData<MasterProposalTemplate | null>('masterProposalTemplate', null);
-  }
-
-  async saveMasterProposalTemplate(template: MasterProposalTemplate): Promise<void> {
-    await this.setStoreData('masterProposalTemplate', template);
-  }
-
   // ================= SERVICE CATEGORIES =================
   async getServiceCategories(): Promise<ServiceCategory[]> {
     return this.getStoreData<ServiceCategory[]>('serviceCategories', INITIAL_DEMO_CATEGORIES);
@@ -765,7 +715,6 @@ export class DemoDataAdapter implements ICRMRepository {
     await this.setStoreData('expenses', INITIAL_DEMO_EXPENSES);
     await this.setStoreData('prospects', INITIAL_DEMO_PROSPECTS);
     await this.setStoreData('prospectActivities', []);
-    await this.setStoreData('proposals', INITIAL_DEMO_PROPOSALS);
     await this.setStoreData('serviceCategories', INITIAL_DEMO_CATEGORIES);
     await this.setStoreData('companySettings', INITIAL_DEMO_SETTINGS);
     await this.setStoreData('activityLogs', INITIAL_DEMO_ACTIVITY_LOGS);
