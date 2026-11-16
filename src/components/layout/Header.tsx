@@ -103,7 +103,7 @@ export const Header: React.FC<HeaderProps> = ({
   const totalResults = matchingClients.length + matchingServices.length + matchingInvoices.length;
 
   return (
-    <header className="h-14 sm:h-16 bg-white dark:bg-[#0F172A] border-b border-[#E2E8F0] dark:border-[#1E293B] px-3 sm:px-4 md:px-6 flex items-center justify-between sticky top-0 z-30 shrink-0 transition-colors">
+    <header className="print:hidden h-14 sm:h-16 bg-white dark:bg-[#0F172A] border-b border-[#E2E8F0] dark:border-[#1E293B] px-3 sm:px-4 md:px-6 flex items-center justify-between sticky top-0 z-30 shrink-0 transition-colors">
       {/* Brand Title & Mobile Menu Toggle */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
         {onToggleMobileMenu && (

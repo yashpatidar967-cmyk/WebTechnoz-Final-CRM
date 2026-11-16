@@ -1,294 +1,793 @@
 import jsPDF from 'jspdf';
-import { Invoice, CompanySettings } from '../types';
-import { formatDate, formatCurrency } from './formatters';
+import { toJpeg } from 'html-to-image';
+import html2canvas from 'html2canvas';
+import { Invoice, CompanySettings, Client } from '../types';
+import { formatDate } from './formatters';
+
+export const WEBTECHNOZ_LOGO_URL = '/assets/aistudio/Webtechnoz_Logo_ba4ec1a1.png';
+export const WEBTECHNOZ_SIGNATURE_URL = '/assets/aistudio/signature__1__9d1effa1.png';
 
 const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
-  companyName: 'WebTechnoz Solutions',
-  tagline: 'Digital Agency & Web Development Services',
+  companyName: 'WebTechnoz',
+  tagline: 'Trusted Web Partner',
   email: 'contact@webtechnoz.com',
-  phone: '+91 98765 43210',
-  address: '102 Tech Park, Outer Ring Road, Bengaluru',
-  bankName: 'HDFC Bank',
-  accountNumber: '50200088991122',
-  ifscCode: 'HDFC0000123',
-  upiId: 'webtechnoz@hdfcbank',
+  phone: '+91 9527395604',
+  address: 'WebTechnoz Tech Park, Scheme No. 78, Vijay Nagar, Indore, MP - 452010',
+  bankName: 'IDFC FIRST Bank',
+  accountNumber: '10098792871',
+  ifscCode: 'IDFB0043141',
+  upiId: 'webtechnoz@ybl',
   invoicePrefix: 'WT',
-  invoiceYearFormat: 'YYYY',
+  invoiceYearFormat: '2026-27',
   nextInvoiceNumber: 1001,
-  defaultCurrency: '₹',
-  invoiceTerms: 'Payment due within 15 days of invoice issue date.',
-  reminderDaysOffsets: '7,3,1,0,-3,-7',
+  defaultCurrency: 'INR',
+  invoiceTerms: '1. Invoices are payable within 7 calendar days.\n2. Please mention Invoice # on wire transfers.\n3. GST exempt under Section 2(47) turnover threshold.',
+  reminderDaysOffsets: '30,7,1,0',
   updatedAt: new Date().toISOString(),
 };
 
-export function generateInvoicePDF(invoice: Invoice, rawSettings?: CompanySettings): jsPDF {
-  const settings: CompanySettings = { ...DEFAULT_COMPANY_SETTINGS, ...(rawSettings || {}) };
-  const doc = new jsPDF({
-    orientation: 'portrait',
-    unit: 'mm',
-    format: 'a4',
+let cachedInterFontEmbedCSS: string | null = null;
+const cachedImageDataUrls = new Map<string, string>();
+
+const blobToDataUrl = (blob: Blob): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Failed to convert blob to data URL'));
+      }
+    };
+    reader.onerror = () => reject(reader.error || new Error('FileReader error'));
+    reader.readAsDataURL(blob);
   });
 
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const margin = 18;
-  let y = margin;
+async function getAssetDataUrl(assetPath: string): Promise<string> {
+  const cached = cachedImageDataUrls.get(assetPath);
+  if (cached) return cached;
 
-  // Header background banner (clean white + subtle blue accent line)
-  doc.setFillColor(37, 99, 235); // #2563EB Primary Blue
-  doc.rect(margin, y, 6, 20, 'F');
-
-  // Company Brand
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(20);
-  doc.setTextColor(15, 23, 42); // #0F172A
-  doc.text(settings.companyName || 'WEBTECHNOZ', margin + 10, y + 7);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(100, 116, 139); // #64748B
-  doc.text(settings.tagline || 'Digital Agency & Web Development Services', margin + 10, y + 13);
-  doc.text(`${settings.email || ''} | ${settings.phone || ''}`, margin + 10, y + 18);
-
-  // Invoice Title & Status Badge on Right
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(22);
-  doc.setTextColor(37, 99, 235);
-  doc.text('INVOICE', pageWidth - margin, y + 8, { align: 'right' });
-
-  // Status pill
-  const statusUpper = invoice.status.toUpperCase().replace('_', ' ');
-  doc.setFontSize(10);
-  if (invoice.status === 'paid') {
-    doc.setTextColor(22, 101, 52); // green
-  } else if (invoice.status === 'overdue') {
-    doc.setTextColor(220, 38, 38); // red
-  } else {
-    doc.setTextColor(37, 99, 235); // blue
+  try {
+    const response = await fetch(assetPath);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const blob = await response.blob();
+    const dataUrl = await blobToDataUrl(blob);
+    cachedImageDataUrls.set(assetPath, dataUrl);
+    return dataUrl;
+  } catch {
+    return assetPath;
   }
-  doc.text(`Status: ${statusUpper}`, pageWidth - margin, y + 16, { align: 'right' });
-
-  y += 28;
-
-  // Divider line
-  doc.setDrawColor(226, 232, 240);
-  doc.setLineWidth(0.5);
-  doc.line(margin, y, pageWidth - margin, y);
-
-  y += 8;
-
-  // Invoice Details & Bill To (2 Columns)
-  const colWidth = (pageWidth - margin * 2) / 2;
-
-  // Left Column: Bill To
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(100, 116, 139);
-  doc.text('BILLED TO:', margin, y);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(12);
-  doc.setTextColor(15, 23, 42);
-  doc.text(invoice.clientName || 'Valued Client', margin, y + 6);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(71, 85, 105);
-  let billY = y + 11;
-  if (invoice.clientEmail) {
-    doc.text(invoice.clientEmail, margin, billY);
-    billY += 4.5;
-  }
-  if (invoice.clientAddress) {
-    const splitAddr = doc.splitTextToSize(invoice.clientAddress, colWidth - 8);
-    doc.text(splitAddr, margin, billY);
-    billY += splitAddr.length * 4.5;
-  }
-
-  // Right Column: Invoice Meta
-  const rightX = margin + colWidth + 10;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(100, 116, 139);
-  doc.text('INVOICE DETAILS:', rightX, y);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(15, 23, 42);
-
-  const metaRows = [
-    { label: 'Invoice No:', val: invoice.invoiceNumber },
-    { label: 'Issue Date:', val: formatDate(invoice.issueDate) },
-    { label: 'Due Date:', val: formatDate(invoice.dueDate) },
-    { label: 'Currency:', val: 'INR (₹)' },
-  ];
-
-  let metaY = y + 6;
-  metaRows.forEach(row => {
-    doc.setFont('helvetica', 'bold');
-    doc.text(row.label, rightX, metaY);
-    doc.setFont('helvetica', 'normal');
-    doc.text(row.val, rightX + 32, metaY);
-    metaY += 5;
-  });
-
-  y = Math.max(billY, metaY) + 6;
-
-  // Table Header
-  const tableX = margin;
-  const tableWidth = pageWidth - margin * 2;
-  const colDescWidth = tableWidth * 0.52;
-  const colQtyWidth = tableWidth * 0.12;
-  const colRateWidth = tableWidth * 0.18;
-  const colAmountWidth = tableWidth * 0.18;
-
-  doc.setFillColor(248, 250, 252); // #F8FAFC
-  doc.rect(tableX, y, tableWidth, 9, 'F');
-  doc.setDrawColor(226, 232, 240);
-  doc.rect(tableX, y, tableWidth, 9, 'S');
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.setTextColor(71, 85, 105);
-  doc.text('Description / Service Item', tableX + 4, y + 6);
-  doc.text('Qty', tableX + colDescWidth + colQtyWidth / 2, y + 6, { align: 'center' });
-  doc.text('Rate (₹)', tableX + colDescWidth + colQtyWidth + colRateWidth - 4, y + 6, { align: 'right' });
-  doc.text('Amount (₹)', tableX + tableWidth - 4, y + 6, { align: 'right' });
-
-  y += 9;
-
-  // Table Line Items
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-
-  invoice.items.forEach((item, index) => {
-    const itemHeight = 8;
-    if (index % 2 === 1) {
-      doc.setFillColor(253, 254, 255);
-      doc.rect(tableX, y, tableWidth, itemHeight, 'F');
-    }
-    doc.setDrawColor(241, 245, 249);
-    doc.line(tableX, y + itemHeight, tableX + tableWidth, y + itemHeight);
-
-    doc.setTextColor(15, 23, 42);
-    doc.text(item.description || `Item #${index + 1}`, tableX + 4, y + 5.5);
-    doc.text(String(item.quantity || 1), tableX + colDescWidth + colQtyWidth / 2, y + 5.5, { align: 'center' });
-    doc.text(item.unitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 }), tableX + colDescWidth + colQtyWidth + colRateWidth - 4, y + 5.5, { align: 'right' });
-    doc.text(item.total.toLocaleString('en-IN', { minimumFractionDigits: 2 }), tableX + tableWidth - 4, y + 5.5, { align: 'right' });
-
-    y += itemHeight;
-  });
-
-  y += 4;
-
-  // Totals Section on the Right
-  const summaryWidth = 80;
-  const summaryX = pageWidth - margin - summaryWidth;
-
-  const summaryRows = [
-    { label: 'Subtotal:', val: `₹${invoice.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
-  ];
-
-  if (invoice.discount > 0) {
-    summaryRows.push({
-      label: 'Discount:',
-      val: `-₹${invoice.discount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-    });
-  }
-
-  summaryRows.forEach(row => {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
-    doc.setTextColor(100, 116, 139);
-    doc.text(row.label, summaryX, y);
-    doc.setTextColor(15, 23, 42);
-    doc.text(row.val, pageWidth - margin - 4, y, { align: 'right' });
-    y += 5;
-  });
-
-  // Grand Total Box
-  doc.setFillColor(239, 246, 255); // #EFF6FF
-  doc.rect(summaryX - 4, y, summaryWidth + 4, 10, 'F');
-  doc.setDrawColor(37, 99, 235);
-  doc.rect(summaryX - 4, y, summaryWidth + 4, 10, 'S');
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.setTextColor(37, 99, 235);
-  doc.text('Grand Total:', summaryX, y + 6.5);
-  doc.text(`₹${invoice.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, pageWidth - margin - 4, y + 6.5, { align: 'right' });
-
-  y += 14;
-
-  if (invoice.amountPaid > 0) {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
-    doc.setTextColor(22, 101, 52);
-    doc.text('Amount Paid:', summaryX, y);
-    doc.text(`₹${invoice.amountPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, pageWidth - margin - 4, y, { align: 'right' });
-    y += 5;
-
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(220, 38, 38);
-    doc.text('Balance Due:', summaryX, y);
-    doc.text(`₹${invoice.balanceDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, pageWidth - margin - 4, y, { align: 'right' });
-    y += 8;
-  }
-
-  // Payment Details & Bank Information (Bottom Box)
-  y = Math.max(y + 4, 210);
-
-  doc.setFillColor(248, 250, 252);
-  doc.roundedRect(margin, y, pageWidth - margin * 2, 34, 2, 2, 'F');
-  doc.setDrawColor(226, 232, 240);
-  doc.roundedRect(margin, y, pageWidth - margin * 2, 34, 2, 2, 'S');
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.setTextColor(37, 99, 235);
-  doc.text('PAYMENT DETAILS & BANK TRANSFER', margin + 6, y + 7);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(71, 85, 105);
-
-  const bankY = y + 13;
-  doc.text(`Bank Name: ${settings.bankName || 'HDFC Bank'}`, margin + 6, bankY);
-  doc.text(`Account No: ${settings.accountNumber || '502000XXXXXXX'}`, margin + 6, bankY + 5);
-  doc.text(`IFSC Code: ${settings.ifscCode || 'HDFC0000XXX'}`, margin + 6, bankY + 10);
-  doc.text(`UPI ID: ${settings.upiId || 'webtechnoz@upi'}`, margin + 6, bankY + 15);
-
-  // Signatory Box on Right
-  const signX = pageWidth - margin - 55;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
-  doc.setTextColor(15, 23, 42);
-  doc.text(`For ${settings.companyName || 'WebTechnoz'}`, signX, y + 10);
-
-  doc.setDrawColor(203, 213, 225);
-  doc.line(signX, y + 26, signX + 45, y + 26);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.5);
-  doc.setTextColor(100, 116, 139);
-  doc.text('Authorized Signatory', signX + 8, y + 30);
-
-  // Terms and conditions footer
-  y += 38;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.5);
-  doc.setTextColor(148, 163, 184);
-  const termsText = invoice.terms || settings.invoiceTerms || 'Thank you for your business. Payment is due by the due date. For queries contact support@webtechnoz.com.';
-  doc.text(termsText, margin, y);
-
-  return doc;
 }
 
-export function generateInvoicePdfBlob(invoice: Invoice, settings?: CompanySettings): Blob {
-  const doc = generateInvoicePDF(invoice, settings);
+async function getInterFontEmbedCSS(): Promise<string> {
+  if (cachedInterFontEmbedCSS !== null) {
+    return cachedInterFontEmbedCSS;
+  }
+
+  const urlToDataUrlCache = new Map<string, Promise<string>>();
+  const fetchFontDataUrl = (resolvedUrl: string): Promise<string> => {
+    if (resolvedUrl.startsWith('data:')) {
+      return Promise.resolve(resolvedUrl);
+    }
+    const existing = urlToDataUrlCache.get(resolvedUrl);
+    if (existing) return existing;
+
+    const promise = fetch(resolvedUrl)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.blob();
+      })
+      .then((blob) => blobToDataUrl(blob));
+    urlToDataUrlCache.set(resolvedUrl, promise);
+    return promise;
+  };
+
+  interface FontFaceJob {
+    fontStyle: string;
+    fontWeight: string;
+    unicodeRange: string;
+    resolvedUrl: string;
+    format: string;
+  }
+
+  const jobs: FontFaceJob[] = [];
+
+  for (const sheet of Array.from(document.styleSheets)) {
+    let rules: CSSRuleList;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      continue;
+    }
+    if (!rules) continue;
+
+    const baseUrl = sheet.href || window.location.href;
+
+    for (const rule of Array.from(rules)) {
+      if (rule.type !== CSSRule.FONT_FACE_RULE) continue;
+      const fontRule = rule as CSSFontFaceRule;
+      const style = fontRule.style as unknown as CSSStyleDeclaration;
+      const fontFamily = (style.getPropertyValue('font-family') || '').replace(/['"]/g, '').trim();
+      if (fontFamily.toLowerCase() !== 'inter') continue;
+
+      const src = style.getPropertyValue('src') || '';
+      const woff2Match = src.match(/url\((['"]?)([^'")]+?\.woff2(?:\?[^'")]*)?)\1\)/i);
+      const dataMatch = src.match(/url\((['"]?)(data:[^'")]+)\1\)/i);
+      const fallbackMatch = src.match(/url\((['"]?)([^'")]+)\1\)/i);
+
+      const rawUrl = woff2Match?.[2] || dataMatch?.[2] || fallbackMatch?.[2];
+      if (!rawUrl) continue;
+
+      try {
+        const resolvedUrl = rawUrl.startsWith('data:')
+          ? rawUrl
+          : new URL(rawUrl, baseUrl).href;
+        jobs.push({
+          fontStyle: style.getPropertyValue('font-style') || 'normal',
+          fontWeight: style.getPropertyValue('font-weight') || '400',
+          unicodeRange: style.getPropertyValue('unicode-range') || '',
+          resolvedUrl,
+          format: woff2Match ? 'woff2' : rawUrl.includes('.woff') ? 'woff' : 'woff2',
+        });
+      } catch {
+        // Ignore invalid URL
+      }
+    }
+  }
+
+  const resolvedBlocks = await Promise.all(
+    jobs.map(async (job) => {
+      try {
+        const dataUrl = await fetchFontDataUrl(job.resolvedUrl);
+        return (
+          `@font-face {\n` +
+          `  font-family: 'Inter';\n` +
+          `  font-style: ${job.fontStyle};\n` +
+          `  font-weight: ${job.fontWeight};\n` +
+          `  src: url("${dataUrl}") format("${job.format}");\n` +
+          (job.unicodeRange ? `  unicode-range: ${job.unicodeRange};\n` : '') +
+          `}`
+        );
+      } catch {
+        return '';
+      }
+    })
+  );
+
+  const result = resolvedBlocks.filter(Boolean).join('\n');
+  if (result) {
+    cachedInterFontEmbedCSS = result;
+  }
+  return result;
+}
+
+function escapeHtml(text: string | number | undefined | null): string {
+  if (text === undefined || text === null) return '';
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatINRDecimal(amount: number | undefined | null): string {
+  const num = Number(amount) || 0;
+  return `₹${num.toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function resolveClientFromCache(clientId?: string): Client | undefined {
+  if (!clientId || typeof window === 'undefined') return undefined;
+  try {
+    const raw = localStorage.getItem('wt_cache_clients');
+    if (!raw) return undefined;
+    const list = JSON.parse(raw);
+    if (Array.isArray(list)) {
+      return list.find((c: Client) => c.id === clientId);
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+export function formatCompanyAddress(rawAddress?: string): string {
+  const cleaned = (rawAddress || '').trim();
+  if (!cleaned) return '';
+
+  // Ensure a clean line break right after "Budruk," so "Pune, Maharashtra, 411041" stays together on line 2
+  return cleaned
+    .replace(/\b(Budruk)\s*,?\s+(?=[A-Za-z])/i, '$1,\n')
+    .replace(/\n{2,}/g, '\n');
+}
+
+export function formatClientAddress(rawAddress?: string): string {
+  const cleaned = (rawAddress || '').trim();
+  if (!cleaned) return '';
+  if (cleaned.includes('\n')) return cleaned;
+
+  // For long single-line client addresses, wrap cleanly at a comma near the WebTechnoz standard line width (~54 chars)
+  if (cleaned.length > 56) {
+    const parts = cleaned.split(',').map((p) => p.trim()).filter(Boolean);
+    if (parts.length >= 2) {
+      let line1 = parts[0];
+      let splitIdx = 1;
+      while (
+        splitIdx < parts.length - 1 &&
+        (line1 + ', ' + parts[splitIdx]).length <= 56
+      ) {
+        line1 += ', ' + parts[splitIdx];
+        splitIdx++;
+      }
+      const line2 = parts.slice(splitIdx).join(', ');
+      if (line2) {
+        return `${line1},\n${line2}`;
+      }
+    }
+  }
+
+  return cleaned;
+}
+
+function getStatusBadgeStyle(status: Invoice['status']): {
+  label: string;
+  bg: string;
+  color: string;
+  border: string;
+} {
+  switch (status) {
+    case 'paid':
+      return {
+        label: 'PAID',
+        bg: '#ECFDF5',
+        color: '#065F46',
+        border: '#A7F3D0',
+      };
+    case 'partially_paid':
+      return {
+        label: 'PARTIALLY PAID',
+        bg: '#FFFBEB',
+        color: '#B45309',
+        border: '#FDE68A',
+      };
+    case 'overdue':
+      return {
+        label: 'OVERDUE',
+        bg: '#FEF2F2',
+        color: '#B91C1C',
+        border: '#FECACA',
+      };
+    case 'cancelled':
+      return {
+        label: 'CANCELLED',
+        bg: '#F3F4F6',
+        color: '#374151',
+        border: '#D1D5DB',
+      };
+    case 'draft':
+      return {
+        label: 'DRAFT',
+        bg: '#F3F4F6',
+        color: '#374151',
+        border: '#D1D5DB',
+      };
+    default:
+      return {
+        label: status.toUpperCase().replace(/_/g, ' '),
+        bg: '#FFF7ED',
+        color: '#C2410C',
+        border: '#FED7AA',
+      };
+  }
+}
+
+function buildInvoiceHtml(
+  invoice: Invoice,
+  settings: CompanySettings,
+  logoSrc: string,
+  signatureSrc: string,
+  client?: Client
+): string {
+  const resolvedClient = client || resolveClientFromCache(invoice.clientId);
+  const clientCompany = invoice.clientName || resolvedClient?.companyName || 'Valued Client';
+  const clientAddress = formatClientAddress(invoice.clientAddress || resolvedClient?.billingAddress);
+  const clientEmail = (invoice.clientEmail || resolvedClient?.email || '').trim();
+  const clientPhone = (resolvedClient?.phone || '').trim();
+
+  const companyName = (settings.companyName || 'WebTechnoz').trim();
+  const companyAddress = formatCompanyAddress(settings.address);
+  const companyEmail = (settings.email || '').trim();
+  const companyPhone = (settings.phone || '').trim();
+
+  const statusStyle = getStatusBadgeStyle(invoice.status);
+  const items = Array.isArray(invoice.items) && invoice.items.length > 0 ? invoice.items : [];
+  const rawTerms = (invoice.terms || settings.invoiceTerms || '').trim();
+  const termsLines = rawTerms
+    ? rawTerms
+        .split(/\r?\n|(?=\d+\.\s)/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
+
+  const subtotal = Number(invoice.subtotal) || 0;
+  const discount = Math.max(0, Number(invoice.discount) || 0);
+  const total = Number(invoice.total) || 0;
+  const amountPaid = Math.max(0, Number(invoice.amountPaid) || 0);
+  const balanceDue = Math.max(0, Number(invoice.balanceDue) || 0);
+
+  return `
+    <div style="
+      width: 794px;
+      min-height: 1123px;
+      height: 1123px;
+      box-sizing: border-box;
+      background: #FFFFFF;
+      color: #111111;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      font-variant-numeric: tabular-nums;
+    ">
+      <!-- Top Signature WebTechnoz Brand Bar (Orange + Charcoal) -->
+      <div style="height: 6px; width: 100%; background: #111111; display: flex; flex-shrink: 0;">
+        <div style="height: 100%; width: 34%; background: #F59315;"></div>
+      </div>
+
+      <!-- Main Page Inner Container -->
+      <div style="
+        flex: 1;
+        padding: 36px 46px 28px 46px;
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+      ">
+        <!-- Header: Bigger Logo + Formatted Company Address + Email & Phone on Left | INVOICE + Status on Right -->
+        <div style="
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 24px;
+          padding-bottom: 22px;
+          border-bottom: 1.5px solid #E2E8F0;
+        ">
+          <div style="max-width: 410px;">
+            <img
+              src="${escapeHtml(logoSrc)}"
+              alt="${escapeHtml(companyName)}"
+              style="height: 58px; width: auto; display: block; object-fit: contain; margin-bottom: 12px;"
+            />
+            ${
+              companyAddress
+                ? `<p style="margin: 0 0 6px 0; font-size: 11.5px; line-height: 1.55; color: #334155; font-weight: 500; white-space: pre-line;">${escapeHtml(companyAddress)}</p>`
+                : ''
+            }
+            ${
+              companyEmail
+                ? `<div style="margin: 0 0 2px 0; font-size: 11.5px; line-height: 1.45; color: #334155; font-weight: 500;">${escapeHtml(companyEmail)}</div>`
+                : ''
+            }
+            ${
+              companyPhone
+                ? `<div style="margin: 0; font-size: 11.5px; line-height: 1.45; color: #334155; font-weight: 500;">${escapeHtml(companyPhone)}</div>`
+                : ''
+            }
+          </div>
+
+          <div style="text-align: right; flex-shrink: 0; padding-top: 4px;">
+            <div style="
+              font-size: 30px;
+              font-weight: 800;
+              letter-spacing: -0.025em;
+              line-height: 1.05;
+              color: #111111;
+              margin: 0 0 6px 0;
+            ">INVOICE</div>
+            <div style="
+              font-size: 13.5px;
+              font-weight: 700;
+              color: #F59315;
+              letter-spacing: 0.02em;
+              margin-bottom: 10px;
+            ">#${escapeHtml(invoice.invoiceNumber)}</div>
+            <span style="
+              display: inline-block;
+              padding: 4px 12px;
+              font-size: 10px;
+              font-weight: 700;
+              letter-spacing: 0.08em;
+              border-radius: 6px;
+              background: ${statusStyle.bg};
+              color: ${statusStyle.color};
+              border: 1px solid ${statusStyle.border};
+            ">${escapeHtml(statusStyle.label)}</span>
+          </div>
+        </div>
+
+        <!-- Billing & Invoice Details Section -->
+        <div style="
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 28px;
+          margin-top: 22px;
+          margin-bottom: 24px;
+        ">
+          <!-- Bill To (Company Name + 2-Line Address + Email + Phone) -->
+          <div style="flex: 1; max-width: 390px;">
+            <div style="
+              font-size: 10px;
+              font-weight: 700;
+              text-transform: uppercase;
+              letter-spacing: 0.12em;
+              color: #F59315;
+              margin-bottom: 6px;
+            ">Bill To</div>
+            <div style="
+              font-size: 15.5px;
+              font-weight: 700;
+              color: #111111;
+              line-height: 1.35;
+              margin-bottom: 5px;
+            ">${escapeHtml(clientCompany)}</div>
+            ${
+              clientAddress
+                ? `<div style="font-size: 11.5px; color: #334155; font-weight: 500; line-height: 1.55; white-space: pre-line; margin-bottom: 6px;">${escapeHtml(clientAddress)}</div>`
+                : `<div style="font-size: 11.5px; color: #64748B; font-style: italic; margin-bottom: 6px;">Billing address not specified</div>`
+            }
+            ${
+              clientEmail
+                ? `<div style="font-size: 11.5px; color: #334155; font-weight: 500; line-height: 1.45; margin-bottom: 2px;">${escapeHtml(clientEmail)}</div>`
+                : ''
+            }
+            ${
+              clientPhone
+                ? `<div style="font-size: 11.5px; color: #334155; font-weight: 500; line-height: 1.45;">${escapeHtml(clientPhone)}</div>`
+                : ''
+            }
+          </div>
+
+          <!-- Invoice Metadata Card -->
+          <div style="
+            width: 256px;
+            flex-shrink: 0;
+            background: #F8FAFC;
+            border: 1px solid #E2E8F0;
+            border-radius: 10px;
+            padding: 14px 16px;
+            box-sizing: border-box;
+          ">
+            <div style="
+              font-size: 10px;
+              font-weight: 700;
+              text-transform: uppercase;
+              letter-spacing: 0.12em;
+              color: #475569;
+              margin-bottom: 8px;
+              padding-bottom: 6px;
+              border-bottom: 1px solid #E2E8F0;
+            ">Invoice Details</div>
+            <table style="width: 100%; border-collapse: collapse; font-size: 11.5px;">
+              <tr>
+                <td style="padding: 3.5px 0; color: #475569; font-weight: 500;">Invoice No</td>
+                <td style="padding: 3.5px 0; color: #111111; font-weight: 700; text-align: right;">${escapeHtml(invoice.invoiceNumber)}</td>
+              </tr>
+              <tr>
+                <td style="padding: 3.5px 0; color: #475569; font-weight: 500;">Issue Date</td>
+                <td style="padding: 3.5px 0; color: #111111; font-weight: 600; text-align: right;">${escapeHtml(formatDate(invoice.issueDate))}</td>
+              </tr>
+              <tr>
+                <td style="padding: 3.5px 0; color: #475569; font-weight: 500;">Due Date</td>
+                <td style="padding: 3.5px 0; color: #111111; font-weight: 600; text-align: right;">${escapeHtml(formatDate(invoice.dueDate))}</td>
+              </tr>
+              <tr>
+                <td style="padding: 3.5px 0; color: #475569; font-weight: 500;">Currency</td>
+                <td style="padding: 3.5px 0; color: #111111; font-weight: 600; text-align: right;">INR (₹)</td>
+              </tr>
+            </table>
+          </div>
+        </div>
+
+        <!-- Line Items Table -->
+        <div style="border: 1px solid #E2E8F0; border-radius: 10px; overflow: hidden;">
+          <table style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+            <thead>
+              <tr style="background: #F8FAFC; border-bottom: 2px solid #F59315;">
+                <th style="width: 54%; padding: 11px 15px; text-align: left; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #1E293B;">Description / Service</th>
+                <th style="width: 10%; padding: 11px 8px; text-align: center; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #1E293B;">Qty</th>
+                <th style="width: 18%; padding: 11px 15px; text-align: right; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #1E293B;">Rate</th>
+                <th style="width: 18%; padding: 11px 15px; text-align: right; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #1E293B;">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${items
+                .map(
+                  (item, index) => `
+                <tr style="background: ${index % 2 === 1 ? '#F8FAFC' : '#FFFFFF'}; border-bottom: ${index === items.length - 1 ? 'none' : '1px solid #E2E8F0'};">
+                  <td style="padding: 13px 15px; font-size: 12px; font-weight: 600; color: #111111; line-height: 1.5; word-break: break-word;">${escapeHtml(item.description || `Service Item #${index + 1}`)}</td>
+                  <td style="padding: 13px 8px; font-size: 12px; font-weight: 500; color: #334155; text-align: center;">${escapeHtml(item.quantity || 1)}</td>
+                  <td style="padding: 13px 15px; font-size: 12px; font-weight: 500; color: #334155; text-align: right; white-space: nowrap;">${escapeHtml(formatINRDecimal(item.unitPrice))}</td>
+                  <td style="padding: 13px 15px; font-size: 12.5px; font-weight: 700; color: #111111; text-align: right; white-space: nowrap;">${escapeHtml(formatINRDecimal(item.total))}</td>
+                </tr>
+              `
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Totals Breakdown -->
+        <div style="display: flex; justify-content: flex-end; margin-top: 18px;">
+          <div style="width: 288px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 5px 12px; font-size: 12px;">
+              <span style="color: #475569; font-weight: 500;">Subtotal</span>
+              <span style="color: #111111; font-weight: 600;">${escapeHtml(formatINRDecimal(subtotal))}</span>
+            </div>
+            ${
+              discount > 0
+                ? `<div style="display: flex; justify-content: space-between; align-items: center; padding: 5px 12px; font-size: 12px;">
+                    <span style="color: #475569; font-weight: 500;">Discount</span>
+                    <span style="color: #059669; font-weight: 600;">-${escapeHtml(formatINRDecimal(discount))}</span>
+                  </div>`
+                : ''
+            }
+            <div style="
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              margin-top: 6px;
+              padding: 11px 14px;
+              background: #FFF7ED;
+              border: 1px solid #FED7AA;
+              border-left: 4px solid #F59315;
+              border-radius: 8px;
+            ">
+              <span style="font-size: 13px; font-weight: 700; color: #111111;">Grand Total</span>
+              <span style="font-size: 15.5px; font-weight: 800; color: #111111;">${escapeHtml(formatINRDecimal(total))}</span>
+            </div>
+            ${
+              amountPaid > 0 || balanceDue > 0
+                ? `<div style="margin-top: 8px; padding: 0 12px;">
+                    ${
+                      amountPaid > 0
+                        ? `<div style="display: flex; justify-content: space-between; align-items: center; padding: 3px 0; font-size: 12px;">
+                            <span style="color: #047857; font-weight: 600;">Amount Paid</span>
+                            <span style="color: #047857; font-weight: 700;">${escapeHtml(formatINRDecimal(amountPaid))}</span>
+                          </div>`
+                        : ''
+                    }
+                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 3px 0; font-size: 12px;">
+                      <span style="color: ${balanceDue > 0 ? '#DC2626' : '#334155'}; font-weight: 700;">Balance Due</span>
+                      <span style="color: ${balanceDue > 0 ? '#DC2626' : '#334155'}; font-weight: 700;">${escapeHtml(formatINRDecimal(balanceDue))}</span>
+                    </div>
+                  </div>`
+                : ''
+            }
+          </div>
+        </div>
+
+        <!-- Payment Details & Authorized Signatory (flows tightly below Totals) -->
+        <div style="
+          margin-top: 28px;
+          display: flex;
+          justify-content: space-between;
+          align-items: stretch;
+          gap: 20px;
+          padding: 18px 22px;
+          background: #F8FAFC;
+          border: 1px solid #E2E8F0;
+          border-radius: 10px;
+        ">
+          <!-- Bank & UPI Transfer Details -->
+          <div style="flex: 1;">
+            <div style="
+              font-size: 10px;
+              font-weight: 700;
+              text-transform: uppercase;
+              letter-spacing: 0.12em;
+              color: #F59315;
+              margin-bottom: 8px;
+            ">Payment Details &amp; Bank Transfer</div>
+            <table style="border-collapse: collapse; font-size: 11.5px; line-height: 1.6;">
+              <tr>
+                <td style="padding: 2px 16px 2px 0; color: #475569; font-weight: 500;">Bank Name</td>
+                <td style="padding: 2px 0; color: #111111; font-weight: 700;">${escapeHtml(settings.bankName || '—')}</td>
+              </tr>
+              <tr>
+                <td style="padding: 2px 16px 2px 0; color: #475569; font-weight: 500;">Account No</td>
+                <td style="padding: 2px 0; color: #111111; font-weight: 700;">${escapeHtml(settings.accountNumber || '—')}</td>
+              </tr>
+              <tr>
+                <td style="padding: 2px 16px 2px 0; color: #475569; font-weight: 500;">IFSC Code</td>
+                <td style="padding: 2px 0; color: #111111; font-weight: 700;">${escapeHtml(settings.ifscCode || '—')}</td>
+              </tr>
+              <tr>
+                <td style="padding: 2px 16px 2px 0; color: #475569; font-weight: 500;">UPI ID</td>
+                <td style="padding: 2px 0; color: #111111; font-weight: 700;">${escapeHtml(settings.upiId || '—')}</td>
+              </tr>
+            </table>
+          </div>
+
+          <!-- Authorized Signatory -->
+          <div style="
+            width: 214px;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: flex-end;
+            text-align: right;
+            padding-left: 18px;
+            border-left: 1px solid #E2E8F0;
+          ">
+            <div style="font-size: 12px; font-weight: 700; color: #111111;">
+              For ${escapeHtml(companyName)}
+            </div>
+            <div style="height: 54px; display: flex; align-items: center; justify-content: flex-end; margin: 4px 0;">
+              <img
+                src="${escapeHtml(signatureSrc)}"
+                alt="Authorized Signatory"
+                style="height: 48px; width: auto; max-width: 155px; object-fit: contain; display: block;"
+              />
+            </div>
+            <div style="width: 160px; border-top: 1px solid #94A3B8; padding-top: 6px; font-size: 11px; font-weight: 600; color: #475569;">
+              Authorized Signatory
+            </div>
+          </div>
+        </div>
+
+        <!-- Terms & Conditions -->
+        ${
+          termsLines.length > 0
+            ? `<div style="margin-top: 18px; padding: 0 2px;">
+                <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #475569; margin-bottom: 5px;">Terms &amp; Conditions</div>
+                <div style="font-size: 11px; line-height: 1.65; color: #334155; font-weight: 500;">
+                  ${termsLines.map((line) => `<div>${escapeHtml(line)}</div>`).join('')}
+                </div>
+              </div>`
+            : ''
+        }
+
+        <!-- Pinned Bottom Footer -->
+        <div style="
+          margin-top: auto;
+          padding-top: 12px;
+          border-top: 1px solid #E2E8F0;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          font-size: 10.5px;
+          color: #475569;
+          font-weight: 500;
+        ">
+          <span><strong style="color: #111111; font-weight: 700;">${escapeHtml(companyName.toUpperCase())}</strong>${settings.tagline ? ` • ${escapeHtml(settings.tagline)}` : ''}</span>
+          <span>Thank you for your business.</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+export async function generateInvoicePDF(
+  invoice: Invoice,
+  rawSettings?: CompanySettings,
+  client?: Client
+): Promise<jsPDF> {
+  const settings: CompanySettings = { ...DEFAULT_COMPANY_SETTINGS, ...(rawSettings || {}) };
+
+  if (document.fonts && document.fonts.ready) {
+    await document.fonts.ready;
+  }
+
+  const [fontEmbedCSS, logoDataUrl, signatureDataUrl] = await Promise.all([
+    getInterFontEmbedCSS(),
+    getAssetDataUrl(WEBTECHNOZ_LOGO_URL),
+    getAssetDataUrl(WEBTECHNOZ_SIGNATURE_URL),
+  ]);
+
+  const PAGE_WIDTH_PX = 794;
+  const PAGE_HEIGHT_PX = 1123;
+
+  const offscreenStage = document.createElement('div');
+  offscreenStage.style.cssText = `
+    position: fixed;
+    top: 0;
+    left: -10000px;
+    width: ${PAGE_WIDTH_PX}px;
+    background: #FFFFFF;
+    z-index: -9999;
+    pointer-events: none;
+  `;
+  offscreenStage.innerHTML = buildInvoiceHtml(invoice, settings, logoDataUrl, signatureDataUrl, client);
+  document.body.appendChild(offscreenStage);
+
+  try {
+    const pageEl = offscreenStage.firstElementChild as HTMLElement;
+    const imgs = Array.from(pageEl.querySelectorAll('img'));
+    await Promise.all(
+      imgs.map(
+        (img) =>
+          img.complete
+            ? Promise.resolve()
+            : new Promise<void>((resolve) => {
+                img.onload = () => resolve();
+                img.onerror = () => resolve();
+              })
+      )
+    );
+
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    );
+
+    let imgData: string | null = null;
+    try {
+      imgData = await toJpeg(pageEl, {
+        quality: 0.98,
+        pixelRatio: 2.5,
+        backgroundColor: '#FFFFFF',
+        width: PAGE_WIDTH_PX,
+        height: PAGE_HEIGHT_PX,
+        cacheBust: false,
+        ...(fontEmbedCSS ? { fontEmbedCSS } : { skipFonts: true }),
+        style: {
+          transform: 'none',
+          margin: '0',
+        },
+      });
+    } catch (err) {
+      console.warn('Invoice html-to-image fallback to html2canvas:', err);
+    }
+
+    if (!imgData) {
+      const canvas = await html2canvas(pageEl, {
+        scale: 2.5,
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: '#FFFFFF',
+        logging: false,
+        width: PAGE_WIDTH_PX,
+        height: PAGE_HEIGHT_PX,
+        windowWidth: PAGE_WIDTH_PX,
+        windowHeight: PAGE_HEIGHT_PX,
+      });
+      imgData = canvas.toDataURL('image/jpeg', 0.98);
+    }
+
+    const pdf = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'a4',
+      compress: true,
+    });
+    pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+    return pdf;
+  } finally {
+    if (offscreenStage.parentNode) {
+      offscreenStage.parentNode.removeChild(offscreenStage);
+    }
+  }
+}
+
+export async function generateInvoicePdfBlob(
+  invoice: Invoice,
+  settings?: CompanySettings,
+  client?: Client
+): Promise<Blob> {
+  const doc = await generateInvoicePDF(invoice, settings, client);
   return doc.output('blob');
 }
 
-export function downloadInvoicePDF(invoice: Invoice, settings?: CompanySettings) {
-  const doc = generateInvoicePDF(invoice, settings);
+export async function downloadInvoicePDF(
+  invoice: Invoice,
+  settings?: CompanySettings,
+  client?: Client
+): Promise<void> {
+  const doc = await generateInvoicePDF(invoice, settings, client);
   const filename = `${invoice.invoiceNumber || 'Invoice'}_WebTechnoz.pdf`;
   doc.save(filename);
 }

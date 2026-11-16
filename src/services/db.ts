@@ -287,16 +287,24 @@ export async function renewClientService(
       if (targetService) {
         const todayStr = getTodayKolkata();
         const invNumber = `WT-REN-${Date.now().toString().slice(-4)}`;
+        const allClients = await getActiveRepository().getClients();
+        const targetClient = allClients.find((c) => c.id === targetService!.clientId);
 
         const newInv = await getActiveRepository().createInvoice({
           invoiceNumber: invNumber,
           clientId: targetService.clientId,
-          clientName: targetService.clientName,
+          clientName: targetClient?.companyName || targetService.clientName,
+          clientEmail: targetClient?.email || undefined,
+          clientAddress: targetClient?.billingAddress || undefined,
+          serviceId: targetService.id,
+          serviceIds: [targetService.id],
+          serviceRenewed: true,
           issueDate: todayStr,
           dueDate: todayStr,
           items: [
             {
               id: `item_${Date.now()}`,
+              serviceId: targetService.id,
               description: `Renewal: ${targetService.serviceName} (${targetService.billingFrequency || 'recurring'})`,
               quantity: targetService.quantity || 1,
               unitPrice: amount,
@@ -399,8 +407,383 @@ export async function getPayments(): Promise<Payment[]> {
   }
 }
 
-export async function recordPayment(payment: Omit<Payment, 'id' | 'createdAt'>): Promise<Payment> {
-  return await getActiveRepository().recordPayment(payment);
+export interface RenewedServiceSummary {
+  serviceId: string;
+  serviceName: string;
+  previousRenewalDate?: string;
+  nextRenewalDate: string;
+}
+
+export type RecordedPaymentResult = Payment & {
+  renewedServices?: RenewedServiceSummary[];
+};
+
+export function matchServicesForInvoice(
+  invoice: Invoice,
+  clientServices: ClientService[],
+  explicitTargetServiceId?: string
+): ClientService[] {
+  if (explicitTargetServiceId === '__none__') {
+    return [];
+  }
+
+  const recurringServices = clientServices.filter(
+    (s) => s.billingFrequency !== 'one-time' && s.status !== 'cancelled'
+  );
+
+  if (explicitTargetServiceId) {
+    const exact = recurringServices.find((s) => s.id === explicitTargetServiceId);
+    if (exact) return [exact];
+  }
+
+  const matchedMap = new Map<string, ClientService>();
+
+  // 1. Direct linkage via invoice / line item service IDs
+  const explicitIds = new Set<string>();
+  if (invoice.serviceId) explicitIds.add(invoice.serviceId);
+  (invoice.serviceIds || []).forEach((id) => {
+    if (id) explicitIds.add(id);
+  });
+  (invoice.items || []).forEach((item) => {
+    if (item.serviceId) explicitIds.add(item.serviceId);
+  });
+
+  for (const id of explicitIds) {
+    const found = recurringServices.find((s) => s.id === id);
+    if (found) matchedMap.set(found.id, found);
+  }
+
+  if (matchedMap.size > 0) {
+    return Array.from(matchedMap.values());
+  }
+
+  // 2. Smart description matching (handles edited, abbreviated, or older invoice descriptions)
+  if (Array.isArray(invoice.items)) {
+    for (const item of invoice.items) {
+      const desc = (item.description || '').trim();
+      const descLower = desc.toLowerCase();
+      if (!descLower) continue;
+
+      const renewalMatch = desc.match(/Renewal:\s*(\d{4}-\d{2}-\d{2})/i);
+      const hintedRenewalDate = renewalMatch?.[1];
+
+      const coreDesc = desc
+        .replace(/^Renewal:\s*/i, '')
+        .replace(/\s*\([^)]*\)\s*/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+
+      const candidates = recurringServices.filter((s) => {
+        const nameLower = (s.serviceName || '').toLowerCase().trim();
+        const domainLower = (s.domainName || '').toLowerCase().trim();
+        const emailProvLower = (s.emailProvider || '').toLowerCase().trim();
+
+        if (nameLower) {
+          if (
+            descLower === nameLower ||
+            descLower.startsWith(nameLower) ||
+            descLower.includes(nameLower) ||
+            (coreDesc.length >= 4 && nameLower.includes(coreDesc))
+          ) {
+            return true;
+          }
+
+          // Keyword token overlap (ignore tiny/generic words)
+          const stopWords = new Set(['and', 'for', 'the', 'with', 'service', 'services', 'plan', 'renewal', 'yearly', 'monthly', 'quarterly']);
+          const nameWords = nameLower.split(/[\s/&(),.-]+/).filter((w) => w.length >= 3 && !stopWords.has(w));
+          const descWords = new Set(descLower.split(/[\s/&(),.-]+/).filter((w) => w.length >= 3 && !stopWords.has(w)));
+          if (nameWords.some((w) => descWords.has(w))) {
+            return true;
+          }
+        }
+
+        if (domainLower && descLower.includes(domainLower)) return true;
+        if (emailProvLower && descLower.includes(emailProvLower)) return true;
+        return false;
+      });
+
+      if (candidates.length > 0) {
+        const exactDateMatch = hintedRenewalDate
+          ? candidates.find((c) => c.nextRenewalDate === hintedRenewalDate)
+          : undefined;
+        const dueDateMatch = invoice.dueDate
+          ? candidates.find((c) => c.nextRenewalDate === invoice.dueDate)
+          : undefined;
+        const priceMatch = candidates.find((c) => Number(c.price) === Number(item.total || invoice.total));
+        const bestMatch = exactDateMatch || dueDateMatch || priceMatch || candidates[0];
+        matchedMap.set(bestMatch.id, bestMatch);
+      }
+    }
+  }
+
+  if (matchedMap.size > 0) {
+    return Array.from(matchedMap.values());
+  }
+
+  // 3. Exact due date match (e.g. invoice created for service expiring on inv.dueDate)
+  if (invoice.dueDate) {
+    const dueMatches = recurringServices.filter((s) => s.nextRenewalDate === invoice.dueDate);
+    if (dueMatches.length === 1) {
+      return [dueMatches[0]];
+    }
+    if (dueMatches.length > 1) {
+      const priceMatch = dueMatches.find((s) => Number(s.price) === Number(invoice.total));
+      if (priceMatch) return [priceMatch];
+      return [dueMatches[0]];
+    }
+  }
+
+  // 4. Exact price match among client's recurring services
+  const priceMatches = recurringServices.filter((s) => Number(s.price) === Number(invoice.total));
+  if (priceMatches.length === 1) {
+    return [priceMatches[0]];
+  }
+
+  // 5. Sole active recurring service fallback for this client
+  if (recurringServices.length === 1) {
+    return [recurringServices[0]];
+  }
+
+  return [];
+}
+
+export async function advanceServicesForPaidInvoice(
+  invoiceId: string,
+  options?: { targetServiceId?: string; paidAmount?: number }
+): Promise<RenewedServiceSummary[]> {
+  const repo = getActiveRepository();
+  const renewedServices: RenewedServiceSummary[] = [];
+
+  const updatedInv = await repo.getInvoiceById(invoiceId);
+  if (!updatedInv) return renewedServices;
+
+  const isFullyPaid =
+    updatedInv.status === 'paid' || (updatedInv.balanceDue ?? 0) <= 0;
+  if (!isFullyPaid || updatedInv.serviceRenewed) {
+    return renewedServices;
+  }
+
+  const allServices = await repo.getClientServices();
+  const clientServices = allServices.filter((s) => s.clientId === updatedInv.clientId);
+  const matchedServices = matchServicesForInvoice(
+    updatedInv,
+    clientServices,
+    options?.targetServiceId
+  );
+
+  const todayStr = getTodayKolkata();
+  for (const srv of matchedServices) {
+    if (srv.billingFrequency === 'one-time' || srv.status === 'cancelled') continue;
+
+    const baseDate = srv.nextRenewalDate || updatedInv.dueDate || todayStr;
+    let nextDate = computeNextRenewalDate(baseDate, srv.billingFrequency);
+
+    if (nextDate && nextDate !== baseDate) {
+      let guard = 0;
+      while (nextDate <= todayStr && guard < 24) {
+        const stepped = computeNextRenewalDate(nextDate, srv.billingFrequency);
+        if (!stepped || stepped === nextDate) break;
+        nextDate = stepped;
+        guard++;
+      }
+
+      if (nextDate !== srv.nextRenewalDate) {
+        await repo.renewClientService(
+          srv.id,
+          nextDate,
+          updatedInv.total || options?.paidAmount || srv.price,
+          `Auto-renewed upon payment of Invoice ${updatedInv.invoiceNumber}`
+        );
+        renewedServices.push({
+          serviceId: srv.id,
+          serviceName: srv.serviceName,
+          previousRenewalDate: srv.nextRenewalDate,
+          nextRenewalDate: nextDate,
+        });
+      }
+    }
+  }
+
+  if (renewedServices.length > 0) {
+    await repo.updateInvoice(updatedInv.id, {
+      serviceRenewed: true,
+      serviceId: renewedServices[0].serviceId,
+      serviceIds: renewedServices.map((r) => r.serviceId),
+      renewedServiceSnapshots: renewedServices.map((r) => ({
+        serviceId: r.serviceId,
+        previousRenewalDate: r.previousRenewalDate || '',
+        newRenewalDate: r.nextRenewalDate,
+      })),
+    });
+  }
+
+  return renewedServices;
+}
+
+export interface InvoiceStatusChangeResult {
+  newStatus: Invoice['status'];
+  addedRevenue: number;
+  revertedRevenue: number;
+  renewedServices: RenewedServiceSummary[];
+}
+
+export async function changeInvoiceStatus(
+  invoice: Invoice,
+  newStatus: Invoice['status']
+): Promise<InvoiceStatusChangeResult> {
+  const repo = getActiveRepository();
+  const prevStatus = invoice.status;
+
+  if (newStatus === 'paid') {
+    const remaining = Math.max(0, (invoice.total || 0) - (invoice.amountPaid || 0));
+    if (remaining > 0) {
+      const paymentRes = await recordPayment({
+        invoiceId: invoice.id,
+        invoiceNumber: invoice.invoiceNumber,
+        clientId: invoice.clientId,
+        clientName: invoice.clientName,
+        amount: remaining,
+        paymentDate: getTodayKolkata(),
+        paymentMethod: 'bank_transfer',
+        notes: `Marked as paid from invoice status (${prevStatus} → paid)`,
+        type: 'payment',
+      });
+      return {
+        newStatus: 'paid',
+        addedRevenue: remaining,
+        revertedRevenue: 0,
+        renewedServices: paymentRes.renewedServices || [],
+      };
+    } else {
+      await repo.updateInvoice(invoice.id, {
+        status: 'paid',
+        balanceDue: 0,
+      });
+      const renewedServices = await advanceServicesForPaidInvoice(invoice.id, {
+        paidAmount: invoice.amountPaid || invoice.total,
+      });
+      return {
+        newStatus: 'paid',
+        addedRevenue: 0,
+        revertedRevenue: 0,
+        renewedServices,
+      };
+    }
+  }
+
+  // If reverting away from paid or partially_paid (or if payments exist on this invoice),
+  // remove recorded payment entries so Revenue & Profit immediately subtract that amount.
+  let revertedRevenue = 0;
+  if (
+    prevStatus === 'paid' ||
+    prevStatus === 'partially_paid' ||
+    (invoice.amountPaid || 0) > 0
+  ) {
+    const allPayments = await repo.getPayments();
+    const linkedPayments = allPayments.filter(
+      (p) =>
+        p.invoiceId === invoice.id ||
+        (invoice.invoiceNumber && p.invoiceNumber === invoice.invoiceNumber)
+    );
+
+    if (linkedPayments.length > 0) {
+      for (const p of linkedPayments) {
+        revertedRevenue += p.type === 'refund' ? -p.amount : p.amount;
+        await repo.deletePayment(p.id);
+      }
+    } else {
+      revertedRevenue = invoice.amountPaid || 0;
+    }
+
+    // Restore any service renewal dates that were auto-advanced when this invoice was paid
+    if (invoice.renewedServiceSnapshots && invoice.renewedServiceSnapshots.length > 0) {
+      try {
+        const allServices = await repo.getClientServices();
+        for (const snap of invoice.renewedServiceSnapshots) {
+          const srv = allServices.find((s) => s.id === snap.serviceId);
+          if (
+            srv &&
+            snap.previousRenewalDate &&
+            srv.nextRenewalDate === snap.newRenewalDate
+          ) {
+            await repo.updateClientService(srv.id, {
+              nextRenewalDate: snap.previousRenewalDate,
+              serviceName: srv.serviceName,
+              clientId: srv.clientId,
+              clientName: srv.clientName,
+            });
+          }
+        }
+      } catch (err) {
+        console.warn('Could not revert service renewal snapshot:', err);
+      }
+    }
+
+    await repo.updateInvoice(invoice.id, {
+      status: newStatus,
+      amountPaid: 0,
+      balanceDue: newStatus === 'cancelled' ? 0 : invoice.total || 0,
+      serviceRenewed: false,
+      renewedServiceSnapshots: [],
+    });
+
+    if (revertedRevenue > 0) {
+      await repo.logActivity({
+        clientId: invoice.clientId,
+        clientName: invoice.clientName,
+        actionType: 'invoice_updated',
+        description: `Invoice ${invoice.invoiceNumber} status reverted (${prevStatus} → ${newStatus}); ₹${revertedRevenue.toLocaleString('en-IN')} deducted from revenue & profit.`,
+      });
+    }
+
+    return {
+      newStatus,
+      addedRevenue: 0,
+      revertedRevenue: Math.max(0, revertedRevenue),
+      renewedServices: [],
+    };
+  }
+
+  // Transition between non-paid statuses (draft, sent, overdue, cancelled)
+  await repo.updateInvoice(invoice.id, {
+    status: newStatus,
+    balanceDue:
+      newStatus === 'cancelled'
+        ? 0
+        : Math.max(0, (invoice.total || 0) - (invoice.amountPaid || 0)),
+  });
+
+  return {
+    newStatus,
+    addedRevenue: 0,
+    revertedRevenue: 0,
+    renewedServices: [],
+  };
+}
+
+export async function recordPayment(
+  payment: Omit<Payment, 'id' | 'createdAt'>,
+  options?: { targetServiceId?: string }
+): Promise<RecordedPaymentResult> {
+  const repo = getActiveRepository();
+  const createdPayment = await repo.recordPayment(payment);
+  let renewedServices: RenewedServiceSummary[] = [];
+
+  if (payment.type !== 'refund' && payment.invoiceId) {
+    try {
+      renewedServices = await advanceServicesForPaidInvoice(payment.invoiceId, {
+        targetServiceId: options?.targetServiceId,
+        paidAmount: payment.amount,
+      });
+    } catch (autoRenewErr) {
+      console.warn('Auto-renewal on payment note:', autoRenewErr);
+    }
+  }
+
+  return renewedServices.length > 0
+    ? { ...createdPayment, renewedServices }
+    : createdPayment;
 }
 
 export async function recordRefund(payment: Omit<Payment, 'id' | 'createdAt'>): Promise<Payment> {

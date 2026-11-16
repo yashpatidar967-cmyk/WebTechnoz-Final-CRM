@@ -250,9 +250,9 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
   };
 
   // Auto-generate and attach CRM invoice PDF
-  const autoAttachCrmInvoice = (inv: Invoice) => {
+  const autoAttachCrmInvoice = async (inv: Invoice) => {
     try {
-      const blob = generateInvoicePdfBlob(inv, companySettings);
+      const blob = await generateInvoicePdfBlob(inv, companySettings);
       const safeClient = (inv.clientName || 'Client').replace(/[^a-zA-Z0-9_-]/g, '_');
       const filename = `${inv.invoiceNumber || 'Invoice'}_${safeClient}.pdf`;
 

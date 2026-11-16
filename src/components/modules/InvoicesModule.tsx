@@ -21,17 +21,32 @@ import {
   Mail,
 } from 'lucide-react';
 import { Client, ClientService, Invoice, InvoiceLineItem, Payment, PaymentMethod, CompanySettings, InvoiceStatus } from '../../types';
-import { formatCurrency, formatDate, getTodayKolkata, calculateDaysRemaining } from '../../utils/formatters';
-import { downloadInvoicePDF, generateInvoicePDF } from '../../utils/pdfGenerator';
+import { formatCurrency, formatDate, getTodayKolkata, calculateDaysRemaining, computeNextRenewalDate } from '../../utils/formatters';
+import {
+  downloadInvoicePDF,
+  formatClientAddress,
+  formatCompanyAddress,
+  WEBTECHNOZ_LOGO_URL,
+  WEBTECHNOZ_SIGNATURE_URL,
+} from '../../utils/pdfGenerator';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
 import { SendMessageModal } from '../ui/SendMessageModal';
 import { GmailIcon, WhatsAppIcon } from '../ui/BrandIcons';
-import { createInvoice, updateInvoice, recordPayment, deleteInvoice } from '../../services/db';
+import {
+  createInvoice,
+  updateInvoice,
+  recordPayment,
+  deleteInvoice,
+  advanceServicesForPaidInvoice,
+  matchServicesForInvoice,
+  changeInvoiceStatus,
+} from '../../services/db';
 
 interface InvoicesModuleProps {
   clients: Client[];
+  services?: ClientService[];
   invoices: Invoice[];
   payments: Payment[];
   companySettings: CompanySettings;
@@ -42,10 +57,12 @@ interface InvoicesModuleProps {
   isOpenCreateModal?: boolean;
   onCloseCreateModal?: () => void;
   prefillInvoiceForPayment?: Invoice | null;
+  onClosePaymentModal?: () => void;
 }
 
 export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
   clients,
+  services = [],
   invoices,
   payments,
   companySettings,
@@ -56,6 +73,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
   isOpenCreateModal,
   onCloseCreateModal,
   prefillInvoiceForPayment,
+  onClosePaymentModal,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | InvoiceStatus>('all');
@@ -71,6 +89,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
   const [isDeletingInvoice, setIsDeletingInvoice] = useState(false);
   const [isEditInvoiceOpen, setIsEditInvoiceOpen] = useState(false);
   const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null);
+  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
   const [actionFeedback, setActionFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   // Send Message (WhatsApp or Email) modal state
@@ -88,6 +107,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
     d.setDate(d.getDate() + 7);
     return d.toISOString().slice(0, 10);
   });
+  const [isOneTimePrefill, setIsOneTimePrefill] = useState(false);
   const [discount, setDiscount] = useState('0');
   const [invoiceStatus, setInvoiceStatus] = useState<InvoiceStatus>('sent');
   const [notes, setNotes] = useState('Thank you for choosing WebTechnoz.');
@@ -106,6 +126,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
   const [targetInvoiceForPayment, setTargetInvoiceForPayment] = useState<Invoice | null>(
     prefillInvoiceForPayment || null
   );
+  const [selectedServiceIdToRenew, setSelectedServiceIdToRenew] = useState<string>('');
   const [paymentAmount, setPaymentAmount] = useState<string>('0');
   const [paymentDate, setPaymentDate] = useState(getTodayKolkata());
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('upi');
@@ -121,21 +142,36 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
         const qty = prefillService.quantity && prefillService.quantity > 0 ? prefillService.quantity : 1;
         const total = prefillService.price || 0;
         const up = prefillService.unitPrice !== undefined ? prefillService.unitPrice : (qty > 0 ? total / qty : total);
+        const isOneTime = prefillService.billingFrequency === 'one-time';
+        const formattedFrequency = prefillService.billingFrequency
+          ? prefillService.billingFrequency.charAt(0).toUpperCase() + prefillService.billingFrequency.slice(1)
+          : '';
+        const scheduleSuffix =
+          !isOneTime && formattedFrequency
+            ? ` (${formattedFrequency}${
+                prefillService.nextRenewalDate ? ` - Renewal: ${prefillService.nextRenewalDate}` : ''
+              })`
+            : '';
         setLineItems([
           {
             id: 'item_1',
-            description: `${prefillService.serviceName}${qty > 1 ? ` (Qty: ${qty})` : ''} (${prefillService.billingFrequency}${
-              prefillService.nextRenewalDate ? ` - Next Renewal: ${prefillService.nextRenewalDate}` : ''
-            })`,
+            serviceId: prefillService.id,
+            description: `${prefillService.serviceName}${scheduleSuffix}`,
             quantity: qty,
             unitPrice: up,
             total: total,
           },
         ]);
-        setIssueDate(getTodayKolkata());
-        if (prefillService.nextRenewalDate) {
+        const today = getTodayKolkata();
+        setIsOneTimePrefill(isOneTime);
+        setIssueDate(today);
+        if (isOneTime) {
+          setDueDate(today);
+        } else if (prefillService.nextRenewalDate) {
           setDueDate(prefillService.nextRenewalDate);
         }
+      } else {
+        setIsOneTimePrefill(false);
       }
       setIsCreateOpen(true);
     }
@@ -145,9 +181,15 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
     if (prefillInvoiceForPayment) {
       setTargetInvoiceForPayment(prefillInvoiceForPayment);
       setPaymentAmount(String(prefillInvoiceForPayment.balanceDue || prefillInvoiceForPayment.total));
+      setPaymentDate(getTodayKolkata());
+      const clientServices = services.filter((s) => s.clientId === prefillInvoiceForPayment.clientId);
+      const matched = !prefillInvoiceForPayment.serviceRenewed
+        ? matchServicesForInvoice(prefillInvoiceForPayment, clientServices)
+        : [];
+      setSelectedServiceIdToRenew(matched[0]?.id || '');
       setIsRecordPaymentOpen(true);
     }
-  }, [prefillInvoiceForPayment]);
+  }, [prefillInvoiceForPayment, services]);
 
   const subtotal = lineItems.reduce((sum, item) => sum + (item.total || 0), 0);
   const discountVal = Math.max(0, Number(discount) || 0);
@@ -193,13 +235,22 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
     try {
       setSubmitting(true);
+      const linkedServiceIds = Array.from(
+        new Set(
+          lineItems
+            .map((item) => item.serviceId)
+            .filter((id): id is string => Boolean(id))
+        )
+      );
       const created = await createInvoice({
         clientId: client.id,
         clientName: client.companyName,
         clientEmail: client.email,
         clientAddress: client.billingAddress,
+        serviceId: linkedServiceIds[0],
+        serviceIds: linkedServiceIds.length > 0 ? linkedServiceIds : undefined,
         issueDate,
-        dueDate,
+        dueDate: isOneTimePrefill ? issueDate : dueDate,
         items: lineItems,
         subtotal,
         discount: discountVal,
@@ -211,6 +262,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
       await onRefresh();
       setIsCreateOpen(false);
+      setIsOneTimePrefill(false);
       if (onCloseCreateModal) onCloseCreateModal();
       // Auto-open email template modal with the newly generated invoice auto-attached!
       setMessagingInvoice({ invoice: created, channel: 'email', operationId: 'invoice_new' });
@@ -238,6 +290,9 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
     setPaymentMethod('upi');
     setTxnRef('');
     setPaymentNotes('');
+    const clientServices = services.filter((s) => s.clientId === inv.clientId);
+    const matched = !inv.serviceRenewed ? matchServicesForInvoice(inv, clientServices) : [];
+    setSelectedServiceIdToRenew(matched[0]?.id || '');
     setIsRecordPaymentOpen(true);
   };
 
@@ -257,27 +312,40 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
     try {
       setSubmitting(true);
-      const createdPayment = await recordPayment({
-        invoiceId: targetInvoiceForPayment.id,
-        invoiceNumber: targetInvoiceForPayment.invoiceNumber,
-        clientId: targetInvoiceForPayment.clientId,
-        clientName: targetInvoiceForPayment.clientName,
-        amount: amt,
-        paymentDate,
-        paymentMethod,
-        transactionReference: txnRef.trim() || undefined,
-        notes: paymentNotes.trim() || undefined,
-        type: 'payment',
-      });
+      const createdPayment = await recordPayment(
+        {
+          invoiceId: targetInvoiceForPayment.id,
+          invoiceNumber: targetInvoiceForPayment.invoiceNumber,
+          clientId: targetInvoiceForPayment.clientId,
+          clientName: targetInvoiceForPayment.clientName,
+          amount: amt,
+          paymentDate,
+          paymentMethod,
+          transactionReference: txnRef.trim() || undefined,
+          notes: paymentNotes.trim() || undefined,
+          type: 'payment',
+        },
+        {
+          targetServiceId: selectedServiceIdToRenew || undefined,
+        }
+      );
 
       await onRefresh();
       setIsRecordPaymentOpen(false);
+      setSelectedServiceIdToRenew('');
+      if (onClosePaymentModal) onClosePaymentModal();
       setReceiptToMessage({ payment: createdPayment, invoice: targetInvoiceForPayment });
+      const renewalNote =
+        createdPayment.renewedServices && createdPayment.renewedServices.length > 0
+          ? ` Next renewal scheduled: ${createdPayment.renewedServices
+              .map((r) => `${r.serviceName} (${formatDate(r.nextRenewalDate)})`)
+              .join(', ')}.`
+          : '';
       setActionFeedback({
         type: 'success',
-        message: `Payment of ₹${amt} recorded successfully for ${targetInvoiceForPayment.invoiceNumber}.`,
+        message: `Payment of ₹${amt} recorded successfully for ${targetInvoiceForPayment.invoiceNumber}.${renewalNote}`,
       });
-      setTimeout(() => setActionFeedback(null), 4000);
+      setTimeout(() => setActionFeedback(null), 5000);
     } catch (error) {
       console.error('Failed to record payment:', error);
       setActionFeedback({
@@ -341,6 +409,43 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
     }
   };
 
+  const handleQuickStatusChange = async (inv: Invoice, nextStatus: InvoiceStatus) => {
+    if (inv.status === nextStatus) return;
+    try {
+      setUpdatingStatusId(inv.id);
+      const res = await changeInvoiceStatus(inv, nextStatus);
+      await onRefresh();
+
+      let message = `Invoice ${inv.invoiceNumber} status updated to ${nextStatus.replace('_', ' ')}.`;
+      if (nextStatus === 'paid') {
+        const renewalNote =
+          res.renewedServices.length > 0
+            ? ` Next renewal scheduled: ${res.renewedServices
+                .map((r) => `${r.serviceName} (${formatDate(r.nextRenewalDate)})`)
+                .join(', ')}.`
+            : '';
+        message =
+          res.addedRevenue > 0
+            ? `Invoice ${inv.invoiceNumber} marked as Paid. ₹${res.addedRevenue.toLocaleString('en-IN')} added to revenue & profit.${renewalNote}`
+            : `Invoice ${inv.invoiceNumber} marked as Paid.${renewalNote}`;
+      } else if (res.revertedRevenue > 0) {
+        message = `Invoice ${inv.invoiceNumber} reverted to ${nextStatus.replace('_', ' ')}. ₹${res.revertedRevenue.toLocaleString('en-IN')} deducted from revenue & profit.`;
+      }
+
+      setActionFeedback({ type: 'success', message });
+      setTimeout(() => setActionFeedback(null), 5000);
+    } catch (error: any) {
+      console.error('Failed to change invoice status:', error);
+      setActionFeedback({
+        type: 'error',
+        message: error?.message || 'Error updating invoice status.',
+      });
+      setTimeout(() => setActionFeedback(null), 5000);
+    } finally {
+      setUpdatingStatusId(null);
+    }
+  };
+
   const handleOpenEditInvoice = (inv: Invoice) => {
     setEditingInvoice(JSON.parse(JSON.stringify(inv)));
     setIsEditInvoiceOpen(true);
@@ -351,15 +456,69 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
     if (!editingInvoice) return;
     try {
       setSubmitting(true);
+      const originalInv = invoices.find((i) => i.id === editingInvoice.id);
       const subtotal = editingInvoice.items.reduce((sum, item) => sum + (item.total || 0), 0);
       const disc = Math.max(0, Number(editingInvoice.discount) || 0);
       const total = Math.max(0, subtotal - disc);
       const amountPaid = editingInvoice.amountPaid || 0;
       const balanceDue = Math.max(0, total - amountPaid);
+      const prevStatus = originalInv?.status || editingInvoice.status;
+      const requestedStatus = editingInvoice.status;
+      const statusExplicitlyChanged = requestedStatus !== prevStatus;
+
+      if (statusExplicitlyChanged) {
+        await updateInvoice(editingInvoice.id, {
+          issueDate: editingInvoice.issueDate,
+          dueDate: editingInvoice.dueDate,
+          items: editingInvoice.items,
+          subtotal,
+          discount: disc,
+          total,
+          notes: editingInvoice.notes,
+          terms: editingInvoice.terms,
+        });
+
+        const statusRes = await changeInvoiceStatus(
+          {
+            ...(originalInv || editingInvoice),
+            ...editingInvoice,
+            total,
+            amountPaid,
+            balanceDue,
+            status: prevStatus,
+          },
+          requestedStatus
+        );
+
+        await onRefresh();
+        setIsEditInvoiceOpen(false);
+        setEditingInvoice(null);
+
+        let feedbackMsg = `Invoice ${editingInvoice.invoiceNumber} updated successfully!`;
+        if (requestedStatus === 'paid') {
+          const renewalNote =
+            statusRes.renewedServices.length > 0
+              ? ` Next renewal scheduled: ${statusRes.renewedServices
+                  .map((r) => `${r.serviceName} (${formatDate(r.nextRenewalDate)})`)
+                  .join(', ')}.`
+              : '';
+          feedbackMsg =
+            statusRes.addedRevenue > 0
+              ? `Invoice ${editingInvoice.invoiceNumber} updated & marked Paid. ₹${statusRes.addedRevenue.toLocaleString('en-IN')} added to revenue & profit.${renewalNote}`
+              : `Invoice ${editingInvoice.invoiceNumber} updated & marked Paid.${renewalNote}`;
+        } else if (statusRes.revertedRevenue > 0) {
+          feedbackMsg = `Invoice ${editingInvoice.invoiceNumber} reverted to ${requestedStatus.replace('_', ' ')}. ₹${statusRes.revertedRevenue.toLocaleString('en-IN')} deducted from revenue & profit.`;
+        }
+
+        setActionFeedback({ type: 'success', message: feedbackMsg });
+        setTimeout(() => setActionFeedback(null), 5000);
+        return;
+      }
+
       let status = editingInvoice.status;
-      if (balanceDue <= 0 && total > 0) {
+      if (balanceDue <= 0 && total > 0 && status !== 'cancelled') {
         status = 'paid';
-      } else if (amountPaid > 0) {
+      } else if (amountPaid > 0 && status !== 'cancelled') {
         status = 'partially_paid';
       }
 
@@ -370,18 +529,30 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
         subtotal,
         discount: disc,
         total,
-        balanceDue,
+        balanceDue: status === 'cancelled' ? 0 : balanceDue,
         status,
         notes: editingInvoice.notes,
         terms: editingInvoice.terms,
       });
+
+      let renewalNote = '';
+      if (status === 'paid' && !editingInvoice.serviceRenewed) {
+        const renewed = await advanceServicesForPaidInvoice(editingInvoice.id, {
+          paidAmount: amountPaid,
+        });
+        if (renewed.length > 0) {
+          renewalNote = ` Next renewal scheduled: ${renewed
+            .map((r) => `${r.serviceName} (${formatDate(r.nextRenewalDate)})`)
+            .join(', ')}.`;
+        }
+      }
 
       await onRefresh();
       setIsEditInvoiceOpen(false);
       setEditingInvoice(null);
       setActionFeedback({
         type: 'success',
-        message: `Invoice ${editingInvoice.invoiceNumber} updated successfully!`,
+        message: `Invoice ${editingInvoice.invoiceNumber} updated successfully!${renewalNote}`,
       });
       setTimeout(() => setActionFeedback(null), 4000);
     } catch (error: any) {
@@ -435,9 +606,11 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
   };
 
   const filteredInvoices = invoices.filter((inv) => {
+    const q = searchQuery.toLowerCase();
     const matchesSearch =
-      inv.invoiceNumber?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      inv.clientName?.toLowerCase().includes(searchQuery.toLowerCase());
+      inv.invoiceNumber?.toLowerCase().includes(q) ||
+      inv.clientName?.toLowerCase().includes(q) ||
+      inv.items?.some((item) => item.description?.toLowerCase().includes(q));
     const matchesStatus = statusFilter === 'all' ? true : inv.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
@@ -475,7 +648,17 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
             variant="primary"
             icon={<Plus className="w-4 h-4" />}
             onClick={() => {
+              setIsOneTimePrefill(false);
               if (clients.length > 0) setClientId(clients[0].id);
+              setLineItems([
+                {
+                  id: 'item_1',
+                  description: 'Website Development & Maintenance Contract',
+                  quantity: 1,
+                  unitPrice: 25000,
+                  total: 25000,
+                },
+              ]);
               setIsCreateOpen(true);
             }}
           >
@@ -525,8 +708,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                 <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
                   <th className="py-3 px-4 font-semibold">Invoice #</th>
                   <th className="py-3 px-4 font-semibold">Client Name</th>
-                  <th className="py-3 px-3 font-semibold">Issue Date</th>
-                  <th className="py-3 px-3 font-semibold">Due Date</th>
+                  <th className="py-3 px-4 font-semibold">Service</th>
                   <th className="py-3 px-3 font-semibold text-right">Total (₹)</th>
                   <th className="py-3 px-3 font-semibold text-right">Amount Paid</th>
                   <th className="py-3 px-3 font-semibold text-right">Balance Due</th>
@@ -535,9 +717,16 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F1F5F9]">
-                {filteredInvoices.map((inv) => (
+                {filteredInvoices.map((inv) => {
+                  const serviceNames = (inv.items || [])
+                    .map((item) => item.description?.trim())
+                    .filter(Boolean);
+                  const primaryService = serviceNames[0] || '—';
+                  const extraCount = Math.max(0, serviceNames.length - 1);
+
+                  return (
                   <tr key={inv.id} className="hover:bg-[#F8FAFC] transition-colors">
-                    <td className="py-3.5 px-4 font-mono font-bold text-[#2563EB]">
+                    <td className="py-3.5 px-4 font-mono font-bold text-[#2563EB] whitespace-nowrap">
                       {inv.invoiceNumber}
                     </td>
 
@@ -550,8 +739,19 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                       </button>
                     </td>
 
-                    <td className="py-3.5 px-3 font-mono text-[#64748B]">{formatDate(inv.issueDate)}</td>
-                    <td className="py-3.5 px-3 font-mono text-[#64748B]">{formatDate(inv.dueDate)}</td>
+                    <td
+                      className="py-3.5 px-4 max-w-[280px]"
+                      title={serviceNames.join('\n') || undefined}
+                    >
+                      <span className="text-[#334155] font-medium leading-snug">
+                        {primaryService}
+                      </span>
+                      {extraCount > 0 && (
+                        <span className="ml-1.5 text-[11px] font-semibold text-[#64748B]">
+                          +{extraCount} more
+                        </span>
+                      )}
+                    </td>
 
                     <td className="py-3.5 px-3 text-right font-bold text-[#0F172A]">
                       {formatCurrency(inv.total)}
@@ -566,27 +766,44 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                     </td>
 
                     <td className="py-3.5 px-3">
-                      <Badge
-                        variant={
+                      <select
+                        aria-label={`Change status for ${inv.invoiceNumber}`}
+                        value={inv.status}
+                        disabled={updatingStatusId === inv.id}
+                        onChange={(e) => void handleQuickStatusChange(inv, e.target.value as InvoiceStatus)}
+                        className={`px-2 py-1 rounded-full text-[11px] font-semibold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#2563EB] transition-colors disabled:opacity-50 ${
                           inv.status === 'paid'
-                            ? 'success'
+                            ? 'bg-[#ECFDF5] text-[#059669] border-[#A7F3D0]'
                             : inv.status === 'partially_paid'
-                            ? 'warning'
+                            ? 'bg-[#FFFBEB] text-[#D97706] border-[#FDE68A]'
                             : inv.status === 'overdue'
-                            ? 'danger'
+                            ? 'bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]'
                             : inv.status === 'cancelled'
-                            ? 'neutral'
-                            : 'info'
-                        }
+                            ? 'bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]'
+                            : 'bg-[#EFF6FF] text-[#2563EB] border-[#BFDBFE]'
+                        }`}
                       >
-                        {inv.status.replace('_', ' ')}
-                      </Badge>
+                        <option value="draft">Draft</option>
+                        <option value="sent">Sent</option>
+                        {inv.status === 'partially_paid' && (
+                          <option value="partially_paid">Partially Paid</option>
+                        )}
+                        <option value="paid">Paid</option>
+                        <option value="overdue">Overdue</option>
+                        <option value="cancelled">Cancelled</option>
+                      </select>
                     </td>
 
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
-                          onClick={() => downloadInvoicePDF(inv, companySettings)}
+                          onClick={() =>
+                            void downloadInvoicePDF(
+                              inv,
+                              companySettings,
+                              clients.find((c) => c.id === inv.clientId)
+                            )
+                          }
                           className="px-2 py-1 text-[11px] font-medium rounded-lg text-[#2563EB] hover:bg-[#EFF6FF] border border-[#BFDBFE] flex items-center gap-1 cursor-pointer"
                           title="Download PDF"
                         >
@@ -652,7 +869,8 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           )}
@@ -663,6 +881,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
         isOpen={isCreateOpen}
         onClose={() => {
           setIsCreateOpen(false);
+          setIsOneTimePrefill(false);
           if (onCloseCreateModal) onCloseCreateModal();
         }}
         title="Create New Non-GST Invoice"
@@ -693,7 +912,13 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                 type="date"
                 required
                 value={issueDate}
-                onChange={(e) => setIssueDate(e.target.value)}
+                onChange={(e) => {
+                  const nextIssueDate = e.target.value;
+                  setIssueDate(nextIssueDate);
+                  if (isOneTimePrefill) {
+                    setDueDate(nextIssueDate);
+                  }
+                }}
                 className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
               />
             </div>
@@ -703,9 +928,17 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
               <input
                 type="date"
                 required
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                readOnly={isOneTimePrefill}
+                value={isOneTimePrefill ? issueDate : dueDate}
+                onChange={(e) => {
+                  if (!isOneTimePrefill) {
+                    setDueDate(e.target.value);
+                  }
+                }}
+                title={isOneTimePrefill ? 'Due date matches invoice date for one-time services' : undefined}
+                className={`w-full px-3 py-2 border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none ${
+                  isOneTimePrefill ? 'bg-[#F8FAFC] text-[#475569] cursor-not-allowed' : 'bg-white'
+                }`}
               />
             </div>
           </div>
@@ -839,208 +1072,370 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
         </form>
       </Modal>
 
-      {targetInvoiceForPayment && (
-        <Modal
-          isOpen={isRecordPaymentOpen}
-          onClose={() => setIsRecordPaymentOpen(false)}
-          title={`Record Payment for ${targetInvoiceForPayment.invoiceNumber}`}
-          description={`Client: ${targetInvoiceForPayment.clientName} · Remaining Balance: ${formatCurrency(
-            targetInvoiceForPayment.balanceDue
-          )}`}
-          maxWidth="md"
-        >
-          <form onSubmit={handleSavePayment} className="space-y-4 text-xs">
-            <div>
-              <label className="block font-semibold text-[#0F172A] mb-1">Payment Amount (₹ INR) *</label>
-              <input
-                type="number"
-                required
-                value={paymentAmount}
-                onChange={(e) => setPaymentAmount(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none font-bold text-sm"
-              />
-              <p className="text-[11px] text-[#64748B] mt-1">
-                Enter partial or full amount. Balance due will update automatically.
-              </p>
-            </div>
+      {targetInvoiceForPayment && (() => {
+        const clientRecurringServices = services.filter(
+          (s) =>
+            s.clientId === targetInvoiceForPayment.clientId &&
+            s.billingFrequency !== 'one-time' &&
+            s.billingFrequency !== 'custom' &&
+            s.status !== 'cancelled'
+        );
+        const selectedRenewalService = clientRecurringServices.find(
+          (s) => s.id === selectedServiceIdToRenew
+        );
+        const willCompletePayment =
+          Number(paymentAmount || 0) >= (targetInvoiceForPayment.balanceDue || 0);
+        const todayStr = getTodayKolkata();
+        let previewNextDate = '';
+        if (selectedRenewalService) {
+          const baseDate =
+            selectedRenewalService.nextRenewalDate ||
+            targetInvoiceForPayment.dueDate ||
+            todayStr;
+          previewNextDate = computeNextRenewalDate(
+            baseDate,
+            selectedRenewalService.billingFrequency
+          );
+          if (previewNextDate && previewNextDate !== baseDate) {
+            let guard = 0;
+            while (previewNextDate <= todayStr && guard < 24) {
+              const stepped = computeNextRenewalDate(
+                previewNextDate,
+                selectedRenewalService.billingFrequency
+              );
+              if (!stepped || stepped === previewNextDate) break;
+              previewNextDate = stepped;
+              guard++;
+            }
+          }
+        }
 
-            <div className="grid grid-cols-2 gap-3">
+        const handleClosePayment = () => {
+          setIsRecordPaymentOpen(false);
+          setSelectedServiceIdToRenew('');
+          if (onClosePaymentModal) onClosePaymentModal();
+        };
+
+        return (
+          <Modal
+            isOpen={isRecordPaymentOpen}
+            onClose={handleClosePayment}
+            title={`Record Payment for ${targetInvoiceForPayment.invoiceNumber}`}
+            description={`Client: ${targetInvoiceForPayment.clientName} · Remaining Balance: ${formatCurrency(
+              targetInvoiceForPayment.balanceDue
+            )}`}
+            maxWidth="md"
+          >
+            <form onSubmit={handleSavePayment} className="space-y-4 text-xs">
               <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Payment Date *</label>
+                <label className="block font-semibold text-[#0F172A] mb-1">Payment Amount (₹ INR) *</label>
                 <input
-                  type="date"
+                  type="number"
                   required
-                  value={paymentDate}
-                  onChange={(e) => setPaymentDate(e.target.value)}
+                  value={paymentAmount}
+                  onChange={(e) => setPaymentAmount(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none font-bold text-sm"
+                />
+                <p className="text-[11px] text-[#64748B] mt-1">
+                  Enter partial or full amount. Balance due will update automatically.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-[#0F172A] mb-1">Payment Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={paymentDate}
+                    onChange={(e) => setPaymentDate(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#0F172A] mb-1">Payment Method</label>
+                  <select
+                    value={paymentMethod}
+                    onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+                    className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                  >
+                    <option value="upi">UPI (GPay / PhonePe / Paytm)</option>
+                    <option value="bank_transfer">Bank Transfer (NEFT / IMPS)</option>
+                    <option value="cash">Cash</option>
+                    <option value="card">Credit / Debit Card</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+              </div>
+
+              {!targetInvoiceForPayment.serviceRenewed && clientRecurringServices.length > 0 && (
+                <div className="p-3 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF]/60 space-y-2">
+                  <label className="block font-semibold text-[#0F172A]">
+                    Auto-Renew Linked Service Schedule
+                  </label>
+                  <select
+                    value={selectedServiceIdToRenew}
+                    onChange={(e) => setSelectedServiceIdToRenew(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none text-xs"
+                  >
+                    <option value="">Select recurring service to advance...</option>
+                    {clientRecurringServices.map((srv) => (
+                      <option key={srv.id} value={srv.id}>
+                        {srv.serviceName} ({srv.billingFrequency}) — Due {formatDate(srv.nextRenewalDate)}
+                      </option>
+                    ))}
+                    <option value="__none__">Do not advance service renewal (Payment only)</option>
+                  </select>
+
+                  {selectedRenewalService && previewNextDate && (
+                    <div className="flex items-center justify-between text-[11px] pt-0.5">
+                      <span className="text-[#475569]">
+                        {willCompletePayment
+                          ? 'Renewal date will advance automatically:'
+                          : 'Will advance once full balance is paid:'}
+                      </span>
+                      <span className="font-semibold text-[#059669]">
+                        {formatDate(selectedRenewalService.nextRenewalDate)} → {formatDate(previewNextDate)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Transaction Reference / UTR (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. UPI Ref / Bank UTR Number"
+                  value={txnRef}
+                  onChange={(e) => setTxnRef(e.target.value)}
                   className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Payment Method</label>
-                <select
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+                <label className="block font-semibold text-[#0F172A] mb-1">Notes</label>
+                <textarea
+                  rows={2}
+                  placeholder="Payment notes"
+                  value={paymentNotes}
+                  onChange={(e) => setPaymentNotes(e.target.value)}
                   className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
-                >
-                  <option value="upi">UPI (GPay / PhonePe / Paytm)</option>
-                  <option value="bank_transfer">Bank Transfer (NEFT / IMPS)</option>
-                  <option value="cash">Cash</option>
-                  <option value="card">Credit / Debit Card</option>
-                  <option value="other">Other</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="block font-semibold text-[#0F172A] mb-1">Transaction Reference / UTR (Optional)</label>
-              <input
-                type="text"
-                placeholder="e.g. UPI Ref / Bank UTR Number"
-                value={txnRef}
-                onChange={(e) => setTxnRef(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold text-[#0F172A] mb-1">Notes</label>
-              <textarea
-                rows={2}
-                placeholder="Payment notes"
-                value={paymentNotes}
-                onChange={(e) => setPaymentNotes(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
-              />
-            </div>
-
-            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
-              <Button type="button" variant="secondary" onClick={() => setIsRecordPaymentOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" variant="primary" loading={submitting}>
-                Confirm & Record Payment
-              </Button>
-            </div>
-          </form>
-        </Modal>
-      )}
-
-      {selectedInvoice && (
-        <Modal
-          isOpen={isPreviewOpen}
-          onClose={() => setIsPreviewOpen(false)}
-          title={`Invoice Preview: ${selectedInvoice.invoiceNumber}`}
-          maxWidth="2xl"
-        >
-          <div className="space-y-4 text-xs bg-white p-4 border border-[#E2E8F0] rounded-xl">
-            <div className="flex justify-between items-start border-b border-[#E2E8F0] pb-4">
-              <div>
-                <h2 className="text-xl font-bold text-[#0F172A]">{companySettings.companyName}</h2>
-                <p className="text-[#64748B]">{companySettings.tagline}</p>
-                <p className="text-[#64748B]">{companySettings.address}</p>
+                />
               </div>
 
-              <div className="text-right">
-                <p className="text-lg font-bold text-[#2563EB]">{selectedInvoice.invoiceNumber}</p>
-                <p className="text-[#64748B]">Date: {formatDate(selectedInvoice.issueDate)}</p>
-                <p className="text-[#64748B]">Due: {formatDate(selectedInvoice.dueDate)}</p>
-                <Badge variant={selectedInvoice.status === 'paid' ? 'success' : 'danger'} size="sm">
-                  {selectedInvoice.status.toUpperCase()}
-                </Badge>
+              <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+                <Button type="button" variant="secondary" onClick={handleClosePayment}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" loading={submitting}>
+                  Confirm & Record Payment
+                </Button>
               </div>
-            </div>
+            </form>
+          </Modal>
+        );
+      })()}
 
-            <div>
-              <p className="font-semibold text-[#64748B] uppercase text-[10px]">Billed To:</p>
-              <p className="font-bold text-[#0F172A] text-sm">{selectedInvoice.clientName}</p>
-              <p className="text-[#64748B]">{selectedInvoice.clientEmail}</p>
-              <p className="text-[#64748B]">{selectedInvoice.clientAddress}</p>
-            </div>
+      {selectedInvoice && (() => {
+        const previewClient = clients.find((c) => c.id === selectedInvoice.clientId);
+        const resolvedAddress = formatClientAddress(selectedInvoice.clientAddress || previewClient?.billingAddress);
+        const formattedCompanyAddress = formatCompanyAddress(companySettings.address);
+        const resolvedEmail = selectedInvoice.clientEmail || previewClient?.email;
+        const previewTerms = (selectedInvoice.terms || companySettings.invoiceTerms || '')
+          .split(/\r?\n|(?=\d+\.\s)/)
+          .map((s) => s.trim())
+          .filter(Boolean);
 
-            <div className="border border-[#E2E8F0] rounded-lg overflow-hidden">
-              <table className="w-full text-left">
-                <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
-                  <tr>
-                    <th className="p-2">Description</th>
-                    <th className="p-2 text-center">Qty</th>
-                    <th className="p-2 text-right">Price</th>
-                    <th className="p-2 text-right">Total</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#F1F5F9]">
-                  {selectedInvoice.items?.map((item, idx) => (
-                    <tr key={idx}>
-                      <td className="p-2 text-[#0F172A]">{item.description}</td>
-                      <td className="p-2 text-center text-[#64748B]">{item.quantity}</td>
-                      <td className="p-2 text-right text-[#64748B] font-mono">₹{item.unitPrice.toLocaleString('en-IN')}</td>
-                      <td className="p-2 text-right text-[#0F172A] font-bold font-mono">₹{item.total.toLocaleString('en-IN')}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+        return (
+          <Modal
+            isOpen={isPreviewOpen}
+            onClose={() => setIsPreviewOpen(false)}
+            title={`Invoice Preview: ${selectedInvoice.invoiceNumber}`}
+            maxWidth="2xl"
+          >
+            <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden text-xs">
+              {/* Top WebTechnoz Accent Strip */}
+              <div className="h-1.5 w-full bg-[#111111] flex">
+                <div className="h-full w-1/3 bg-[#F59315]" />
+              </div>
 
-            <div className="flex justify-end">
-              <div className="w-64 space-y-1 text-right">
-                <div className="flex justify-between text-[#64748B]">
-                  <span>Subtotal:</span>
-                  <span className="font-mono text-[#0F172A]">₹{selectedInvoice.subtotal.toLocaleString('en-IN')}</span>
+              <div className="p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row justify-between items-start gap-4 border-b border-[#E2E8F0] pb-4">
+                  <div className="space-y-1 max-w-sm">
+                    <img
+                      src={WEBTECHNOZ_LOGO_URL}
+                      alt={companySettings.companyName || 'WebTechnoz'}
+                      className="h-14 w-auto object-contain mb-2"
+                    />
+                    {formattedCompanyAddress && (
+                      <p className="text-[11.5px] text-[#334155] font-medium leading-relaxed whitespace-pre-line">
+                        {formattedCompanyAddress}
+                      </p>
+                    )}
+                    {companySettings.email && (
+                      <p className="text-[11.5px] text-[#334155] font-medium">{companySettings.email}</p>
+                    )}
+                    {companySettings.phone && (
+                      <p className="text-[11.5px] text-[#334155] font-medium">{companySettings.phone}</p>
+                    )}
+                  </div>
+
+                  <div className="text-left sm:text-right">
+                    <p className="text-2xl font-extrabold text-[#111111] tracking-tight">INVOICE</p>
+                    <p className="text-xs font-bold text-[#F59315] mt-0.5">#{selectedInvoice.invoiceNumber}</p>
+                    <p className="text-[11px] text-[#475569] font-medium mt-1.5">Date: <span className="text-[#111111] font-semibold">{formatDate(selectedInvoice.issueDate)}</span></p>
+                    <p className="text-[11px] text-[#475569] font-medium">Due: <span className="text-[#111111] font-semibold">{formatDate(selectedInvoice.dueDate)}</span></p>
+                    <div className="mt-2">
+                      <Badge variant={selectedInvoice.status === 'paid' ? 'success' : selectedInvoice.status === 'overdue' ? 'danger' : 'warning'} size="sm">
+                        {selectedInvoice.status.toUpperCase().replace('_', ' ')}
+                      </Badge>
+                    </div>
+                  </div>
                 </div>
-                <div className="flex justify-between text-sm font-bold text-[#2563EB] pt-1 border-t border-[#E2E8F0]">
-                  <span>Grand Total:</span>
-                  <span className="font-mono">₹{selectedInvoice.total.toLocaleString('en-IN')}</span>
+
+                <div className="max-w-sm">
+                  <p className="font-bold text-[#F59315] uppercase tracking-wider text-[10px] mb-1">Bill To</p>
+                  <p className="font-bold text-[#111111] text-sm">{selectedInvoice.clientName}</p>
+                  {resolvedAddress ? (
+                    <p className="text-[#334155] font-medium text-[11.5px] leading-relaxed whitespace-pre-line mt-1">{resolvedAddress}</p>
+                  ) : (
+                    <p className="text-[#64748B] italic text-[11px] mt-1">Billing address not specified</p>
+                  )}
+                  {resolvedEmail && (
+                    <p className="text-[#334155] font-medium text-[11.5px] mt-1">{resolvedEmail}</p>
+                  )}
+                  {previewClient?.phone && (
+                    <p className="text-[#334155] font-medium text-[11.5px]">{previewClient.phone}</p>
+                  )}
                 </div>
-                {selectedInvoice.amountPaid > 0 && (
-                  <div className="flex justify-between text-xs text-[#059669]">
-                    <span>Amount Paid:</span>
-                    <span className="font-mono">₹{selectedInvoice.amountPaid.toLocaleString('en-IN')}</span>
+
+                <div className="border border-[#E2E8F0] rounded-lg overflow-hidden">
+                  <table className="w-full text-left">
+                    <thead className="bg-[#F8FAFC] border-b-2 border-[#F59315] text-[#1E293B]">
+                      <tr>
+                        <th className="p-2.5 text-[10px] font-bold uppercase tracking-wider">Description / Service</th>
+                        <th className="p-2.5 text-center text-[10px] font-bold uppercase tracking-wider">Qty</th>
+                        <th className="p-2.5 text-right text-[10px] font-bold uppercase tracking-wider">Rate</th>
+                        <th className="p-2.5 text-right text-[10px] font-bold uppercase tracking-wider">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E2E8F0]">
+                      {selectedInvoice.items?.map((item, idx) => (
+                        <tr key={idx}>
+                          <td className="p-2.5 text-[#111111] font-semibold">{item.description}</td>
+                          <td className="p-2.5 text-center text-[#334155] font-medium tabular-nums">{item.quantity}</td>
+                          <td className="p-2.5 text-right text-[#334155] font-medium tabular-nums">₹{item.unitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                          <td className="p-2.5 text-right text-[#111111] font-bold tabular-nums">₹{item.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex justify-end">
+                  <div className="w-64 space-y-1.5 text-right">
+                    <div className="flex justify-between text-[#475569] font-medium px-2">
+                      <span>Subtotal</span>
+                      <span className="tabular-nums font-semibold text-[#111111]">₹{selectedInvoice.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                    </div>
+                    {selectedInvoice.discount > 0 && (
+                      <div className="flex justify-between text-[#059669] px-2">
+                        <span>Discount</span>
+                        <span className="tabular-nums font-semibold">-₹{selectedInvoice.discount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-sm font-bold text-[#111111] px-3 py-2 bg-[#FFF7ED] border border-[#FED7AA] border-l-4 border-l-[#F59315] rounded-md">
+                      <span>Grand Total</span>
+                      <span className="tabular-nums">₹{selectedInvoice.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                    </div>
+                    {selectedInvoice.amountPaid > 0 && (
+                      <div className="flex justify-between text-xs text-[#047857] px-2">
+                        <span className="font-semibold">Amount Paid</span>
+                        <span className="tabular-nums font-bold">₹{selectedInvoice.amountPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                      </div>
+                    )}
+                    {selectedInvoice.balanceDue > 0 && (
+                      <div className="flex justify-between text-xs font-bold text-[#DC2626] px-2">
+                        <span>Balance Due</span>
+                        <span className="tabular-nums">₹{selectedInvoice.balanceDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Bank Details & Authorized Signatory */}
+                <div className="p-4 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg flex flex-col sm:flex-row justify-between gap-4">
+                  <div className="text-[11px] text-[#334155] space-y-0.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#F59315] mb-1">
+                      Payment Details &amp; Bank Transfer
+                    </p>
+                    <p><span className="text-[#475569] font-medium">Bank Name:</span> <strong className="text-[#111111]">{companySettings.bankName}</strong></p>
+                    <p><span className="text-[#475569] font-medium">Account No:</span> <strong className="text-[#111111]">{companySettings.accountNumber}</strong></p>
+                    <p><span className="text-[#475569] font-medium">IFSC:</span> <strong className="text-[#111111]">{companySettings.ifscCode}</strong> | <span className="text-[#475569] font-medium">UPI:</span> <strong className="text-[#111111]">{companySettings.upiId}</strong></p>
+                  </div>
+                  <div className="flex flex-col items-end justify-between text-right sm:border-l sm:border-[#E2E8F0] sm:pl-4">
+                    <span className="text-[11px] font-bold text-[#111111]">
+                      For {companySettings.companyName || 'WebTechnoz'}
+                    </span>
+                    <img
+                      src={WEBTECHNOZ_SIGNATURE_URL}
+                      alt="Authorized Signatory"
+                      className="h-11 w-auto object-contain my-1"
+                    />
+                    <span className="text-[10.5px] font-semibold text-[#475569] border-t border-[#94A3B8] pt-1 w-32">
+                      Authorized Signatory
+                    </span>
+                  </div>
+                </div>
+
+                {previewTerms.length > 0 && (
+                  <div className="text-[11px] text-[#334155] font-medium leading-relaxed space-y-0.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#475569] mb-1">Terms &amp; Conditions</p>
+                    {previewTerms.map((line, i) => (
+                      <p key={i}>{line}</p>
+                    ))}
                   </div>
                 )}
-                {selectedInvoice.balanceDue > 0 && (
-                  <div className="flex justify-between text-xs font-bold text-[#DC2626]">
-                    <span>Balance Due:</span>
-                    <span className="font-mono">₹{selectedInvoice.balanceDue.toLocaleString('en-IN')}</span>
-                  </div>
-                )}
+
+                <div className="pt-2 border-t border-[#E5E7EB] flex items-center justify-end gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    icon={<WhatsAppIcon className="w-3.5 h-3.5" />}
+                    onClick={() => handleDirectWhatsApp(selectedInvoice)}
+                    className="border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46] hover:bg-[#D1FAE5]"
+                    title="Send invoice via WhatsApp directly"
+                  >
+                    WhatsApp
+                  </Button>
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    icon={<GmailIcon className="w-3.5 h-3.5" />}
+                    onClick={() => handleDirectGmail(selectedInvoice)}
+                    className="border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2]"
+                    title="Send invoice via Gmail directly"
+                  >
+                    Gmail
+                  </Button>
+
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    icon={<Download className="w-3.5 h-3.5" />}
+                    onClick={() => void downloadInvoicePDF(selectedInvoice, companySettings, previewClient)}
+                  >
+                    Download A4 PDF
+                  </Button>
+                </div>
               </div>
             </div>
-
-            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                icon={<WhatsAppIcon className="w-3.5 h-3.5" />}
-                onClick={() => handleDirectWhatsApp(selectedInvoice)}
-                className="border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46] hover:bg-[#D1FAE5]"
-                title="Send invoice via WhatsApp directly"
-              >
-                WhatsApp
-              </Button>
-
-              <Button
-                variant="outline"
-                size="sm"
-                icon={<GmailIcon className="w-3.5 h-3.5" />}
-                onClick={() => handleDirectGmail(selectedInvoice)}
-                className="border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2]"
-                title="Send invoice via Gmail directly"
-              >
-                Gmail
-              </Button>
-
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<Download className="w-3.5 h-3.5" />}
-                onClick={() => downloadInvoicePDF(selectedInvoice, companySettings)}
-              >
-                Download A4 PDF
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
+          </Modal>
+        );
+      })()}
 
       {/* Cancel / Void Invoice Confirmation Modal */}
       {invoiceToVoid && (
@@ -1355,7 +1750,11 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
             recipientPhone={client?.whatsapp || client?.phone || ''}
             recipientEmail={inv.clientEmail || client?.email || ''}
             companySettings={companySettings}
-            invoice={inv}
+            invoice={{
+              ...inv,
+              clientAddress: inv.clientAddress || client?.billingAddress,
+              clientEmail: inv.clientEmail || client?.email,
+            }}
             clientInvoices={clientInvs}
             data={{
               client_name: inv.clientName,
@@ -1387,7 +1786,11 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
             recipientPhone={client?.whatsapp || client?.phone || ''}
             recipientEmail={invoice.clientEmail || client?.email || ''}
             companySettings={companySettings}
-            invoice={invoice}
+            invoice={{
+              ...invoice,
+              clientAddress: invoice.clientAddress || client?.billingAddress,
+              clientEmail: invoice.clientEmail || client?.email,
+            }}
             data={{
               client_name: invoice.clientName,
               invoice_number: invoice.invoiceNumber,

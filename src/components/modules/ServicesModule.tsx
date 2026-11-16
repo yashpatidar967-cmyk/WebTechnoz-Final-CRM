@@ -101,20 +101,38 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
   const [renewalAmount, setRenewalAmount] = useState<number>(0);
   const [renewalNotes, setRenewalNotes] = useState('');
 
-  // Filter services
-  const filteredServices = services.filter((s) => {
-    const matchesSearch =
-      s.serviceName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.clientName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.domainName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.websiteUrl?.toLowerCase().includes(searchQuery.toLowerCase());
+  // Filter and sort services by next renewal date (ascending: soonest upcoming first, farthest/no-renewal last)
+  const filteredServices = services
+    .filter((s) => {
+      const matchesSearch =
+        s.serviceName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        s.clientName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        s.domainName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        s.websiteUrl?.toLowerCase().includes(searchQuery.toLowerCase());
 
-    const matchesCat = selectedCategory === 'all' ? true : s.serviceCategoryId === selectedCategory;
-    const matchesFreq = selectedFrequency === 'all' ? true : s.billingFrequency === selectedFrequency;
-    const matchesStatus = selectedStatus === 'all' ? true : s.status === selectedStatus;
+      const matchesCat = selectedCategory === 'all' ? true : s.serviceCategoryId === selectedCategory;
+      const matchesFreq = selectedFrequency === 'all' ? true : s.billingFrequency === selectedFrequency;
+      const matchesStatus = selectedStatus === 'all' ? true : s.status === selectedStatus;
 
-    return matchesSearch && matchesCat && matchesFreq && matchesStatus;
-  });
+      return matchesSearch && matchesCat && matchesFreq && matchesStatus;
+    })
+    .sort((a, b) => {
+      const getRenewalTimestamp = (srv: ClientService): number => {
+        if (srv.billingFrequency === 'one-time' || !srv.nextRenewalDate) {
+          return Number.POSITIVE_INFINITY;
+        }
+        const ts = Date.parse(srv.nextRenewalDate);
+        return Number.isNaN(ts) ? Number.POSITIVE_INFINITY : ts;
+      };
+
+      const diff = getRenewalTimestamp(a) - getRenewalTimestamp(b);
+      if (diff !== 0) return diff;
+
+      const clientCompare = (a.clientName || '').localeCompare(b.clientName || '');
+      if (clientCompare !== 0) return clientCompare;
+
+      return (a.serviceName || '').localeCompare(b.serviceName || '');
+    });
 
   const handleOpenAdd = () => {
     setClientId(clients[0]?.id || '');

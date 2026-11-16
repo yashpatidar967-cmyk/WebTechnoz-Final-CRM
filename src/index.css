@@ -74,25 +74,25 @@ h2, h3, h4, h5, h6 {
   color: var(--text-primary);
 }
 
-.dark h1,
-[data-theme="dark"] h1,
-.dark div#root > div > div > main > div > div > div > h1,
-[data-theme="dark"] div#root > div > div > main > div > div > div > h1,
-.dark h1[class*="text-"],
-[data-theme="dark"] h1[class*="text-"] {
+.dark h1:not(.a4-page *),
+[data-theme="dark"] h1:not(.a4-page *),
+.dark div#root > div > div > main > div > div > div > h1:not(.a4-page *),
+[data-theme="dark"] div#root > div > div > main > div > div > div > h1:not(.a4-page *),
+.dark h1[class*="text-"]:not(.a4-page *),
+[data-theme="dark"] h1[class*="text-"]:not(.a4-page *) {
   color: #FFFFFF !important;
 }
 
-.dark h2,
-.dark h3,
-.dark h4,
-.dark h5,
-.dark h6,
-[data-theme="dark"] h2,
-[data-theme="dark"] h3,
-[data-theme="dark"] h4,
-[data-theme="dark"] h5,
-[data-theme="dark"] h6 {
+.dark h2:not(.a4-page *),
+.dark h3:not(.a4-page *),
+.dark h4:not(.a4-page *),
+.dark h5:not(.a4-page *),
+.dark h6:not(.a4-page *),
+[data-theme="dark"] h2:not(.a4-page *),
+[data-theme="dark"] h3:not(.a4-page *),
+[data-theme="dark"] h4:not(.a4-page *),
+[data-theme="dark"] h5:not(.a4-page *),
+[data-theme="dark"] h6:not(.a4-page *) {
   color: var(--text-primary);
 }
 
@@ -100,40 +100,40 @@ h2, h3, h4, h5, h6 {
    Centralized Theme Fallback Synchronizations
    ========================================================================== */
 
-.dark .bg-white {
+.dark .bg-white:not(.a4-page):not(.a4-page *) {
   background-color: var(--bg-card);
 }
 
-.dark .bg-\[\#F8FAFC\] {
+.dark .bg-\[\#F8FAFC\]:not(.a4-page *) {
   background-color: var(--bg-primary);
 }
 
-.dark .bg-\[\#F1F5F9\] {
+.dark .bg-\[\#F1F5F9\]:not(.a4-page *) {
   background-color: var(--bg-elevated);
 }
 
-.dark .text-\[\#0F172A\],
-.dark .text-\[\#111827\] {
+.dark .text-\[\#0F172A\]:not(.a4-page *),
+.dark .text-\[\#111827\]:not(.a4-page *) {
   color: var(--text-primary);
 }
 
-.dark .text-\[\#475569\],
-.dark .text-\[\#334155\] {
+.dark .text-\[\#475569\]:not(.a4-page *),
+.dark .text-\[\#334155\]:not(.a4-page *) {
   color: var(--text-secondary);
 }
 
-.dark .text-\[\#64748B\] {
+.dark .text-\[\#64748B\]:not(.a4-page *) {
   color: var(--text-muted);
 }
 
-.dark .border-\[\#E2E8F0\],
-.dark .border-\[\#F1F5F9\],
-.dark .border-\[\#CBD5E1\] {
+.dark .border-\[\#E2E8F0\]:not(.a4-page *),
+.dark .border-\[\#F1F5F9\]:not(.a4-page *),
+.dark .border-\[\#CBD5E1\]:not(.a4-page *) {
   border-color: var(--border-color);
 }
 
-.dark .divide-\[\#F1F5F9\] > :not([hidden]) ~ :not([hidden]),
-.dark .divide-\[\#E2E8F0\] > :not([hidden]) ~ :not([hidden]) {
+.dark .divide-\[\#F1F5F9\]:not(.a4-page *) > :not([hidden]) ~ :not([hidden]),
+.dark .divide-\[\#E2E8F0\]:not(.a4-page *) > :not([hidden]) ~ :not([hidden]) {
   border-color: var(--border-color);
 }
 

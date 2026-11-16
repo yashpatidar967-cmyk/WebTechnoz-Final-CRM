@@ -114,10 +114,14 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
   // 1. Total Clients
   const totalClients = clients.length;
 
-  // Recurring active services
+  // Recurring active services (excluding dismissed reminder cycles)
   const recurringServices = useMemo(() => {
     return services.filter(
-      (s) => s.billingFrequency !== 'one-time' && s.nextRenewalDate && s.status !== 'cancelled'
+      (s) =>
+        s.billingFrequency !== 'one-time' &&
+        s.nextRenewalDate &&
+        s.status !== 'cancelled' &&
+        !(s.dismissedRenewalDate && s.dismissedRenewalDate === s.nextRenewalDate)
     );
   }, [services]);
 
@@ -824,18 +828,6 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                 title="Valid invoices billed to clients (excluding drafts and cancelled)"
               >
                 Invoiced
-              </button>
-              <button
-                type="button"
-                onClick={() => setCalcMethod('contracted')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
-                  calcMethod === 'contracted'
-                    ? 'bg-white dark:bg-[#1E293B] text-[#2563EB] dark:text-blue-400 shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-                title="Active contracted value from recurring and one-time services"
-              >
-                Contracted
               </button>
             </div>
 

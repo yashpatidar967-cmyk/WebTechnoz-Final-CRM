@@ -46,7 +46,7 @@ import {
   generateWhatsAppUrl,
 } from '../../services/templateService';
 import { MessageOperationId, MessageTemplate, CompanySettings, Invoice } from '../../types';
-import { generateInvoicePDF, generateInvoicePdfBlob } from '../../utils/pdfGenerator';
+import { generateInvoicePdfBlob } from '../../utils/pdfGenerator';
 import { DEFAULT_COMPANY_SETTINGS } from '../../services/db';
 
 export interface AttachedInvoiceFile {
@@ -227,11 +227,11 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
     }
   }, [isOpen, invoice, selectedOpId, allowAttachInvoice, entityType]);
 
-  const autoAttachCrmInvoice = () => {
+  const autoAttachCrmInvoice = async () => {
     if (!invoice) return;
     try {
       const settings = companySettings || DEFAULT_COMPANY_SETTINGS;
-      const blob = generateInvoicePdfBlob(invoice, settings);
+      const blob = await generateInvoicePdfBlob(invoice, settings);
       const safeCompany = (settings.companyName || 'WebTechnoz').replace(/[^a-zA-Z0-9]/g, '_');
       const filename = `${invoice.invoiceNumber || 'Invoice'}_${safeCompany}.pdf`;
       const sizeStr = `${(blob.size / 1024).toFixed(1)} KB`;

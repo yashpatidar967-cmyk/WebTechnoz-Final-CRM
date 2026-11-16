@@ -12,6 +12,7 @@ import { SettingsModule } from './components/modules/SettingsModule';
 import { ProfitLossModule } from './components/modules/ProfitLossModule';
 import { ProspectsModule } from './components/modules/ProspectsModule';
 import { HRMSModule } from './components/modules/HRMSModule';
+import { ProposalGeneratorModule } from './components/modules/ProposalGeneratorModule';
 import { HRMSSubTab } from './modules/hrms/types';
 import {
   Client,
@@ -179,9 +180,10 @@ function CRMContent() {
     }
   }, [currentUser, isAdmin, isMfaVerified, isSessionLocked, loadAllData]);
 
-  // Urgent reminders count (overdue + due in next 7 days)
+  // Urgent reminders count (overdue + due in next 7 days, excluding dismissed cycle)
   const urgentRemindersCount = services.filter((s) => {
     if (s.billingFrequency === 'one-time' || !s.nextRenewalDate || s.status === 'cancelled') return false;
+    if (s.dismissedRenewalDate && s.dismissedRenewalDate === s.nextRenewalDate) return false;
     const days = calculateDaysRemaining(s.nextRenewalDate);
     return days <= 7;
   }).length;
@@ -250,7 +252,8 @@ function CRMContent() {
   };
 
   const handleDownloadInvoicePdf = (invoice: Invoice) => {
-    downloadInvoicePDF(invoice, companySettings);
+    const matchedClient = clients.find((c) => c.id === invoice.clientId);
+    void downloadInvoicePDF(invoice, companySettings, matchedClient);
   };
 
   const handleMarkRenewService = async (service: ClientService) => {
@@ -331,7 +334,7 @@ function CRMContent() {
         />
 
         {/* Workspace Content Area */}
-        <main className="flex-1 overflow-y-auto p-3.5 sm:p-4 md:p-6 lg:p-8 pb-20 lg:pb-8">
+        <main className="flex-1 overflow-y-auto p-3.5 sm:p-4 md:p-6 lg:p-8 pb-20 lg:pb-8 print:p-0 print:overflow-visible">
           {/* App Notification Banner */}
           {appNotification && (
             <div
@@ -455,6 +458,7 @@ function CRMContent() {
               clients={clients}
               services={services}
               invoices={invoices}
+              onRefresh={loadAllData}
               onNavigateToClient={(id) => {
                 setSelectedClientId(id);
                 setActiveModule('clients');
@@ -469,6 +473,7 @@ function CRMContent() {
           {activeModule === 'invoices' && (
             <InvoicesModule
               clients={clients}
+              services={services}
               invoices={invoices}
               payments={payments}
               companySettings={companySettings}
@@ -486,6 +491,7 @@ function CRMContent() {
                 setCreateInvoiceTargetService(null);
               }}
               prefillInvoiceForPayment={recordPaymentTargetInvoice}
+              onClosePaymentModal={() => setRecordPaymentTargetInvoice(null)}
             />
           )}
 
@@ -532,6 +538,8 @@ function CRMContent() {
 
 
 
+          {activeModule === 'proposal-generator' && <ProposalGeneratorModule />}
+
           {(activeModule === 'settings' || activeModule === 'message-templates') && (
             <SettingsModule
               settings={companySettings}
@@ -553,7 +561,7 @@ function CRMContent() {
       </div>
 
       {/* Mobile Sticky Bottom Navigation (Screens < 1024px) */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-[#1E293B] px-2 py-1.5 flex items-center justify-around shadow-lg select-none">
+      <nav className="print:hidden lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-[#1E293B] px-2 py-1.5 flex items-center justify-around shadow-lg select-none">
         <button
           onClick={() => { setActiveModule('dashboard'); setSelectedClientId(null); setIsMobileMenuOpen(false); }}
           className={`flex flex-col items-center justify-center flex-1 py-1 rounded-lg transition-colors cursor-pointer min-h-[44px] ${

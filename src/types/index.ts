@@ -51,6 +51,7 @@ export interface ClientService {
   currency: string;
   status: ServiceStatus;
   reminderDays?: string; // e.g. "30,15,7,3,1,0"
+  dismissedRenewalDate?: string; // YYYY-MM-DD of renewal cycle for which reminder was dismissed
   // Conditional fields
   domainName?: string;
   hostingProvider?: string;
@@ -76,6 +77,7 @@ export interface ServiceRenewalHistory {
 
 export interface InvoiceLineItem {
   id: string;
+  serviceId?: string;
   description: string;
   quantity: number;
   unitPrice: number;
@@ -91,6 +93,14 @@ export interface Invoice {
   clientName: string;
   clientEmail?: string;
   clientAddress?: string;
+  serviceId?: string;
+  serviceIds?: string[];
+  serviceRenewed?: boolean;
+  renewedServiceSnapshots?: Array<{
+    serviceId: string;
+    previousRenewalDate?: string;
+    newRenewalDate: string;
+  }>;
   issueDate: string;
   dueDate: string;
   items: InvoiceLineItem[];

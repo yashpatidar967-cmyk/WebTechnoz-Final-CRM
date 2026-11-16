@@ -139,9 +139,9 @@ export class FirebaseAdapter implements ICRMRepository {
   // ================= SERVICES =================
   async getClientServices(): Promise<ClientService[]> {
     try {
-      const q = query(collection(db, 'clientServices'), orderBy('createdAt', 'desc'));
-      const snapshot = await getDocs(q);
-      return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ClientService));
+      const snapshot = await getDocs(collection(db, 'clientServices'));
+      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ClientService));
+      return list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
     } catch (error) {
       console.warn('Firestore getClientServices note:', error);
       return [];
@@ -199,6 +199,7 @@ export class FirebaseAdapter implements ICRMRepository {
       const s = snap.data() as ClientService;
       await updateDoc(ref, {
         nextRenewalDate: newRenewalDate,
+        dismissedRenewalDate: '',
         status: 'active',
         updatedAt: new Date().toISOString(),
       });

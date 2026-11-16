@@ -18,6 +18,7 @@ import {
   IndianRupee,
   CalendarCheck,
   Sliders,
+  FileText,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -53,6 +54,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     dashboard: true,
     prospects: true,
+    proposals: true,
     clients: true,
     invoices: true,
     finance: true,
@@ -80,6 +82,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       key: 'prospects',
       label: 'Prospect Management',
       items: [{ id: 'prospects', label: 'Prospects', icon: UserPlus, badge: prospectsCount > 0 ? prospectsCount : undefined, badgeStyle: 'neutral' }],
+    },
+    {
+      key: 'proposals',
+      label: 'Proposals',
+      items: [{ id: 'proposal-generator', label: 'Proposal Generator', icon: FileText }],
     },
     {
       key: 'clients',
@@ -193,7 +200,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <>
       {/* 1. Desktop Persistent Sidebar (Only visible on lg: >= 1024px) */}
       <aside
-        className={`hidden lg:flex bg-[#F8FAFC] dark:bg-[#0F172A] border-r border-[#E2E8F0] dark:border-[#1E293B] transition-all duration-200 flex-col justify-between shrink-0 select-none ${
+        className={`print:hidden hidden lg:flex bg-[#F8FAFC] dark:bg-[#0F172A] border-r border-[#E2E8F0] dark:border-[#1E293B] transition-all duration-200 flex-col justify-between shrink-0 select-none ${
           collapsed ? 'w-16' : 'w-60'
         }`}
       >

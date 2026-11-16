@@ -16,6 +16,8 @@ import {
   Copy,
   Check,
   FileText,
+  RefreshCw,
+  IndianRupee,
 } from 'lucide-react';
 import { Client, ClientService, ReminderItem, CompanySettings, Invoice } from '../../types';
 import {
@@ -29,12 +31,13 @@ import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
 import { SendMessageModal } from '../ui/SendMessageModal';
 import { GmailIcon, WhatsAppIcon } from '../ui/BrandIcons';
-import { logActivity } from '../../services/db';
+import { logActivity, renewClientService, updateClientService } from '../../services/db';
 
 interface RemindersModuleProps {
   clients: Client[];
   services: ClientService[];
   invoices?: Invoice[];
+  onRefresh?: () => Promise<void>;
   onNavigateToClient: (clientId: string) => void;
   onOpenCreateInvoiceForService: (service: ClientService) => void;
   onMarkRenewService: (service: ClientService) => void;
@@ -46,6 +49,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
   clients,
   services,
   invoices = [],
+  onRefresh,
   onNavigateToClient,
   onOpenCreateInvoiceForService,
   onMarkRenewService,
@@ -61,7 +65,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
     }
   }, [initialTab]);
   const [snoozedServiceIds, setSnoozedServiceIds] = useState<Record<string, number>>({});
-  const [dismissedServiceIds, setDismissedServiceIds] = useState<Record<string, boolean>>({});
+  const [dismissedOverride, setDismissedOverride] = useState<Record<string, string>>({});
   const [messagingReminder, setMessagingReminder] = useState<ReminderItem | null>(null);
   const [messagingTab, setMessagingTab] = useState<'whatsapp' | 'email'>('whatsapp');
 
@@ -71,6 +75,44 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
   const [copiedPhone, setCopiedPhone] = useState(false);
   const [isSavingCallLog, setIsSavingCallLog] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
+
+  // Renew Service Modal state (mirrors ServicesModule)
+  const [isRenewModalOpen, setIsRenewModalOpen] = useState(false);
+  const [targetService, setTargetService] = useState<ClientService | null>(null);
+  const [renewalAmount, setRenewalAmount] = useState<number>(0);
+  const [renewalNotes, setRenewalNotes] = useState('');
+  const [submittingRenew, setSubmittingRenew] = useState(false);
+
+  const handleOpenRenew = (service: ClientService) => {
+    setTargetService(service);
+    setRenewalAmount(service.price);
+    setRenewalNotes('Scheduled service renewal');
+    setIsRenewModalOpen(true);
+  };
+
+  const handleExecuteRenew = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!targetService) return;
+
+    try {
+      setSubmittingRenew(true);
+      await renewClientService(targetService, Number(renewalAmount), renewalNotes);
+      if (onRefresh) {
+        await onRefresh();
+      } else {
+        onMarkRenewService(targetService);
+      }
+      setIsRenewModalOpen(false);
+      setActionFeedback(`Service "${targetService.serviceName}" has been renewed successfully!`);
+      setTimeout(() => setActionFeedback(null), 4000);
+    } catch (error: any) {
+      console.error('Failed to renew service:', error);
+      setActionFeedback(error?.message || 'Error renewing service.');
+      setTimeout(() => setActionFeedback(null), 5000);
+    } finally {
+      setSubmittingRenew(false);
+    }
+  };
 
   const handleCopyPhone = (phoneNumber: string) => {
     navigator.clipboard.writeText(phoneNumber);
@@ -138,16 +180,20 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
       const client = clients.find((c) => c.id === s.clientId);
       const days = calculateDaysRemaining(s.nextRenewalDate);
       const isSnoozed = !!snoozedServiceIds[s.id];
-      const isDismissed = !!dismissedServiceIds[s.id];
+      const cycleKey = s.nextRenewalDate || '__dismissed__';
+      const isDismissed =
+        dismissedOverride[s.id] !== undefined
+          ? dismissedOverride[s.id] === cycleKey
+          : Boolean(s.dismissedRenewalDate && s.dismissedRenewalDate === cycleKey);
 
       let milestone: ExtendedReminderItem['milestone'] = 'future';
       if (days < 0) milestone = 'overdue';
       else if (days === 0) milestone = 'today';
       else if (days === 1) milestone = '1d';
       else if (days === 7) milestone = '7d';
-      else if (days === 30) milestone = '30d';
+      else if (s.billingFrequency !== 'monthly' && days === 30) milestone = '30d';
       else if (days > 1 && days < 7) milestone = 'window_7d';
-      else if (days > 7 && days < 30) milestone = 'window_30d';
+      else if (s.billingFrequency !== 'monthly' && days > 7 && days < 30) milestone = 'window_30d';
       else milestone = 'future';
 
       let status: ReminderItem['status'] = 'upcoming';
@@ -179,14 +225,14 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
     })
     .sort((a, b) => a.daysRemaining - b.daysRemaining);
 
-  // Renewal Cycle Window (Default: less than or equal to 30 days):
-  // Surfaces all recurring services due within 30 days (daysRemaining <= 30)
+  // Renewal Cycle Window (Default: less than or equal to 30 days, or <= 7 days for monthly):
+  // Surfaces all recurring services due within their active alert window
   const qualifyingReminders = allReminderItems.filter((r) => {
-    return r.milestone !== 'future'; // Exclude renewals > 30 days away from reminder alerts
+    return r.milestone !== 'future'; // Exclude renewals outside reminder alert window
   });
 
   // Tab counts
-  const count30d = allReminderItems.filter((r) => {
+  const count30d = qualifyingReminders.filter((r) => {
     return r.status !== 'completed' && r.daysRemaining > 7 && r.daysRemaining <= 30;
   }).length;
 
@@ -220,11 +266,47 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
     return true;
   });
 
-  const handleDismiss = (serviceId: string) => {
-    setDismissedServiceIds((prev) => ({
+  const handleDismiss = async (rem: ReminderItem) => {
+    const cycleKey = rem.renewalDate || '__dismissed__';
+    const isRestoring = rem.status === 'completed';
+    const nextValue = isRestoring ? '' : cycleKey;
+    const prevOverride = dismissedOverride[rem.serviceId];
+
+    setDismissedOverride((prev) => ({
       ...prev,
-      [serviceId]: true,
+      [rem.serviceId]: nextValue,
     }));
+
+    try {
+      await updateClientService(rem.serviceId, {
+        dismissedRenewalDate: nextValue,
+        serviceName: rem.serviceName,
+        clientId: rem.clientId,
+        clientName: rem.clientName,
+      });
+      if (onRefresh) {
+        await onRefresh();
+      }
+      setActionFeedback(
+        isRestoring
+          ? `Reminder restored for "${rem.serviceName}" (${rem.clientName}).`
+          : `Reminder dismissed for "${rem.serviceName}" (${rem.clientName}).`
+      );
+      setTimeout(() => setActionFeedback(null), 4000);
+    } catch (error) {
+      console.error('Failed to update reminder dismissal:', error);
+      setDismissedOverride((prev) => {
+        const copy = { ...prev };
+        if (prevOverride === undefined) {
+          delete copy[rem.serviceId];
+        } else {
+          copy[rem.serviceId] = prevOverride;
+        }
+        return copy;
+      });
+      setActionFeedback('Failed to dismiss reminder. Please try again.');
+      setTimeout(() => setActionFeedback(null), 4000);
+    }
   };
 
   return (
@@ -455,7 +537,31 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                       </td>
 
                       <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
+                        <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                          {/* Renew Service (mirrors ServicesModule) */}
+                          {srv && srv.billingFrequency !== 'one-time' && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenRenew(srv)}
+                              className="px-2 py-1 text-[11px] font-medium rounded text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1 cursor-pointer"
+                              title="Renew Service"
+                            >
+                              <RefreshCw className="w-3 h-3" /> Renew
+                            </button>
+                          )}
+
+                          {/* Create Invoice (mirrors ServicesModule) */}
+                          {srv && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenCreateInvoiceForService(srv)}
+                              className="p-1.5 text-[#2563EB] hover:bg-[#EFF6FF] rounded-lg transition-colors cursor-pointer"
+                              title="Create Invoice for this Service"
+                            >
+                              <IndianRupee className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
                           {/* 1. Direct Call */}
                           {rem.clientPhone ? (
                             <a
@@ -521,9 +627,13 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
 
                           {/* Dismiss Action */}
                           <button
-                            onClick={() => handleDismiss(rem.serviceId)}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleDismiss(rem);
+                            }}
                             className="p-1.5 text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] rounded-lg cursor-pointer"
-                            title="Dismiss Reminder"
+                            title={rem.status === 'completed' ? 'Restore Reminder' : 'Dismiss Reminder'}
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
                           </button>
@@ -699,6 +809,57 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
               </Button>
             </div>
           </div>
+        </Modal>
+      )}
+      {/* MODAL: Renew Service Workflow */}
+      {targetService && (
+        <Modal
+          isOpen={isRenewModalOpen}
+          onClose={() => setIsRenewModalOpen(false)}
+          title={`Renew Service: ${targetService.serviceName}`}
+          description={`Client: ${targetService.clientName} · Current Renewal: ${formatDate(targetService.nextRenewalDate)}`}
+          maxWidth="md"
+        >
+          <form onSubmit={handleExecuteRenew} className="space-y-4 text-xs">
+            <div className="p-3 bg-[#EFF6FF] rounded-lg border border-[#BFDBFE] text-[#1E40AF]">
+              <p className="font-semibold">Automated Renewal Calculation</p>
+              <p className="text-[11px] mt-0.5">
+                Renewing will preserve historical renewal records, advance the renewal date to the next cycle (
+                {targetService.billingFrequency}), and update the service status to Active.
+              </p>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Renewal Billed Amount (₹ INR) *</label>
+              <input
+                type="number"
+                required
+                value={renewalAmount}
+                onChange={(e) => setRenewalAmount(Number(e.target.value))}
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none font-medium"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Renewal Notes (Optional)</label>
+              <textarea
+                rows={2}
+                value={renewalNotes}
+                onChange={(e) => setRenewalNotes(e.target.value)}
+                placeholder="e.g. Renewed for another 1 year tenure"
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              />
+            </div>
+
+            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={() => setIsRenewModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" loading={submittingRenew}>
+                Confirm Renewal
+              </Button>
+            </div>
+          </form>
         </Modal>
       )}
     </div>
