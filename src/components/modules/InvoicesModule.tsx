@@ -23,9 +23,11 @@ import {
 import { Client, ClientService, Invoice, InvoiceLineItem, Payment, PaymentMethod, CompanySettings, InvoiceStatus } from '../../types';
 import { formatCurrency, formatDate, getTodayKolkata, calculateDaysRemaining, computeNextRenewalDate } from '../../utils/formatters';
 import {
+  DEFAULT_INVOICE_TERMS,
   downloadInvoicePDF,
   formatClientAddress,
   formatCompanyAddress,
+  formatInvoiceTermsLines,
   WEBTECHNOZ_LOGO_URL,
   WEBTECHNOZ_SIGNATURE_URL,
 } from '../../utils/pdfGenerator';
@@ -111,7 +113,9 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
   const [discount, setDiscount] = useState('0');
   const [invoiceStatus, setInvoiceStatus] = useState<InvoiceStatus>('sent');
   const [notes, setNotes] = useState('Thank you for choosing WebTechnoz.');
-  const [terms, setTerms] = useState(companySettings.invoiceTerms || '');
+  const [terms, setTerms] = useState(
+    () => formatInvoiceTermsLines(companySettings.invoiceTerms).join('\n') || DEFAULT_INVOICE_TERMS
+  );
 
   const [lineItems, setLineItems] = useState<InvoiceLineItem[]>([
     {
@@ -1243,10 +1247,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
         const resolvedAddress = formatClientAddress(selectedInvoice.clientAddress || previewClient?.billingAddress);
         const formattedCompanyAddress = formatCompanyAddress(companySettings.address);
         const resolvedEmail = selectedInvoice.clientEmail || previewClient?.email;
-        const previewTerms = (selectedInvoice.terms || companySettings.invoiceTerms || '')
-          .split(/\r?\n|(?=\d+\.\s)/)
-          .map((s) => s.trim())
-          .filter(Boolean);
+        const previewTerms = formatInvoiceTermsLines(selectedInvoice.terms || companySettings.invoiceTerms);
 
         return (
           <Modal
@@ -1371,9 +1372,11 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                     <p className="text-[10px] font-bold uppercase tracking-wider text-[#F59315] mb-1">
                       Payment Details &amp; Bank Transfer
                     </p>
+                    <p><span className="text-[#475569] font-medium">Account Name:</span> <strong className="text-[#111111]">{companySettings.companyName || 'WebTechnoz'}</strong></p>
+                    <p><span className="text-[#475569] font-medium">Account Number:</span> <strong className="text-[#111111]">{companySettings.accountNumber}</strong></p>
+                    <p><span className="text-[#475569] font-medium">IFSC Code:</span> <strong className="text-[#111111]">{companySettings.ifscCode}</strong></p>
                     <p><span className="text-[#475569] font-medium">Bank Name:</span> <strong className="text-[#111111]">{companySettings.bankName}</strong></p>
-                    <p><span className="text-[#475569] font-medium">Account No:</span> <strong className="text-[#111111]">{companySettings.accountNumber}</strong></p>
-                    <p><span className="text-[#475569] font-medium">IFSC:</span> <strong className="text-[#111111]">{companySettings.ifscCode}</strong> | <span className="text-[#475569] font-medium">UPI:</span> <strong className="text-[#111111]">{companySettings.upiId}</strong></p>
+                    <p><span className="text-[#475569] font-medium">UPI ID:</span> <strong className="text-[#111111]">{companySettings.upiId}</strong></p>
                   </div>
                   <div className="flex flex-col items-end justify-between text-right sm:border-l sm:border-[#E2E8F0] sm:pl-4">
                     <span className="text-[11px] font-bold text-[#111111]">
@@ -1391,8 +1394,8 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                 </div>
 
                 {previewTerms.length > 0 && (
-                  <div className="text-[11px] text-[#334155] font-medium leading-relaxed space-y-0.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#475569] mb-1">Terms &amp; Conditions</p>
+                  <div className="text-[11.5px] text-[#334155] font-medium leading-relaxed space-y-0.5 pt-1">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#475569] mb-1">Terms and Condition</p>
                     {previewTerms.map((line, i) => (
                       <p key={i}>{line}</p>
                     ))}

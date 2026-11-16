@@ -45,7 +45,7 @@ export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   invoiceYearFormat: '2026-27',
   nextInvoiceNumber: 1001,
   defaultCurrency: 'INR',
-  invoiceTerms: '1. Payment due within 7 days of invoice date. 2. Please quote invoice number during wire transfer. 3. Thank you for your business.',
+  invoiceTerms: 'Payments must be made in full by the due date mentioned on the invoice via NEFT/UPI/Bank Transfer.',
   reminderDaysOffsets: '30,7,1,0',
   customInstructions: DEFAULT_CUSTOM_INSTRUCTIONS,
   updatedAt: new Date().toISOString(),

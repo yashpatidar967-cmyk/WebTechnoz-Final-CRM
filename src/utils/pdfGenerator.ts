@@ -7,6 +7,25 @@ import { formatDate } from './formatters';
 export const WEBTECHNOZ_LOGO_URL = '/assets/aistudio/Webtechnoz_Logo_ba4ec1a1.png';
 export const WEBTECHNOZ_SIGNATURE_URL = '/assets/aistudio/signature__1__9d1effa1.png';
 
+export const DEFAULT_INVOICE_TERMS =
+  'Payments must be made in full by the due date mentioned on the invoice via NEFT/UPI/Bank Transfer.';
+
+export function formatInvoiceTermsLines(rawTerms?: string): string[] {
+  const text = (rawTerms || '').trim();
+  if (!text) return [DEFAULT_INVOICE_TERMS];
+  const isLegacyDefault =
+    /Invoices are payable within 7 calendar days/i.test(text) ||
+    /Payment due within 7 days of invoice date/i.test(text) ||
+    /GST exempt under Section 2\(47\)/i.test(text);
+  if (isLegacyDefault) {
+    return [DEFAULT_INVOICE_TERMS];
+  }
+  return text
+    .split(/\r?\n|(?=\d+\.\s)/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   companyName: 'WebTechnoz',
   tagline: 'Trusted Web Partner',
@@ -21,7 +40,7 @@ const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   invoiceYearFormat: '2026-27',
   nextInvoiceNumber: 1001,
   defaultCurrency: 'INR',
-  invoiceTerms: '1. Invoices are payable within 7 calendar days.\n2. Please mention Invoice # on wire transfers.\n3. GST exempt under Section 2(47) turnover threshold.',
+  invoiceTerms: DEFAULT_INVOICE_TERMS,
   reminderDaysOffsets: '30,7,1,0',
   updatedAt: new Date().toISOString(),
 };
@@ -304,13 +323,7 @@ function buildInvoiceHtml(
 
   const statusStyle = getStatusBadgeStyle(invoice.status);
   const items = Array.isArray(invoice.items) && invoice.items.length > 0 ? invoice.items : [];
-  const rawTerms = (invoice.terms || settings.invoiceTerms || '').trim();
-  const termsLines = rawTerms
-    ? rawTerms
-        .split(/\r?\n|(?=\d+\.\s)/)
-        .map((s) => s.trim())
-        .filter(Boolean)
-    : [];
+  const termsLines = formatInvoiceTermsLines(invoice.terms || settings.invoiceTerms);
 
   const subtotal = Number(invoice.subtotal) || 0;
   const discount = Math.max(0, Number(invoice.discount) || 0);
@@ -341,7 +354,7 @@ function buildInvoiceHtml(
       <!-- Main Page Inner Container -->
       <div style="
         flex: 1;
-        padding: 36px 46px 28px 46px;
+        padding: 40px 46px 32px 46px;
         display: flex;
         flex-direction: column;
         box-sizing: border-box;
@@ -352,7 +365,7 @@ function buildInvoiceHtml(
           justify-content: space-between;
           align-items: flex-start;
           gap: 24px;
-          padding-bottom: 22px;
+          padding-bottom: 26px;
           border-bottom: 1.5px solid #E2E8F0;
         ">
           <div style="max-width: 410px;">
@@ -414,8 +427,8 @@ function buildInvoiceHtml(
           justify-content: space-between;
           align-items: flex-start;
           gap: 28px;
-          margin-top: 22px;
-          margin-bottom: 24px;
+          margin-top: 26px;
+          margin-bottom: 28px;
         ">
           <!-- Bill To (Company Name + 2-Line Address + Email + Phone) -->
           <div style="flex: 1; max-width: 390px;">
@@ -497,10 +510,10 @@ function buildInvoiceHtml(
           <table style="width: 100%; border-collapse: collapse; table-layout: fixed;">
             <thead>
               <tr style="background: #F8FAFC; border-bottom: 2px solid #F59315;">
-                <th style="width: 54%; padding: 11px 15px; text-align: left; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #1E293B;">Description / Service</th>
-                <th style="width: 10%; padding: 11px 8px; text-align: center; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #1E293B;">Qty</th>
-                <th style="width: 18%; padding: 11px 15px; text-align: right; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #1E293B;">Rate</th>
-                <th style="width: 18%; padding: 11px 15px; text-align: right; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #1E293B;">Amount</th>
+                <th style="width: 54%; padding: 12px 16px; text-align: left; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #1E293B;">Description / Service</th>
+                <th style="width: 10%; padding: 12px 8px; text-align: center; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #1E293B;">Qty</th>
+                <th style="width: 18%; padding: 12px 16px; text-align: right; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #1E293B;">Rate</th>
+                <th style="width: 18%; padding: 12px 16px; text-align: right; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #1E293B;">Amount</th>
               </tr>
             </thead>
             <tbody>
@@ -508,10 +521,10 @@ function buildInvoiceHtml(
                 .map(
                   (item, index) => `
                 <tr style="background: ${index % 2 === 1 ? '#F8FAFC' : '#FFFFFF'}; border-bottom: ${index === items.length - 1 ? 'none' : '1px solid #E2E8F0'};">
-                  <td style="padding: 13px 15px; font-size: 12px; font-weight: 600; color: #111111; line-height: 1.5; word-break: break-word;">${escapeHtml(item.description || `Service Item #${index + 1}`)}</td>
-                  <td style="padding: 13px 8px; font-size: 12px; font-weight: 500; color: #334155; text-align: center;">${escapeHtml(item.quantity || 1)}</td>
-                  <td style="padding: 13px 15px; font-size: 12px; font-weight: 500; color: #334155; text-align: right; white-space: nowrap;">${escapeHtml(formatINRDecimal(item.unitPrice))}</td>
-                  <td style="padding: 13px 15px; font-size: 12.5px; font-weight: 700; color: #111111; text-align: right; white-space: nowrap;">${escapeHtml(formatINRDecimal(item.total))}</td>
+                  <td style="padding: 15px 16px; font-size: 12px; font-weight: 600; color: #111111; line-height: 1.5; word-break: break-word;">${escapeHtml(item.description || `Service Item #${index + 1}`)}</td>
+                  <td style="padding: 15px 8px; font-size: 12px; font-weight: 500; color: #334155; text-align: center;">${escapeHtml(item.quantity || 1)}</td>
+                  <td style="padding: 15px 16px; font-size: 12px; font-weight: 500; color: #334155; text-align: right; white-space: nowrap;">${escapeHtml(formatINRDecimal(item.unitPrice))}</td>
+                  <td style="padding: 15px 16px; font-size: 12.5px; font-weight: 700; color: #111111; text-align: right; white-space: nowrap;">${escapeHtml(formatINRDecimal(item.total))}</td>
                 </tr>
               `
                 )
@@ -521,7 +534,7 @@ function buildInvoiceHtml(
         </div>
 
         <!-- Totals Breakdown -->
-        <div style="display: flex; justify-content: flex-end; margin-top: 18px;">
+        <div style="display: flex; justify-content: flex-end; margin-top: 22px;">
           <div style="width: 288px;">
             <div style="display: flex; justify-content: space-between; align-items: center; padding: 5px 12px; font-size: 12px;">
               <span style="color: #475569; font-weight: 500;">Subtotal</span>
@@ -570,14 +583,14 @@ function buildInvoiceHtml(
           </div>
         </div>
 
-        <!-- Payment Details & Authorized Signatory (flows tightly below Totals) -->
+        <!-- Payment Details & Authorized Signatory (flows with balanced spacing below Totals) -->
         <div style="
-          margin-top: 28px;
+          margin-top: 32px;
           display: flex;
           justify-content: space-between;
           align-items: stretch;
           gap: 20px;
-          padding: 18px 22px;
+          padding: 20px 24px;
           background: #F8FAFC;
           border: 1px solid #E2E8F0;
           border-radius: 10px;
@@ -590,24 +603,28 @@ function buildInvoiceHtml(
               text-transform: uppercase;
               letter-spacing: 0.12em;
               color: #F59315;
-              margin-bottom: 8px;
+              margin-bottom: 10px;
             ">Payment Details &amp; Bank Transfer</div>
-            <table style="border-collapse: collapse; font-size: 11.5px; line-height: 1.6;">
+            <table style="border-collapse: collapse; font-size: 11.5px; line-height: 1.65;">
               <tr>
-                <td style="padding: 2px 16px 2px 0; color: #475569; font-weight: 500;">Bank Name</td>
-                <td style="padding: 2px 0; color: #111111; font-weight: 700;">${escapeHtml(settings.bankName || '—')}</td>
+                <td style="padding: 2.5px 16px 2.5px 0; color: #475569; font-weight: 500;">Account Name</td>
+                <td style="padding: 2.5px 0; color: #111111; font-weight: 700;">${escapeHtml(companyName || 'WebTechnoz')}</td>
               </tr>
               <tr>
-                <td style="padding: 2px 16px 2px 0; color: #475569; font-weight: 500;">Account No</td>
-                <td style="padding: 2px 0; color: #111111; font-weight: 700;">${escapeHtml(settings.accountNumber || '—')}</td>
+                <td style="padding: 2.5px 16px 2.5px 0; color: #475569; font-weight: 500;">Account Number</td>
+                <td style="padding: 2.5px 0; color: #111111; font-weight: 700;">${escapeHtml(settings.accountNumber || '—')}</td>
               </tr>
               <tr>
-                <td style="padding: 2px 16px 2px 0; color: #475569; font-weight: 500;">IFSC Code</td>
-                <td style="padding: 2px 0; color: #111111; font-weight: 700;">${escapeHtml(settings.ifscCode || '—')}</td>
+                <td style="padding: 2.5px 16px 2.5px 0; color: #475569; font-weight: 500;">IFSC Code</td>
+                <td style="padding: 2.5px 0; color: #111111; font-weight: 700;">${escapeHtml(settings.ifscCode || '—')}</td>
               </tr>
               <tr>
-                <td style="padding: 2px 16px 2px 0; color: #475569; font-weight: 500;">UPI ID</td>
-                <td style="padding: 2px 0; color: #111111; font-weight: 700;">${escapeHtml(settings.upiId || '—')}</td>
+                <td style="padding: 2.5px 16px 2.5px 0; color: #475569; font-weight: 500;">Bank Name</td>
+                <td style="padding: 2.5px 0; color: #111111; font-weight: 700;">${escapeHtml(settings.bankName || '—')}</td>
+              </tr>
+              <tr>
+                <td style="padding: 2.5px 16px 2.5px 0; color: #475569; font-weight: 500;">UPI ID</td>
+                <td style="padding: 2.5px 0; color: #111111; font-weight: 700;">${escapeHtml(settings.upiId || '—')}</td>
               </tr>
             </table>
           </div>
@@ -640,12 +657,12 @@ function buildInvoiceHtml(
           </div>
         </div>
 
-        <!-- Terms & Conditions -->
+        <!-- Terms and Condition -->
         ${
           termsLines.length > 0
-            ? `<div style="margin-top: 18px; padding: 0 2px;">
-                <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #475569; margin-bottom: 5px;">Terms &amp; Conditions</div>
-                <div style="font-size: 11px; line-height: 1.65; color: #334155; font-weight: 500;">
+            ? `<div style="margin-top: 22px; padding: 0 2px;">
+                <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #475569; margin-bottom: 5px;">Terms and Condition</div>
+                <div style="font-size: 11.5px; line-height: 1.6; color: #334155; font-weight: 500;">
                   ${termsLines.map((line) => `<div>${escapeHtml(line)}</div>`).join('')}
                 </div>
               </div>`
@@ -655,7 +672,7 @@ function buildInvoiceHtml(
         <!-- Pinned Bottom Footer -->
         <div style="
           margin-top: auto;
-          padding-top: 12px;
+          padding-top: 14px;
           border-top: 1px solid #E2E8F0;
           display: flex;
           justify-content: space-between;

@@ -36,7 +36,7 @@ export const INITIAL_DEMO_SETTINGS: CompanySettings = {
   invoiceYearFormat: '2026-27',
   nextInvoiceNumber: 1001,
   defaultCurrency: 'INR',
-  invoiceTerms: '1. Invoices are payable within 7 calendar days.\n2. Please mention Invoice # on wire transfers.\n3. GST exempt under Section 2(47) turnover threshold.',
+  invoiceTerms: 'Payments must be made in full by the due date mentioned on the invoice via NEFT/UPI/Bank Transfer.',
   reminderDaysOffsets: '30,7,1,0',
   customInstructions: '# WebTechnoz CRM Production Environment\nConnected directly to Google Firebase Cloud Firestore.',
   updatedAt: new Date().toISOString(),
