@@ -16,16 +16,23 @@ import {
   Trash2,
   IndianRupee,
 } from 'lucide-react';
-import { Client, ClientService, ServiceCategory, BillingFrequency, ServiceStatus } from '../../types';
+import { Client, ClientService, Invoice, ServiceCategory, BillingFrequency, ServiceStatus } from '../../types';
 import { formatCurrency, formatDate, calculateDaysRemaining, getTodayKolkata } from '../../utils/formatters';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
-import { addClientService, updateClientService, renewClientService, deleteClientService } from '../../services/db';
+import {
+  addClientService,
+  updateClientService,
+  renewClientService,
+  deleteClientService,
+  billAndCollectOneTimeService,
+} from '../../services/db';
 
 interface ServicesModuleProps {
   clients: Client[];
   services: ClientService[];
+  invoices?: Invoice[];
   categories: ServiceCategory[];
   onRefresh: () => Promise<void>;
   onNavigateToClient: (clientId: string) => void;
@@ -35,6 +42,7 @@ interface ServicesModuleProps {
 export const ServicesModule: React.FC<ServicesModuleProps> = ({
   clients,
   services,
+  invoices = [],
   categories,
   onRefresh,
   onNavigateToClient,
@@ -74,6 +82,8 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
   const [numberOfMailboxes, setNumberOfMailboxes] = useState('5');
   const [websiteUrl, setWebsiteUrl] = useState('');
   const [notes, setNotes] = useState('');
+  const [autoCollectOneTime, setAutoCollectOneTime] = useState(true);
+  const [collectingServiceId, setCollectingServiceId] = useState<string | null>(null);
 
   // Handle synchronized quantity & unit price for Add Service
   const handleQuantityChange = (newQ: number) => {
@@ -152,6 +162,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
     setNumberOfMailboxes('5');
     setWebsiteUrl('');
     setNotes('');
+    setAutoCollectOneTime(true);
     setIsAddModalOpen(true);
   };
 
@@ -173,36 +184,47 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
       const parsedTotal = Number(price) || 0;
       const parsedUnitPrice = Number(unitPrice) || (parsedTotal / parsedQty);
 
-      await addClientService({
-        clientId: client.id,
-        clientName: client.companyName,
-        serviceCategoryId,
-        serviceName: serviceName.trim(),
-        description: description.trim(),
-        startDate: startDate || getTodayKolkata(),
-        onboardingDate: startDate || getTodayKolkata(),
-        billingFrequency,
-        nextRenewalDate: billingFrequency === 'one-time' ? undefined : nextRenewalDate,
-        quantity: parsedQty,
-        unitPrice: parsedUnitPrice,
-        price: parsedTotal,
-        currency: 'INR',
-        status: 'active',
-        domainName: domainName.trim() || undefined,
-        hostingProvider: hostingProvider.trim() || undefined,
-        emailProvider: emailProvider.trim() || undefined,
-        numberOfMailboxes: numberOfMailboxes ? Number(numberOfMailboxes) : (emailProvider ? parsedQty : undefined),
-        websiteUrl: websiteUrl.trim() || undefined,
-        notes: notes.trim() || undefined,
-      });
+      await addClientService(
+        {
+          clientId: client.id,
+          clientName: client.companyName,
+          serviceCategoryId,
+          serviceName: serviceName.trim(),
+          description: description.trim(),
+          startDate: startDate || getTodayKolkata(),
+          onboardingDate: startDate || getTodayKolkata(),
+          billingFrequency,
+          nextRenewalDate: billingFrequency === 'one-time' ? undefined : nextRenewalDate,
+          quantity: parsedQty,
+          unitPrice: parsedUnitPrice,
+          price: parsedTotal,
+          currency: 'INR',
+          status: 'active',
+          domainName: domainName.trim() || undefined,
+          hostingProvider: hostingProvider.trim() || undefined,
+          emailProvider: emailProvider.trim() || undefined,
+          numberOfMailboxes: numberOfMailboxes ? Number(numberOfMailboxes) : (emailProvider ? parsedQty : undefined),
+          websiteUrl: websiteUrl.trim() || undefined,
+          notes: notes.trim() || undefined,
+        },
+        {
+          autoBillOneTime: true,
+          markAsPaid: autoCollectOneTime,
+        }
+      );
 
       await onRefresh();
       setIsAddModalOpen(false);
+      const isAutoBilledOneTime = billingFrequency === 'one-time' && parsedTotal > 0;
       setActionFeedback({
         type: 'success',
-        message: `Service "${serviceName.trim()}" (Qty: ${parsedQty}) successfully registered for ${client.companyName}!`,
+        message: isAutoBilledOneTime
+          ? `One-time service "${serviceName.trim()}" added for ${client.companyName} and ₹${parsedTotal.toLocaleString('en-IN')} ${
+              autoCollectOneTime ? 'recorded in Total Invoiced & Total Collected' : 'added to Total Invoiced'
+            }!`
+          : `Service "${serviceName.trim()}" (Qty: ${parsedQty}) successfully registered for ${client.companyName}!`,
       });
-      setTimeout(() => setActionFeedback(null), 4000);
+      setTimeout(() => setActionFeedback(null), 4500);
     } catch (error: any) {
       console.error('Failed to add service:', error);
       setActionFeedback({
@@ -212,6 +234,46 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
       setTimeout(() => setActionFeedback(null), 5000);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const hasLinkedInvoice = (srv: ClientService): boolean => {
+    return invoices.some(
+      (inv) =>
+        inv.status !== 'cancelled' &&
+        (inv.serviceId === srv.id ||
+          inv.serviceIds?.includes(srv.id) ||
+          inv.items?.some(
+            (it) =>
+              it.serviceId === srv.id ||
+              (inv.clientId === srv.clientId &&
+                it.description?.toLowerCase().trim() === srv.serviceName?.toLowerCase().trim() &&
+                Number(inv.total) === Number(srv.price))
+          ))
+    );
+  };
+
+  const handleCollectOneTimeService = async (srv: ClientService) => {
+    try {
+      setCollectingServiceId(srv.id);
+      const result = await billAndCollectOneTimeService(srv, { markAsPaid: true });
+      await onRefresh();
+      if (result) {
+        setActionFeedback({
+          type: 'success',
+          message: `Recorded Invoice #${result.invoice.invoiceNumber} & ₹${Number(srv.price).toLocaleString('en-IN')} payment for "${srv.serviceName}"!`,
+        });
+        setTimeout(() => setActionFeedback(null), 4500);
+      }
+    } catch (error: any) {
+      console.error('Failed to collect one-time service:', error);
+      setActionFeedback({
+        type: 'error',
+        message: error?.message || 'Failed to record invoice and payment.',
+      });
+      setTimeout(() => setActionFeedback(null), 5000);
+    } finally {
+      setCollectingServiceId(null);
     }
   };
 
@@ -614,7 +676,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
 
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          {srv.billingFrequency !== 'one-time' && (
+                          {srv.billingFrequency !== 'one-time' ? (
                             <button
                               onClick={() => handleOpenRenew(srv)}
                               className="px-2 py-1 text-[11px] font-medium rounded text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1 cursor-pointer"
@@ -622,6 +684,21 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                             >
                               <RefreshCw className="w-3 h-3" /> Renew
                             </button>
+                          ) : (
+                            !hasLinkedInvoice(srv) &&
+                            srv.status !== 'cancelled' &&
+                            (srv.price || 0) > 0 && (
+                              <button
+                                type="button"
+                                disabled={collectingServiceId === srv.id}
+                                onClick={() => handleCollectOneTimeService(srv)}
+                                className="px-2 py-1 text-[11px] font-medium rounded text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                title="Create invoice & record payment in Business Analytics"
+                              >
+                                <CheckCircle className="w-3 h-3" />{' '}
+                                {collectingServiceId === srv.id ? 'Recording...' : 'Collect'}
+                              </button>
+                            )
                           )}
 
                           {onOpenCreateInvoiceForService && (
@@ -847,6 +924,27 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
               </div>
             )}
           </div>
+
+          {billingFrequency === 'one-time' && (
+            <label className="flex items-start gap-2.5 p-3 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoCollectOneTime}
+                onChange={(e) => setAutoCollectOneTime(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-[#059669] text-[#059669] focus:ring-[#059669]"
+              />
+              <div className="space-y-0.5">
+                <span className="font-semibold text-[#065F46] block">
+                  Automatically create invoice &amp; mark payment collected
+                </span>
+                <span className="text-[11px] text-[#047857] block">
+                  {autoCollectOneTime
+                    ? 'Adds this amount to Total Invoiced, Total Collected, and Profit & Loss immediately.'
+                    : 'Creates an unpaid invoice (Sent) in Total Invoiced only; record payment later.'}
+                </span>
+              </div>
+            </label>
+          )}
 
           <div>
             <label className="block font-semibold text-[#0F172A] mb-1">Description / Scope</label>

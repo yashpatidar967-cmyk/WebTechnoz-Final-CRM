@@ -239,8 +239,116 @@ export async function getServicesForClient(clientId: string): Promise<ClientServ
   return await getActiveRepository().getServicesByClientId(clientId);
 }
 
-export async function addClientService(service: Omit<ClientService, 'id' | 'createdAt' | 'updatedAt'>): Promise<ClientService> {
-  return await getActiveRepository().createClientService(service);
+export interface AddClientServiceOptions {
+  autoBillOneTime?: boolean;
+  markAsPaid?: boolean;
+}
+
+export async function billAndCollectOneTimeService(
+  service: ClientService,
+  options?: { markAsPaid?: boolean }
+): Promise<{ invoice: Invoice; payment?: Payment } | null> {
+  if (
+    service.billingFrequency !== 'one-time' ||
+    service.status === 'cancelled' ||
+    (service.price || 0) <= 0
+  ) {
+    return null;
+  }
+
+  const repo = getActiveRepository();
+  const [targetClient, settings] = await Promise.all([
+    repo.getClientById(service.clientId).catch(() => null),
+    repo.getCompanySettings().catch(() => DEFAULT_COMPANY_SETTINGS),
+  ]);
+
+  const effectiveDate = service.startDate || service.onboardingDate || getTodayKolkata();
+  const qty = Math.max(1, Number(service.quantity) || 1);
+  const total = Number(service.price) || 0;
+  const unitPrice =
+    service.unitPrice !== undefined && !Number.isNaN(Number(service.unitPrice))
+      ? Number(service.unitPrice)
+      : Math.round(total / qty);
+
+  const createdInv = await repo.createInvoice({
+    clientId: service.clientId,
+    clientName: targetClient?.companyName || service.clientName,
+    clientEmail: targetClient?.email || undefined,
+    clientAddress: targetClient?.billingAddress || undefined,
+    serviceId: service.id,
+    serviceIds: [service.id],
+    issueDate: effectiveDate,
+    dueDate: effectiveDate,
+    items: [
+      {
+        id: `item_${Date.now()}`,
+        serviceId: service.id,
+        description: service.serviceName,
+        quantity: qty,
+        unitPrice,
+        total,
+      },
+    ],
+    subtotal: total,
+    discount: 0,
+    total,
+    amountPaid: 0,
+    balanceDue: total,
+    status: 'sent',
+    notes: `One-time service billing for ${service.serviceName}`,
+    terms: settings?.invoiceTerms || DEFAULT_COMPANY_SETTINGS.invoiceTerms,
+  });
+
+  if (options?.markAsPaid === false) {
+    return { invoice: createdInv };
+  }
+
+  const createdPayment = await repo.recordPayment({
+    invoiceId: createdInv.id,
+    invoiceNumber: createdInv.invoiceNumber,
+    clientId: service.clientId,
+    clientName: targetClient?.companyName || service.clientName,
+    amount: total,
+    paymentDate: effectiveDate,
+    paymentMethod: 'bank_transfer',
+    type: 'payment',
+    notes: `Automatic payment recorded for one-time service: ${service.serviceName}`,
+  });
+
+  return {
+    invoice: {
+      ...createdInv,
+      amountPaid: total,
+      balanceDue: 0,
+      status: 'paid',
+    },
+    payment: createdPayment,
+  };
+}
+
+export async function addClientService(
+  service: Omit<ClientService, 'id' | 'createdAt' | 'updatedAt'>,
+  options?: AddClientServiceOptions
+): Promise<ClientService> {
+  const createdService = await getActiveRepository().createClientService(service);
+
+  const shouldAutoBill = options?.autoBillOneTime !== false;
+  if (
+    shouldAutoBill &&
+    createdService.billingFrequency === 'one-time' &&
+    createdService.status !== 'cancelled' &&
+    (createdService.price || 0) > 0
+  ) {
+    try {
+      await billAndCollectOneTimeService(createdService, {
+        markAsPaid: options?.markAsPaid !== false,
+      });
+    } catch (billErr) {
+      console.warn('Auto-billing for one-time service note:', billErr);
+    }
+  }
+
+  return createdService;
 }
 
 export async function updateClientService(id: string, updates: Partial<ClientService>): Promise<void> {

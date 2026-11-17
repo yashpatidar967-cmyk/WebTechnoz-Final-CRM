@@ -443,6 +443,7 @@ function CRMContent() {
             <ServicesModule
               clients={clients}
               services={services}
+              invoices={invoices}
               categories={categories}
               onRefresh={loadAllData}
               onNavigateToClient={(id) => {

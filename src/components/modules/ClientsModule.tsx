@@ -51,6 +51,7 @@ import {
   addClientService,
   updateClientService,
   deleteClientService,
+  billAndCollectOneTimeService,
   DEFAULT_SERVICE_CATEGORIES,
   logActivity,
 } from '../../services/db';
@@ -108,6 +109,8 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [serviceToDelete, setServiceToDelete] = useState<ClientService | null>(null);
   const [isDeletingService, setIsDeletingService] = useState(false);
+  const [autoCollectOneTime, setAutoCollectOneTime] = useState(true);
+  const [collectingServiceId, setCollectingServiceId] = useState<string | null>(null);
   const [actionFeedback, setActionFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [messagingClient, setMessagingClient] = useState<Client | null>(null);
@@ -436,6 +439,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
     if (!newServiceRenewalDate) {
       setNewServiceRenewalDate(getTodayKolkata());
     }
+    setAutoCollectOneTime(true);
     setIsAddServiceModalOpen(true);
   };
 
@@ -456,26 +460,32 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
       const parsedTotal = Number(newServicePrice) || 0;
       const parsedUnitPrice = Number(newServiceUnitPrice) || (parsedTotal / parsedQty);
 
-      await addClientService({
-        clientId: selectedClient.id,
-        clientName: selectedClient.companyName,
-        serviceCategoryId: catId,
-        serviceName: newServiceName.trim(),
-        billingFrequency: newServiceFreq,
-        quantity: parsedQty,
-        unitPrice: parsedUnitPrice,
-        price: parsedTotal,
-        currency: 'INR',
-        status: 'active',
-        startDate: newServiceStartDate || getTodayKolkata(),
-        onboardingDate: newServiceStartDate || getTodayKolkata(),
-        nextRenewalDate: newServiceFreq === 'one-time' ? undefined : (newServiceRenewalDate || getTodayKolkata()),
-        domainName: newServiceDomain.trim() || undefined,
-        hostingProvider: newServiceHosting.trim() || undefined,
-        emailProvider: newServiceEmailProvider.trim() || undefined,
-        websiteUrl: newServiceUrl.trim() || undefined,
-        description: newServiceDescription.trim() || undefined,
-      });
+      await addClientService(
+        {
+          clientId: selectedClient.id,
+          clientName: selectedClient.companyName,
+          serviceCategoryId: catId,
+          serviceName: newServiceName.trim(),
+          billingFrequency: newServiceFreq,
+          quantity: parsedQty,
+          unitPrice: parsedUnitPrice,
+          price: parsedTotal,
+          currency: 'INR',
+          status: 'active',
+          startDate: newServiceStartDate || getTodayKolkata(),
+          onboardingDate: newServiceStartDate || getTodayKolkata(),
+          nextRenewalDate: newServiceFreq === 'one-time' ? undefined : (newServiceRenewalDate || getTodayKolkata()),
+          domainName: newServiceDomain.trim() || undefined,
+          hostingProvider: newServiceHosting.trim() || undefined,
+          emailProvider: newServiceEmailProvider.trim() || undefined,
+          websiteUrl: newServiceUrl.trim() || undefined,
+          description: newServiceDescription.trim() || undefined,
+        },
+        {
+          autoBillOneTime: true,
+          markAsPaid: autoCollectOneTime,
+        }
+      );
 
       await onRefresh();
       setIsAddServiceModalOpen(false);
@@ -486,11 +496,16 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
       setNewServiceUrl('');
       setNewServiceDescription('');
       setServiceModalError(null);
+      const isAutoBilledOneTime = newServiceFreq === 'one-time' && parsedTotal > 0;
       setActionFeedback({
         type: 'success',
-        message: `Service "${newServiceName.trim()}" successfully added to ${selectedClient.companyName}!`,
+        message: isAutoBilledOneTime
+          ? `One-time service "${newServiceName.trim()}" added to ${selectedClient.companyName} and ₹${parsedTotal.toLocaleString('en-IN')} ${
+              autoCollectOneTime ? 'recorded in Total Invoiced & Total Collected' : 'added to Total Invoiced'
+            }!`
+          : `Service "${newServiceName.trim()}" successfully added to ${selectedClient.companyName}!`,
       });
-      setTimeout(() => setActionFeedback(null), 4000);
+      setTimeout(() => setActionFeedback(null), 4500);
     } catch (error: any) {
       console.error('Error adding service:', error);
       const errMsg = error?.message || 'Failed to add service. Please try again.';
@@ -502,6 +517,46 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
       setTimeout(() => setActionFeedback(null), 5000);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const hasLinkedInvoice = (srv: ClientService): boolean => {
+    return invoices.some(
+      (inv) =>
+        inv.status !== 'cancelled' &&
+        (inv.serviceId === srv.id ||
+          inv.serviceIds?.includes(srv.id) ||
+          inv.items?.some(
+            (it) =>
+              it.serviceId === srv.id ||
+              (inv.clientId === srv.clientId &&
+                it.description?.toLowerCase().trim() === srv.serviceName?.toLowerCase().trim() &&
+                Number(inv.total) === Number(srv.price))
+          ))
+    );
+  };
+
+  const handleCollectOneTimeService = async (srv: ClientService) => {
+    try {
+      setCollectingServiceId(srv.id);
+      const result = await billAndCollectOneTimeService(srv, { markAsPaid: true });
+      await onRefresh();
+      if (result) {
+        setActionFeedback({
+          type: 'success',
+          message: `Recorded Invoice #${result.invoice.invoiceNumber} & ₹${Number(srv.price).toLocaleString('en-IN')} payment for "${srv.serviceName}"!`,
+        });
+        setTimeout(() => setActionFeedback(null), 4500);
+      }
+    } catch (error: any) {
+      console.error('Failed to collect one-time service:', error);
+      setActionFeedback({
+        type: 'error',
+        message: error?.message || 'Failed to record invoice and payment.',
+      });
+      setTimeout(() => setActionFeedback(null), 5000);
+    } finally {
+      setCollectingServiceId(null);
     }
   };
 
@@ -1260,13 +1315,28 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                               >
                                 <Edit2 className="w-3 h-3" /> Edit
                               </button>
-                              {srv.billingFrequency !== 'one-time' && (
+                              {srv.billingFrequency !== 'one-time' ? (
                                 <button
                                   onClick={() => onMarkRenewService(srv)}
                                   className="px-2.5 py-1 text-xs font-medium rounded-lg text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1 cursor-pointer transition-colors"
                                 >
                                   <RefreshCw className="w-3 h-3" /> Renew
                                 </button>
+                              ) : (
+                                !hasLinkedInvoice(srv) &&
+                                srv.status !== 'cancelled' &&
+                                (srv.price || 0) > 0 && (
+                                  <button
+                                    type="button"
+                                    disabled={collectingServiceId === srv.id}
+                                    onClick={() => handleCollectOneTimeService(srv)}
+                                    className="px-2.5 py-1 text-xs font-medium rounded-lg text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
+                                    title="Create invoice & record payment in Business Analytics"
+                                  >
+                                    <IndianRupee className="w-3 h-3" />{' '}
+                                    {collectingServiceId === srv.id ? 'Recording...' : 'Collect'}
+                                  </button>
+                                )
                               )}
                               <button
                                 type="button"
@@ -1927,6 +1997,27 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                 </div>
               )}
             </div>
+
+            {newServiceFreq === 'one-time' && (
+              <label className="flex items-start gap-2.5 p-3 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoCollectOneTime}
+                  onChange={(e) => setAutoCollectOneTime(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-[#059669] text-[#059669] focus:ring-[#059669]"
+                />
+                <div className="space-y-0.5">
+                  <span className="font-semibold text-[#065F46] block">
+                    Automatically create invoice &amp; mark payment collected
+                  </span>
+                  <span className="text-[11px] text-[#047857] block">
+                    {autoCollectOneTime
+                      ? 'Adds this amount to Total Invoiced, Total Collected, and Profit & Loss immediately.'
+                      : 'Creates an unpaid invoice (Sent) in Total Invoiced only; record payment later.'}
+                  </span>
+                </div>
+              </label>
+            )}
 
             {/* Description / Scope */}
             <div>
