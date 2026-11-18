@@ -28,6 +28,7 @@ import {
   formatClientAddress,
   formatCompanyAddress,
   formatInvoiceTermsLines,
+  resolveInvoiceTermsLines,
   WEBTECHNOZ_LOGO_URL,
   WEBTECHNOZ_SIGNATURE_URL,
 } from '../../utils/pdfGenerator';
@@ -111,7 +112,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
   });
   const [isOneTimePrefill, setIsOneTimePrefill] = useState(false);
   const [discount, setDiscount] = useState('0');
-  const [invoiceStatus, setInvoiceStatus] = useState<InvoiceStatus>('sent');
+  const [invoiceStatus, setInvoiceStatus] = useState<InvoiceStatus>('due');
   const [notes, setNotes] = useState('Thank you for choosing WebTechnoz.');
   const [terms, setTerms] = useState(
     () => formatInvoiceTermsLines(companySettings.invoiceTerms).join('\n') || DEFAULT_INVOICE_TERMS
@@ -177,9 +178,10 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
       } else {
         setIsOneTimePrefill(false);
       }
+      setTerms(formatInvoiceTermsLines(companySettings.invoiceTerms).join('\n') || DEFAULT_INVOICE_TERMS);
       setIsCreateOpen(true);
     }
-  }, [isOpenCreateModal, prefillClient, prefillService]);
+  }, [isOpenCreateModal, prefillClient, prefillService, companySettings.invoiceTerms]);
 
   React.useEffect(() => {
     if (prefillInvoiceForPayment) {
@@ -261,7 +263,8 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
         total: grandTotal,
         status: invoiceStatus,
         notes,
-        terms,
+        terms: terms.trim(),
+        termsCustomized: true,
       });
 
       await onRefresh();
@@ -414,7 +417,8 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
   };
 
   const handleQuickStatusChange = async (inv: Invoice, nextStatus: InvoiceStatus) => {
-    if (inv.status === nextStatus) return;
+    const normalizedCurrent = inv.status === 'sent' ? 'due' : inv.status;
+    if (normalizedCurrent === nextStatus) return;
     try {
       setUpdatingStatusId(inv.id);
       const res = await changeInvoiceStatus(inv, nextStatus);
@@ -451,7 +455,14 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
   };
 
   const handleOpenEditInvoice = (inv: Invoice) => {
-    setEditingInvoice(JSON.parse(JSON.stringify(inv)));
+    const cloned: Invoice = JSON.parse(JSON.stringify(inv));
+    const initialTermsLines = resolveInvoiceTermsLines(
+      cloned.terms,
+      companySettings.invoiceTerms,
+      cloned.termsCustomized
+    );
+    cloned.terms = initialTermsLines.join('\n');
+    setEditingInvoice(cloned);
     setIsEditInvoiceOpen(true);
   };
 
@@ -468,7 +479,9 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
       const balanceDue = Math.max(0, total - amountPaid);
       const prevStatus = originalInv?.status || editingInvoice.status;
       const requestedStatus = editingInvoice.status;
-      const statusExplicitlyChanged = requestedStatus !== prevStatus;
+      const normalizedPrev = prevStatus === 'sent' ? 'due' : prevStatus;
+      const normalizedReq = requestedStatus === 'sent' ? 'due' : requestedStatus;
+      const statusExplicitlyChanged = normalizedReq !== normalizedPrev;
 
       if (statusExplicitlyChanged) {
         await updateInvoice(editingInvoice.id, {
@@ -479,7 +492,8 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
           discount: disc,
           total,
           notes: editingInvoice.notes,
-          terms: editingInvoice.terms,
+          terms: (editingInvoice.terms ?? '').trim(),
+          termsCustomized: true,
         });
 
         const statusRes = await changeInvoiceStatus(
@@ -536,7 +550,8 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
         balanceDue: status === 'cancelled' ? 0 : balanceDue,
         status,
         notes: editingInvoice.notes,
-        terms: editingInvoice.terms,
+        terms: (editingInvoice.terms ?? '').trim(),
+        termsCustomized: true,
       });
 
       let renewalNote = '';
@@ -615,7 +630,12 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
       inv.invoiceNumber?.toLowerCase().includes(q) ||
       inv.clientName?.toLowerCase().includes(q) ||
       inv.items?.some((item) => item.description?.toLowerCase().includes(q));
-    const matchesStatus = statusFilter === 'all' ? true : inv.status === statusFilter;
+    const matchesStatus =
+      statusFilter === 'all'
+        ? true
+        : statusFilter === 'due'
+        ? inv.status === 'due' || inv.status === 'sent'
+        : inv.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
 
@@ -647,9 +667,10 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
             Non-GST professional invoices, automated sequential numbering, and PDF downloads.
           </p>
         </div>
-        <div>
+        <div className="w-full sm:w-auto">
           <Button
             variant="primary"
+            className="w-full sm:w-auto"
             icon={<Plus className="w-4 h-4" />}
             onClick={() => {
               setIsOneTimePrefill(false);
@@ -672,7 +693,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
       </div>
 
       <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xs overflow-hidden">
-        <div className="p-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-wrap gap-3 items-center justify-between">
+        <div className="p-3.5 sm:p-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
           <div className="relative w-full sm:w-72">
             <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -680,16 +701,16 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
               placeholder="Search invoice # or client..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              className="w-full pl-9 pr-3 py-2 sm:py-1.5 text-base sm:text-xs bg-white border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            {(['all', 'draft', 'sent', 'partially_paid', 'paid', 'overdue', 'cancelled'] as const).map((st) => (
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0 text-xs w-full sm:w-auto">
+            {(['all', 'draft', 'due', 'partially_paid', 'paid', 'overdue', 'cancelled'] as const).map((st) => (
               <button
                 key={st}
                 onClick={() => setStatusFilter(st)}
-                className={`px-2.5 py-1 rounded-lg font-medium capitalize transition-colors cursor-pointer ${
+                className={`px-3 sm:px-2.5 py-2 sm:py-1 min-h-[38px] sm:min-h-0 rounded-lg font-medium capitalize transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   statusFilter === st
                     ? 'bg-[#2563EB] text-white shadow-2xs'
                     : 'bg-white text-[#64748B] hover:text-[#0F172A] border border-[#E2E8F0]'
@@ -701,7 +722,159 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Invoice Cards */}
+        <div className="md:hidden">
+          {filteredInvoices.length === 0 ? (
+            <div className="p-10 text-center text-sm text-[#64748B]">
+              No invoices found. Click "Create Invoice" to generate an invoice.
+            </div>
+          ) : (
+            <div className="divide-y divide-[#E2E8F0]">
+              {filteredInvoices.map((inv) => {
+                const serviceNames = (inv.items || [])
+                  .map((item) => item.description?.trim())
+                  .filter(Boolean);
+                const primaryService = serviceNames[0] || '—';
+                const extraCount = Math.max(0, serviceNames.length - 1);
+
+                return (
+                  <div key={inv.id} className="p-4 space-y-3 bg-white">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-mono font-bold text-sm text-[#2563EB] block">
+                          {inv.invoiceNumber}
+                        </span>
+                        <button
+                          onClick={() => onNavigateToClient(inv.clientId)}
+                          className="font-semibold text-sm text-[#0F172A] hover:underline text-left cursor-pointer mt-0.5 block"
+                        >
+                          {inv.clientName}
+                        </button>
+                      </div>
+                      <select
+                        aria-label={`Change status for ${inv.invoiceNumber}`}
+                        value={inv.status === 'sent' ? 'due' : inv.status}
+                        disabled={updatingStatusId === inv.id}
+                        onChange={(e) => void handleQuickStatusChange(inv, e.target.value as InvoiceStatus)}
+                        className={`px-2.5 py-1.5 min-h-[36px] rounded-full text-xs font-semibold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#2563EB] transition-colors disabled:opacity-50 shrink-0 ${
+                          inv.status === 'paid'
+                            ? 'bg-[#ECFDF5] text-[#059669] border-[#A7F3D0]'
+                            : inv.status === 'partially_paid'
+                            ? 'bg-[#FFFBEB] text-[#D97706] border-[#FDE68A]'
+                            : inv.status === 'overdue'
+                            ? 'bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]'
+                            : inv.status === 'cancelled' || inv.status === 'draft'
+                            ? 'bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]'
+                            : 'bg-[#FFF7ED] text-[#C2410C] border-[#FED7AA]'
+                        }`}
+                      >
+                        <option value="draft">Draft</option>
+                        <option value="due">Due</option>
+                        {inv.status === 'partially_paid' && (
+                          <option value="partially_paid">Partially Paid</option>
+                        )}
+                        <option value="paid">Paid</option>
+                        <option value="overdue">Overdue</option>
+                        <option value="cancelled">Cancelled</option>
+                      </select>
+                    </div>
+
+                    <p className="text-xs text-[#475569] leading-snug">
+                      {primaryService}
+                      {extraCount > 0 && (
+                        <span className="ml-1.5 text-[11px] font-semibold text-[#64748B]">
+                          +{extraCount} more
+                        </span>
+                      )}
+                    </p>
+
+                    <div className="grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs">
+                      <div>
+                        <span className="text-[10px] uppercase font-semibold text-[#64748B] block">Total</span>
+                        <span className="font-bold text-[#0F172A]">{formatCurrency(inv.total)}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase font-semibold text-[#059669] block">Paid</span>
+                        <span className="font-bold text-[#059669]">{formatCurrency(Math.min(inv.total, inv.amountPaid || 0))}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase font-semibold text-[#DC2626] block">Balance</span>
+                        <span className="font-bold text-[#DC2626]">{formatCurrency(inv.balanceDue || 0)}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <button
+                        onClick={() =>
+                          void downloadInvoicePDF(
+                            inv,
+                            companySettings,
+                            clients.find((c) => c.id === inv.clientId)
+                          )
+                        }
+                        className="px-2.5 py-2 min-h-[38px] text-xs font-medium rounded-lg text-[#2563EB] hover:bg-[#EFF6FF] border border-[#BFDBFE] flex items-center gap-1 cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" /> PDF
+                      </button>
+
+                      <button
+                        onClick={(e) => handleDirectWhatsApp(inv, e)}
+                        className="px-2.5 py-2 min-h-[38px] text-xs font-semibold rounded-lg text-[#065F46] bg-[#ECFDF5] hover:bg-[#D1FAE5] border border-[#A7F3D0] flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <WhatsAppIcon className="w-3.5 h-3.5" /> WhatsApp
+                      </button>
+
+                      <button
+                        onClick={(e) => handleDirectGmail(inv, e)}
+                        className="px-2.5 py-2 min-h-[38px] text-xs font-semibold rounded-lg text-[#991B1B] bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <GmailIcon className="w-3.5 h-3.5" /> Gmail
+                      </button>
+
+                      {inv.status !== 'paid' && inv.status !== 'cancelled' && (
+                        <button
+                          onClick={() => handleOpenRecordPayment(inv)}
+                          className="px-2.5 py-2 min-h-[38px] text-xs font-medium rounded-lg text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1 cursor-pointer"
+                        >
+                          <CreditCard className="w-3.5 h-3.5" /> Pay
+                        </button>
+                      )}
+
+                      <div className="ml-auto flex items-center gap-1">
+                        <button
+                          onClick={() => handleOpenEditInvoice(inv)}
+                          className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] rounded-lg cursor-pointer"
+                          title="Edit Invoice"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            setSelectedInvoice(inv);
+                            setIsPreviewOpen(true);
+                          }}
+                          className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] rounded-lg cursor-pointer"
+                          title="Preview Details"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => setInvoiceToDelete(inv)}
+                          className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center text-[#DC2626] hover:bg-[#FEF2F2] rounded-lg cursor-pointer"
+                          title="Delete Invoice"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           {filteredInvoices.length === 0 ? (
             <div className="p-12 text-center text-xs text-[#64748B]">
               No invoices found. Click "Create Invoice" to generate an invoice.
@@ -772,7 +945,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                     <td className="py-3.5 px-3">
                       <select
                         aria-label={`Change status for ${inv.invoiceNumber}`}
-                        value={inv.status}
+                        value={inv.status === 'sent' ? 'due' : inv.status}
                         disabled={updatingStatusId === inv.id}
                         onChange={(e) => void handleQuickStatusChange(inv, e.target.value as InvoiceStatus)}
                         className={`px-2 py-1 rounded-full text-[11px] font-semibold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#2563EB] transition-colors disabled:opacity-50 ${
@@ -782,13 +955,13 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                             ? 'bg-[#FFFBEB] text-[#D97706] border-[#FDE68A]'
                             : inv.status === 'overdue'
                             ? 'bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]'
-                            : inv.status === 'cancelled'
+                            : inv.status === 'cancelled' || inv.status === 'draft'
                             ? 'bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]'
-                            : 'bg-[#EFF6FF] text-[#2563EB] border-[#BFDBFE]'
+                            : 'bg-[#FFF7ED] text-[#C2410C] border-[#FED7AA]'
                         }`}
                       >
                         <option value="draft">Draft</option>
-                        <option value="sent">Sent</option>
+                        <option value="due">Due</option>
                         {inv.status === 'partially_paid' && (
                           <option value="partially_paid">Partially Paid</option>
                         )}
@@ -962,7 +1135,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
             <div className="space-y-2">
               {lineItems.map((item, idx) => (
                 <div key={item.id} className="grid grid-cols-12 gap-2 items-center bg-[#F8FAFC] p-2.5 rounded-lg border border-[#E2E8F0]">
-                  <div className="col-span-6">
+                  <div className="col-span-12 sm:col-span-6">
                     <input
                       type="text"
                       placeholder="Service / Deliverable description"
@@ -972,7 +1145,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                       className="w-full px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs"
                     />
                   </div>
-                  <div className="col-span-2">
+                  <div className="col-span-3 sm:col-span-2">
                     <input
                       type="number"
                       min="1"
@@ -983,7 +1156,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                       className="w-full px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs text-center"
                     />
                   </div>
-                  <div className="col-span-2">
+                  <div className="col-span-5 sm:col-span-2">
                     <input
                       type="number"
                       required
@@ -993,7 +1166,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                       className="w-full px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs text-right"
                     />
                   </div>
-                  <div className="col-span-2 flex items-center justify-between pl-2">
+                  <div className="col-span-4 sm:col-span-2 flex items-center justify-between pl-1 sm:pl-2">
                     <span className="font-bold text-[#0F172A] font-mono text-xs">
                       ₹{item.total.toLocaleString('en-IN')}
                     </span>
@@ -1001,7 +1174,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                       <button
                         type="button"
                         onClick={() => handleRemoveItem(idx)}
-                        className="text-[#DC2626] hover:bg-[#FEF2F2] p-1 rounded cursor-pointer"
+                        className="text-[#DC2626] hover:bg-[#FEF2F2] p-1.5 rounded cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1031,7 +1204,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                   onChange={(e) => setInvoiceStatus(e.target.value as InvoiceStatus)}
                   className="w-full px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs"
                 >
-                  <option value="sent">Sent (Unpaid)</option>
+                  <option value="due">Due (Unpaid)</option>
                   <option value="draft">Draft</option>
                 </select>
               </div>
@@ -1058,7 +1231,43 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
             </div>
           </div>
 
-          <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+          <div className="pt-2 border-t border-[#E2E8F0]">
+            <div className="flex items-center justify-between mb-1">
+              <label className="block font-semibold text-[#0F172A]">Terms and Condition</label>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setTerms(formatInvoiceTermsLines(companySettings.invoiceTerms).join('\n') || DEFAULT_INVOICE_TERMS)
+                  }
+                  className="text-[11px] font-medium text-[#2563EB] hover:underline cursor-pointer"
+                >
+                  Reset Default
+                </button>
+                {terms.trim() !== '' && (
+                  <button
+                    type="button"
+                    onClick={() => setTerms('')}
+                    className="text-[11px] font-medium text-[#DC2626] hover:underline cursor-pointer"
+                  >
+                    Clear All
+                  </button>
+                )}
+              </div>
+            </div>
+            <textarea
+              rows={3}
+              value={terms}
+              onChange={(e) => setTerms(e.target.value)}
+              placeholder="Leave empty to omit Terms and Condition from the PDF..."
+              className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg text-xs focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+            />
+            <p className="text-[10px] text-[#64748B] mt-1">
+              Keep both points, remove any line that does not apply, or clear all to hide this section on the generated PDF.
+            </p>
+          </div>
+
+          <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
             <Button
               type="button"
               variant="secondary"
@@ -1145,7 +1354,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-[#0F172A] mb-1">Payment Date *</label>
                   <input
@@ -1229,7 +1438,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                 />
               </div>
 
-              <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+              <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
                 <Button type="button" variant="secondary" onClick={handleClosePayment}>
                   Cancel
                 </Button>
@@ -1247,7 +1456,11 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
         const resolvedAddress = formatClientAddress(selectedInvoice.clientAddress || previewClient?.billingAddress);
         const formattedCompanyAddress = formatCompanyAddress(companySettings.address);
         const resolvedEmail = selectedInvoice.clientEmail || previewClient?.email;
-        const previewTerms = formatInvoiceTermsLines(selectedInvoice.terms || companySettings.invoiceTerms);
+        const previewTerms = resolveInvoiceTermsLines(
+          selectedInvoice.terms,
+          companySettings.invoiceTerms,
+          selectedInvoice.termsCustomized
+        );
 
         return (
           <Modal
@@ -1262,7 +1475,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                 <div className="h-full w-1/3 bg-[#F59315]" />
               </div>
 
-              <div className="p-6 space-y-5">
+              <div className="p-4 sm:p-6 space-y-5">
                 <div className="flex flex-col sm:flex-row justify-between items-start gap-4 border-b border-[#E2E8F0] pb-4">
                   <div className="space-y-1 max-w-sm">
                     <img
@@ -1290,7 +1503,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                     <p className="text-[11px] text-[#475569] font-medium">Due: <span className="text-[#111111] font-semibold">{formatDate(selectedInvoice.dueDate)}</span></p>
                     <div className="mt-2">
                       <Badge variant={selectedInvoice.status === 'paid' ? 'success' : selectedInvoice.status === 'overdue' ? 'danger' : 'warning'} size="sm">
-                        {selectedInvoice.status.toUpperCase().replace('_', ' ')}
+                        {selectedInvoice.status === 'sent' ? 'DUE' : selectedInvoice.status.toUpperCase().replace('_', ' ')}
                       </Badge>
                     </div>
                   </div>
@@ -1312,8 +1525,8 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                   )}
                 </div>
 
-                <div className="border border-[#E2E8F0] rounded-lg overflow-hidden">
-                  <table className="w-full text-left">
+                <div className="border border-[#E2E8F0] rounded-lg overflow-x-auto">
+                  <table className="w-full min-w-[460px] text-left">
                     <thead className="bg-[#F8FAFC] border-b-2 border-[#F59315] text-[#1E293B]">
                       <tr>
                         <th className="p-2.5 text-[10px] font-bold uppercase tracking-wider">Description / Service</th>
@@ -1336,7 +1549,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                 </div>
 
                 <div className="flex justify-end">
-                  <div className="w-64 space-y-1.5 text-right">
+                  <div className="w-full sm:w-64 space-y-1.5 text-right">
                     <div className="flex justify-between text-[#475569] font-medium px-2">
                       <span>Subtotal</span>
                       <span className="tabular-nums font-semibold text-[#111111]">₹{selectedInvoice.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
@@ -1394,7 +1607,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                 </div>
 
                 {previewTerms.length > 0 && (
-                  <div className="text-[11.5px] text-[#334155] font-medium leading-relaxed space-y-0.5 pt-1">
+                  <div className="text-[11.5px] text-[#334155] font-medium leading-relaxed space-y-1 pt-1">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-[#475569] mb-1">Terms and Condition</p>
                     {previewTerms.map((line, i) => (
                       <p key={i}>{line}</p>
@@ -1402,7 +1615,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                   </div>
                 )}
 
-                <div className="pt-2 border-t border-[#E5E7EB] flex items-center justify-end gap-2">
+                <div className="pt-2 border-t border-[#E5E7EB] flex flex-col sm:flex-row sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
                   <Button
                     variant="outline"
                     size="sm"
@@ -1466,7 +1679,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
               </div>
             </div>
 
-            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+            <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
               <Button
                 type="button"
                 variant="secondary"
@@ -1514,7 +1727,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
               </div>
             </div>
 
-            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+            <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
               <Button
                 type="button"
                 variant="secondary"
@@ -1577,11 +1790,11 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
               <div>
                 <label className="block font-semibold text-[#0F172A] mb-1">Status</label>
                 <select
-                  value={editingInvoice.status}
+                  value={editingInvoice.status === 'sent' ? 'due' : editingInvoice.status}
                   onChange={(e) => setEditingInvoice({ ...editingInvoice, status: e.target.value as InvoiceStatus })}
                   className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
                 >
-                  <option value="sent">Sent</option>
+                  <option value="due">Due</option>
                   <option value="draft">Draft</option>
                   <option value="paid">Paid</option>
                   <option value="partially_paid">Partially Paid</option>
@@ -1618,7 +1831,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
               <div className="space-y-2">
                 {editingInvoice.items.map((item, idx) => (
                   <div key={item.id || idx} className="grid grid-cols-12 gap-2 items-center bg-[#F8FAFC] p-2.5 rounded-lg border border-[#E2E8F0]">
-                    <div className="col-span-6">
+                    <div className="col-span-12 sm:col-span-6">
                       <input
                         type="text"
                         placeholder="Description"
@@ -1632,7 +1845,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                         className="w-full px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs"
                       />
                     </div>
-                    <div className="col-span-2">
+                    <div className="col-span-3 sm:col-span-2">
                       <input
                         type="number"
                         min="1"
@@ -1647,7 +1860,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                         className="w-full px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs text-center"
                       />
                     </div>
-                    <div className="col-span-2">
+                    <div className="col-span-5 sm:col-span-2">
                       <input
                         type="number"
                         required
@@ -1661,7 +1874,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                         className="w-full px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded text-xs text-right"
                       />
                     </div>
-                    <div className="col-span-2 flex items-center justify-between pl-2">
+                    <div className="col-span-4 sm:col-span-2 flex items-center justify-between pl-1 sm:pl-2">
                       <span className="font-bold text-[#0F172A] font-mono text-xs">
                         ₹{(item.total || 0).toLocaleString('en-IN')}
                       </span>
@@ -1672,7 +1885,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                             const items = editingInvoice.items.filter((_, i) => i !== idx);
                             setEditingInvoice({ ...editingInvoice, items });
                           }}
-                          className="text-[#DC2626] hover:bg-[#FEF2F2] p-1 rounded cursor-pointer"
+                          className="text-[#DC2626] hover:bg-[#FEF2F2] p-1.5 rounded cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1721,7 +1934,48 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
               })()}
             </div>
 
-            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+            <div className="pt-2 border-t border-[#E2E8F0]">
+              <div className="flex items-center justify-between mb-1">
+                <label className="block font-semibold text-[#0F172A]">Terms and Condition</label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditingInvoice({
+                        ...editingInvoice,
+                        terms:
+                          formatInvoiceTermsLines(companySettings.invoiceTerms).join('\n') ||
+                          DEFAULT_INVOICE_TERMS,
+                      })
+                    }
+                    className="text-[11px] font-medium text-[#2563EB] hover:underline cursor-pointer"
+                  >
+                    Reset Default
+                  </button>
+                  {(editingInvoice.terms ?? '').trim() !== '' && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingInvoice({ ...editingInvoice, terms: '' })}
+                      className="text-[11px] font-medium text-[#DC2626] hover:underline cursor-pointer"
+                    >
+                      Clear All
+                    </button>
+                  )}
+                </div>
+              </div>
+              <textarea
+                rows={3}
+                value={editingInvoice.terms ?? ''}
+                onChange={(e) => setEditingInvoice({ ...editingInvoice, terms: e.target.value })}
+                placeholder="Leave empty to omit Terms and Condition from the PDF..."
+                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg text-xs focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              />
+              <p className="text-[10px] text-[#64748B] mt-1">
+                Keep both points, remove any line that does not apply, or clear all to hide this section on the generated PDF.
+              </p>
+            </div>
+
+            <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
               <Button type="button" variant="secondary" onClick={() => setIsEditInvoiceOpen(false)}>
                 Cancel
               </Button>

@@ -85,11 +85,7 @@ export async function reconcileMonthlyAttendance(
       }
 
       const key = `${emp.id}_${dateStr}`;
-
-      // 4. Never overwrite existing records (manual or previously reconciled)
-      if (existingMap.has(key)) {
-        continue;
-      }
+      const existing = existingMap.get(key);
 
       const dayOfWeek = getKolkataDayOfWeek(dateStr);
       const holiday = holidayMap.get(dateStr);
@@ -100,42 +96,48 @@ export async function reconcileMonthlyAttendance(
           holiday.applicableEmployeeIds.length === 0 ||
           holiday.applicableEmployeeIds.includes(emp.id));
 
+      const standardDailyHours = emp.standardDailyHours || policy.standardDailyHours || 9;
+      let expectedStatus: 'PH' | 'WO' | 'P' = 'P';
+      let expectedWorkedHours = standardDailyHours;
+      let expectedNotes = 'Auto Present';
+
       if (isHolidayForEmp) {
-        // Declared public holiday -> PH (Paid non-working day)
-        newRecords.push({
-          id: key,
-          employeeId: emp.id,
-          date: dateStr,
-          status: 'PH',
-          workedHours: 0,
-          overtimeHours: 0,
-          notes: holiday.name,
-          updatedAt: new Date().toISOString(),
-        });
+        expectedStatus = 'PH';
+        expectedWorkedHours = 0;
+        expectedNotes = holiday.name;
       } else if (empWeeklyOffs.has(dayOfWeek)) {
-        // Configured weekly off -> WO (Paid rest day)
+        expectedStatus = 'WO';
+        expectedWorkedHours = 0;
+        expectedNotes = 'Weekly Off';
+      }
+
+      if (!existing) {
         newRecords.push({
           id: key,
           employeeId: emp.id,
           date: dateStr,
-          status: 'WO',
-          workedHours: 0,
+          status: expectedStatus,
+          workedHours: expectedWorkedHours,
           overtimeHours: 0,
-          notes: 'Weekly Off',
+          notes: expectedNotes,
           updatedAt: new Date().toISOString(),
         });
       } else {
-        // Eligible working day -> Present (P)
-        newRecords.push({
-          id: key,
-          employeeId: emp.id,
-          date: dateStr,
-          status: 'P',
-          workedHours: emp.standardDailyHours || policy.standardDailyHours || 9,
-          overtimeHours: 0,
-          notes: 'Auto Present',
-          updatedAt: new Date().toISOString(),
-        });
+        const isAutoManaged =
+          (!existing.auditHistory || existing.auditHistory.length === 0) &&
+          !(existing.overtimeHours && existing.overtimeHours > 0) &&
+          !(existing.deductedHours && existing.deductedHours > 0) &&
+          (existing.status === 'P' || existing.status === 'WO' || existing.status === 'PH');
+
+        if (isAutoManaged && existing.status !== expectedStatus) {
+          newRecords.push({
+            ...existing,
+            status: expectedStatus,
+            workedHours: expectedWorkedHours,
+            notes: expectedNotes,
+            updatedAt: new Date().toISOString(),
+          });
+        }
       }
     }
   }

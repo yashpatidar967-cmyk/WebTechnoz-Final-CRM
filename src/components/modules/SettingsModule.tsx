@@ -399,7 +399,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`py-3 sm:py-3.5 px-3 sm:px-4 text-xs font-semibold border-b-2 flex items-center gap-1.5 sm:gap-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`min-h-[44px] py-3 sm:py-3.5 px-3 sm:px-4 text-sm sm:text-xs font-semibold border-b-2 flex items-center gap-1.5 sm:gap-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   isActive
                     ? 'border-[#2563EB] text-[#2563EB] dark:text-blue-400 bg-white dark:bg-[#1E293B]'
                     : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F8FAFC]'
@@ -414,7 +414,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
 
         <div className="p-3.5 sm:p-6">
           {activeTab === 'company' && (
-            <form onSubmit={handleSaveSettings} className="max-w-3xl space-y-4 text-xs">
+            <form onSubmit={handleSaveSettings} className="max-w-3xl space-y-4 text-sm sm:text-xs">
               {/* Interface Theme & Dark Mode Preference */}
               <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#1E293B]/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
                 <div className="flex items-start gap-3">
@@ -535,8 +535,8 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                 </div>
               </div>
 
-              <div className="pt-4 flex items-center gap-3">
-                <Button type="submit" variant="primary" icon={<Save className="w-4 h-4" />} loading={saving}>
+              <div className="pt-4 flex flex-col sm:flex-row sm:items-center gap-3">
+                <Button type="submit" variant="primary" icon={<Save className="w-4 h-4" />} loading={saving} className="w-full sm:w-auto">
                   Save Company Details
                 </Button>
                 {saveSuccess && (
@@ -556,7 +556,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
           )}
 
           {activeTab === 'notifications' && (
-            <form onSubmit={handleSaveSettings} className="max-w-2xl space-y-4 text-xs">
+            <form onSubmit={handleSaveSettings} className="max-w-2xl space-y-4 text-sm sm:text-xs">
               <div>
                 <label className="block font-semibold text-[#0F172A] mb-1">Administrator Alert Email</label>
                 <input
@@ -566,7 +566,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                   placeholder="admin@yourclient.com"
                   className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg text-[#0F172A] font-mono focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
                 />
-                <p className="text-[11px] text-[#64748B] mt-1">
+                <p className="text-xs sm:text-[11px] text-[#64748B] mt-1 break-all">
                   Active alert destination: <strong className="text-[#0F172A]">{formData.adminAlertEmail || currentAdminEmail}</strong>
                 </p>
               </div>
@@ -579,7 +579,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                   onChange={(e) => setFormData({ ...formData, reminderDaysOffsets: e.target.value })}
                   className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none font-mono"
                 />
-                <p className="text-[11px] text-[#64748B] mt-1">
+                <p className="text-xs sm:text-[11px] text-[#64748B] mt-1">
                   Comma-separated days: 30, 7, 1, 0 (0 = on due date)
                 </p>
               </div>
@@ -588,14 +588,14 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                 <p className="font-semibold flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-[#059669]" /> Automated Notification Engine Ready
                 </p>
-                <p className="text-[11px]">
+                <p className="text-xs sm:text-[11px]">
                   Reminders are scheduled dynamically based on renewal dates. 1-Click WhatsApp messaging is configured
                   with international phone prefixes (91) and prefilled messages.
                 </p>
               </div>
 
               <div className="pt-2">
-                <Button type="submit" variant="primary" icon={<Save className="w-4 h-4" />} loading={saving}>
+                <Button type="submit" variant="primary" icon={<Save className="w-4 h-4" />} loading={saving} className="w-full sm:w-auto">
                   Save Notification Preferences
                 </Button>
               </div>
@@ -626,6 +626,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                   size="sm"
                   icon={<Plus className="w-4 h-4" />}
                   onClick={() => setIsCategoryModalOpen(true)}
+                  className="w-full sm:w-auto"
                 >
                   Add Category
                 </Button>
@@ -644,7 +645,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                       onDragOver={(e) => handleDragOver(e, index)}
                       onDrop={(e) => handleDrop(e, index)}
                       onDragEnd={handleDragEnd}
-                      className={`p-3.5 rounded-lg border text-xs flex flex-col justify-between transition-all select-none cursor-grab active:cursor-grabbing ${
+                      className={`p-3.5 rounded-lg border text-sm sm:text-xs flex flex-col justify-between transition-all select-none cursor-grab active:cursor-grabbing ${
                         isBeingDragged
                           ? 'opacity-40 border-dashed border-[#2563EB] bg-blue-50/50 scale-95 shadow-inner'
                           : isTarget
@@ -668,7 +669,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                               type="button"
                               onClick={() => handleOpenEditCategory(cat)}
                               title="Edit Category"
-                              className="p-1 text-slate-400 hover:text-[#2563EB] rounded hover:bg-slate-100 transition-colors cursor-pointer"
+                              className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 sm:p-1 flex items-center justify-center text-slate-400 hover:text-[#2563EB] rounded hover:bg-slate-100 transition-colors cursor-pointer"
                             >
                               <Edit2 className="w-3.5 h-3.5" />
                             </button>
@@ -684,11 +685,11 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                         )}
                       </div>
 
-                      <div className="pt-3 mt-3 border-t border-[#F1F5F9] flex items-center justify-between">
+                      <div className="pt-3 mt-3 border-t border-[#F1F5F9] flex items-center justify-between gap-2">
                         <button
                           type="button"
                           onClick={() => handleOpenEditCategory(cat)}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2563EB] hover:text-[#1D4ED8] hover:underline cursor-pointer"
+                          className="min-h-[38px] sm:min-h-0 px-2 sm:px-0 inline-flex items-center gap-1.5 text-xs sm:text-[11px] font-semibold text-[#2563EB] hover:text-[#1D4ED8] hover:underline cursor-pointer"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                           <span>Edit</span>
@@ -696,7 +697,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                         <button
                           type="button"
                           onClick={() => handleToggleCategory(cat)}
-                          className="text-[11px] font-semibold cursor-pointer text-[#DC2626] hover:underline"
+                          className="min-h-[38px] sm:min-h-0 px-2 sm:px-0 text-xs sm:text-[11px] font-semibold cursor-pointer text-[#DC2626] hover:underline"
                         >
                           Deactivate
                         </button>
@@ -813,50 +814,50 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                 <h3 className="text-sm font-semibold text-[#0F172A]">Export Business Data (CSV)</h3>
                 <p className="text-xs text-[#64748B]">Download complete offline copies of all CRM records.</p>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <button
                     onClick={exportClientsCsv}
-                    className="p-3.5 bg-white border border-[#E2E8F0] hover:border-[#2563EB] hover:bg-[#EFF6FF]/40 rounded-lg text-left transition-all cursor-pointer group"
+                    className="min-h-[44px] p-3.5 bg-white border border-[#E2E8F0] hover:border-[#2563EB] hover:bg-[#EFF6FF]/40 rounded-lg text-left transition-all cursor-pointer group"
                   >
                     <Download className="w-4 h-4 text-[#2563EB] mb-2 group-hover:scale-110 transition-transform" />
-                    <p className="font-bold text-xs text-[#0F172A]">Export Clients</p>
-                    <p className="text-[10px] text-[#64748B] mt-0.5">{clients.length} records</p>
+                    <p className="font-bold text-sm sm:text-xs text-[#0F172A]">Export Clients</p>
+                    <p className="text-xs sm:text-[10px] text-[#64748B] mt-0.5">{clients.length} records</p>
                   </button>
 
                   <button
                     onClick={exportServicesCsv}
-                    className="p-3.5 bg-white border border-[#E2E8F0] hover:border-[#2563EB] hover:bg-[#EFF6FF]/40 rounded-lg text-left transition-all cursor-pointer group"
+                    className="min-h-[44px] p-3.5 bg-white border border-[#E2E8F0] hover:border-[#2563EB] hover:bg-[#EFF6FF]/40 rounded-lg text-left transition-all cursor-pointer group"
                   >
                     <Download className="w-4 h-4 text-[#2563EB] mb-2 group-hover:scale-110 transition-transform" />
-                    <p className="font-bold text-xs text-[#0F172A]">Export Services</p>
-                    <p className="text-[10px] text-[#64748B] mt-0.5">{services.length} records</p>
+                    <p className="font-bold text-sm sm:text-xs text-[#0F172A]">Export Services</p>
+                    <p className="text-xs sm:text-[10px] text-[#64748B] mt-0.5">{services.length} records</p>
                   </button>
 
                   <button
                     onClick={exportInvoicesCsv}
-                    className="p-3.5 bg-white border border-[#E2E8F0] hover:border-[#2563EB] hover:bg-[#EFF6FF]/40 rounded-lg text-left transition-all cursor-pointer group"
+                    className="min-h-[44px] p-3.5 bg-white border border-[#E2E8F0] hover:border-[#2563EB] hover:bg-[#EFF6FF]/40 rounded-lg text-left transition-all cursor-pointer group"
                   >
                     <Download className="w-4 h-4 text-[#2563EB] mb-2 group-hover:scale-110 transition-transform" />
-                    <p className="font-bold text-xs text-[#0F172A]">Export Invoices</p>
-                    <p className="text-[10px] text-[#64748B] mt-0.5">{invoices.length} records</p>
+                    <p className="font-bold text-sm sm:text-xs text-[#0F172A]">Export Invoices</p>
+                    <p className="text-xs sm:text-[10px] text-[#64748B] mt-0.5">{invoices.length} records</p>
                   </button>
 
                   <button
                     onClick={exportPaymentsCsv}
-                    className="p-3.5 bg-white border border-[#E2E8F0] hover:border-[#2563EB] hover:bg-[#EFF6FF]/40 rounded-lg text-left transition-all cursor-pointer group"
+                    className="min-h-[44px] p-3.5 bg-white border border-[#E2E8F0] hover:border-[#2563EB] hover:bg-[#EFF6FF]/40 rounded-lg text-left transition-all cursor-pointer group"
                   >
                     <Download className="w-4 h-4 text-[#2563EB] mb-2 group-hover:scale-110 transition-transform" />
-                    <p className="font-bold text-xs text-[#0F172A]">Export Payments</p>
-                    <p className="text-[10px] text-[#64748B] mt-0.5">{payments.length} transactions</p>
+                    <p className="font-bold text-sm sm:text-xs text-[#0F172A]">Export Payments</p>
+                    <p className="text-xs sm:text-[10px] text-[#64748B] mt-0.5">{payments.length} transactions</p>
                   </button>
                 </div>
               </div>
 
               {/* Complete Database JSON Snapshot Backup & Restore (Phases 7 & 8) */}
-              <div className="p-5 rounded-xl border border-[#CBD5E1] bg-white dark:bg-[#1E293B] space-y-4">
+              <div className="p-4 sm:p-5 rounded-xl border border-[#CBD5E1] bg-white dark:bg-[#1E293B] space-y-4">
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-[#2563EB] text-white flex items-center justify-center">
+                  <div className="flex items-start sm:items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-lg bg-[#2563EB] text-white flex items-center justify-center shrink-0">
                       <FileJson className="w-4 h-4" />
                     </div>
                     <div>
@@ -886,11 +887,11 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                   <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#111827] flex flex-col justify-between">
                     <div>
-                      <h4 className="text-xs font-bold text-[#0F172A] dark:text-white flex items-center gap-1.5">
+                      <h4 className="text-sm sm:text-xs font-bold text-[#0F172A] dark:text-white flex items-center gap-1.5">
                         <HardDrive className="w-3.5 h-3.5 text-[#2563EB]" />
                         Export Full Database Snapshot
                       </h4>
-                      <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1">
+                      <p className="text-xs sm:text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1">
                         Creates an offline timestamped JSON backup file containing all 9 collections in your verified Firestore instance.
                       </p>
                     </div>
@@ -901,6 +902,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                         loading={isExportingJson}
                         icon={<Download className="w-3.5 h-3.5" />}
                         onClick={handleExportJsonBackup}
+                        className="w-full sm:w-auto"
                       >
                         Download Full Backup (JSON)
                       </Button>
@@ -909,16 +911,16 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
 
                   <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#111827] flex flex-col justify-between">
                     <div>
-                      <h4 className="text-xs font-bold text-[#0F172A] dark:text-white flex items-center gap-1.5">
+                      <h4 className="text-sm sm:text-xs font-bold text-[#0F172A] dark:text-white flex items-center gap-1.5">
                         <Upload className="w-3.5 h-3.5 text-[#059669]" />
                         Restore Database from Snapshot
                       </h4>
-                      <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1">
+                      <p className="text-xs sm:text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1">
                         Safely merges records from a previously exported JSON backup back into Firestore. Non-destructive merge preserves newer existing data.
                       </p>
                     </div>
                     <div className="mt-4">
-                      <label className="inline-flex">
+                      <label className="inline-flex w-full sm:w-auto">
                         <input
                           type="file"
                           accept=".json,application/json"
@@ -926,7 +928,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                           disabled={isRestoringJson}
                           className="hidden"
                         />
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-[#1E293B] border border-[#CBD5E1] dark:border-[#475569] text-[#1E293B] dark:text-white hover:border-[#2563EB] cursor-pointer shadow-2xs">
+                        <span className="w-full sm:w-auto min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-[#1E293B] border border-[#CBD5E1] dark:border-[#475569] text-[#1E293B] dark:text-white hover:border-[#2563EB] cursor-pointer shadow-2xs">
                           <Upload className="w-3.5 h-3.5 text-[#2563EB]" />
                           {isRestoringJson ? 'Restoring records...' : 'Select JSON Backup File'}
                         </span>
@@ -961,7 +963,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         title="Add New Service Category"
         maxWidth="md"
       >
-        <form onSubmit={handleAddCategory} className="space-y-4 text-xs">
+        <form onSubmit={handleAddCategory} className="space-y-4 text-sm sm:text-xs">
           <div>
             <label className="block font-semibold text-[#0F172A] mb-1">Category Name *</label>
             <input
@@ -990,7 +992,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
             </select>
           </div>
 
-          <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+          <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
             <Button type="button" variant="secondary" onClick={() => setIsCategoryModalOpen(false)}>
               Cancel
             </Button>
@@ -1013,7 +1015,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         title="Edit Service Category"
         maxWidth="md"
       >
-        <form onSubmit={handleSaveEditCategory} className="space-y-4 text-xs">
+        <form onSubmit={handleSaveEditCategory} className="space-y-4 text-sm sm:text-xs">
           <div>
             <label className="block font-semibold text-[#0F172A] mb-1">Category Name *</label>
             <input
@@ -1042,7 +1044,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
             </select>
           </div>
 
-          <div className="flex items-center gap-2 pt-1">
+          <div className="flex items-center gap-2.5 pt-1 min-h-[40px]">
             <input
               type="checkbox"
               id="editCatActive"
@@ -1055,7 +1057,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
             </label>
           </div>
 
-          <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+          <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
             <Button
               type="button"
               variant="secondary"

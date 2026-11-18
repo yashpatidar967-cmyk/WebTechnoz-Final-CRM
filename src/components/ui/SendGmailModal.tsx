@@ -16,15 +16,7 @@ import {
   Bold,
   Eye,
   Info,
-  Building2,
 } from 'lucide-react';
-import {
-  getActiveCompanyProfile,
-  saveCustomCompanyProfile,
-  resetCompanyProfileToDefault,
-  downloadCompanyProfilePdf,
-  CompanyProfileInfo,
-} from '../../utils/companyProfileManager';
 import {
   copyFormattedTextToClipboard,
   copyRichEmailToClipboard,
@@ -126,13 +118,6 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
   const [showBodyPreview, setShowBodyPreview] = useState(false);
   const bodyInputRef = useRef<HTMLTextAreaElement>(null);
 
-  // Company Profile Attachment state
-  const [companyProfile, setCompanyProfile] = useState<CompanyProfileInfo>(() => getActiveCompanyProfile());
-  const [attachCompanyProfile, setAttachCompanyProfile] = useState<boolean>(() => {
-    return entityType === 'prospect' || initialOpId === 'prospect_welcome';
-  });
-  const profileFileInputRef = useRef<HTMLInputElement>(null);
-
   // Excluded templates per user preference (prospect follow-up and meeting were removed)
   const excludedTemplateIds = useMemo(() => new Set<string>(['prospect_followup', 'prospect_meeting']), []);
 
@@ -165,41 +150,6 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
 
     return groups.filter((g) => g.templates.length > 0);
   }, [activeTemplateList]);
-
-  useEffect(() => {
-    if (isOpen) {
-      setCompanyProfile(getActiveCompanyProfile());
-      const tpl = templates[selectedOpId];
-      if (tpl && typeof tpl.autoAttachCompanyProfile === 'boolean') {
-        setAttachCompanyProfile(tpl.autoAttachCompanyProfile);
-      } else if (selectedOpId === 'prospect_welcome' || entityType === 'prospect') {
-        setAttachCompanyProfile(true);
-      }
-    }
-  }, [isOpen, selectedOpId, templates, entityType]);
-
-  const handleUploadCompanyProfile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
-      alert('Please select a valid PDF file for the Company Profile.');
-      return;
-    }
-    try {
-      const updated = await saveCustomCompanyProfile(file);
-      setCompanyProfile(updated);
-      setAttachCompanyProfile(true);
-    } catch (err) {
-      console.error('Failed to save custom company profile', err);
-    } finally {
-      if (e.target) e.target.value = '';
-    }
-  };
-
-  const handleResetCompanyProfile = () => {
-    const restored = resetCompanyProfileToDefault();
-    setCompanyProfile(restored);
-  };
 
   const handleToggleBold = () => {
     if (!bodyInputRef.current) return;
@@ -348,9 +298,6 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
     if (attachedFile) {
       handlePreviewOrDownloadAttachment();
     }
-    if (attachCompanyProfile) {
-      downloadCompanyProfilePdf();
-    }
 
     const url = generateGmailComposeUrl(recipient, subject, body);
     window.open(url, '_blank', 'noopener,noreferrer');
@@ -373,9 +320,6 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
 
     if (attachedFile) {
       handlePreviewOrDownloadAttachment();
-    }
-    if (attachCompanyProfile) {
-      downloadCompanyProfilePdf();
     }
 
     const url = generateMailtoUrl(recipient, subject, body);
@@ -410,9 +354,6 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
     if (attachedFile) {
       handlePreviewOrDownloadAttachment();
     }
-    if (attachCompanyProfile) {
-      downloadCompanyProfilePdf();
-    }
 
     const url = generateWhatsAppUrl(recipientPhone, whatsappText);
     window.open(url, '_blank', 'noopener,noreferrer');
@@ -435,12 +376,12 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
       description={`Autofill CRM message template and compose directly in Gmail for ${recipientName}`}
       maxWidth="2xl"
     >
-      <div className="space-y-4 text-xs">
+      <div className="space-y-4 text-sm sm:text-xs">
         {/* Recipient & Template Bar */}
         <div className="bg-[#F8FAFC] dark:bg-slate-900/60 border border-[#E2E8F0] dark:border-slate-800 p-3.5 rounded-xl space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold text-[#0F172A] dark:text-white mb-1">
+              <label className="block font-semibold text-[#0F172A] dark:text-white mb-1.5">
                 Recipient Email
               </label>
               <input
@@ -448,19 +389,19 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
                 value={recipient}
                 onChange={(e) => setRecipient(e.target.value)}
                 placeholder="client@example.com"
-                className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 rounded-lg text-xs text-[#0F172A] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                className="w-full px-3 py-2.5 sm:py-2 bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 rounded-lg text-base sm:text-xs text-[#0F172A] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
               />
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center justify-between mb-1.5">
                 <label className="font-semibold text-[#0F172A] dark:text-white">
                   CRM Message Template
                 </label>
                 <button
                   type="button"
                   onClick={handleResetToTemplate}
-                  className="text-[11px] text-[#2563EB] dark:text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  className="text-xs sm:text-[11px] text-[#2563EB] dark:text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer min-h-[28px]"
                   title="Reload template draft"
                 >
                   <RefreshCw className="w-3 h-3" /> Reset
@@ -470,7 +411,7 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
               <select
                 value={selectedOpId}
                 onChange={(e) => setSelectedOpId(e.target.value as MessageOperationId)}
-                className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 rounded-lg text-xs font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#2563EB] cursor-pointer"
+                className="w-full px-3 py-2.5 sm:py-2 bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 rounded-lg text-base sm:text-xs font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#2563EB] cursor-pointer"
               >
                 {groupedTemplates.map((group) => (
                   <optgroup key={group.key} label={group.label}>
@@ -486,7 +427,7 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
           </div>
 
           {!recipient && (
-            <div className="p-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg flex items-center gap-2 text-amber-800 dark:text-amber-300 text-[11px]">
+            <div className="p-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg flex items-center gap-2 text-amber-800 dark:text-amber-300 text-xs sm:text-[11px]">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>No email address specified. You can enter an email address above before opening Gmail.</span>
             </div>
@@ -495,7 +436,7 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
 
         {/* Email Subject Line */}
         <div>
-          <label className="block font-semibold text-[#0F172A] dark:text-white mb-1">
+          <label className="block font-semibold text-[#0F172A] dark:text-white mb-1.5">
             Email Subject Line
           </label>
           <input
@@ -503,21 +444,21 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
             placeholder="Subject..."
-            className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 rounded-lg text-xs font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+            className="w-full px-3 py-2.5 sm:py-2 bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 rounded-lg text-base sm:text-xs font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
           />
         </div>
 
         {/* Email Body Text */}
         <div>
-          <div className="flex items-center justify-between mb-1">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               <label className="font-semibold text-[#0F172A] dark:text-white">
                 Autofilled Template Body
               </label>
               <button
                 type="button"
                 onClick={handleToggleBold}
-                className="px-2 py-0.5 text-xs font-bold text-[#1D4ED8] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                className="px-2.5 py-1 sm:px-2 sm:py-0.5 text-xs font-bold text-[#1D4ED8] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
                 title="Make selected text bold in email (Ctrl+B)"
               >
                 <Bold className="w-3.5 h-3.5" />
@@ -526,20 +467,20 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowBodyPreview(!showBodyPreview)}
-                className="px-2 py-0.5 text-xs font-medium text-[#475569] dark:text-slate-300 hover:text-[#0F172A] bg-[#F8FAFC] dark:bg-slate-700 hover:bg-[#E2E8F0] border border-[#CBD5E1] dark:border-slate-600 rounded flex items-center gap-1 cursor-pointer transition-colors"
+                className="px-2.5 py-1 sm:px-2 sm:py-0.5 text-xs font-medium text-[#475569] dark:text-slate-300 hover:text-[#0F172A] bg-[#F8FAFC] dark:bg-slate-700 hover:bg-[#E2E8F0] border border-[#CBD5E1] dark:border-slate-600 rounded flex items-center gap-1 cursor-pointer transition-colors"
               >
                 <Eye className="w-3.5 h-3.5" />
                 <span>{showBodyPreview ? 'Edit Text' : 'Preview Bold Text'}</span>
               </button>
             </div>
-            <span className="text-[10px] text-[#64748B] dark:text-slate-400">
+            <span className="text-xs sm:text-[10px] text-[#64748B] dark:text-slate-400">
               {body.length} characters
             </span>
           </div>
 
           {showBodyPreview ? (
-            <div className="p-3 bg-[#F8FAFC] dark:bg-slate-900 border border-[#BFDBFE] dark:border-blue-900 rounded-xl text-xs space-y-2 min-h-[140px]">
-              <p className="text-[10px] font-bold text-[#2563EB] dark:text-blue-400 uppercase tracking-wider">
+            <div className="p-3 bg-[#F8FAFC] dark:bg-slate-900 border border-[#BFDBFE] dark:border-blue-900 rounded-xl text-sm sm:text-xs space-y-2 min-h-[140px]">
+              <p className="text-xs sm:text-[10px] font-bold text-[#2563EB] dark:text-blue-400 uppercase tracking-wider">
                 Formatted Rich Preview:
               </p>
               <div className="text-[#1E293B] dark:text-slate-100 leading-relaxed font-sans">
@@ -554,129 +495,28 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
               onChange={(e) => setBody(e.target.value)}
               onKeyDown={handleEditorKeyDown}
               placeholder="Type email body..."
-              className="w-full p-3 bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 rounded-xl text-xs font-mono text-[#0F172A] dark:text-white leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-y"
+              className="w-full p-3 bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 rounded-xl text-base sm:text-xs font-mono text-[#0F172A] dark:text-white leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-y"
             />
           )}
 
-          <p className="text-[11px] text-[#64748B] dark:text-slate-400 mt-1 flex items-center gap-1.5">
-            <Info className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
+          <p className="text-xs sm:text-[11px] text-[#64748B] dark:text-slate-400 mt-1.5 flex items-start gap-1.5">
+            <Info className="w-3.5 h-3.5 text-[#2563EB] shrink-0 mt-0.5" />
             <span>
               Tip: Highlight text and click <strong className="font-bold text-[#0F172A] dark:text-white">Bold</strong> or press <strong className="font-bold text-[#0F172A] dark:text-white">Ctrl+B</strong> (or type <code className="text-[#0F172A] dark:text-white font-bold bg-[#F1F5F9] dark:bg-slate-800 px-1 py-0.5 rounded">**bold text**</code>). Bold formatting is preserved when pasting in Gmail!
             </span>
           </p>
         </div>
 
-        {/* Company Profile Attachment Section */}
-        <div className="p-3.5 bg-[#F8FAFC] dark:bg-slate-900/60 rounded-xl border border-[#CBD5E1] dark:border-slate-700 space-y-2.5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <label className="flex items-center gap-2 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={attachCompanyProfile}
-                onChange={(e) => setAttachCompanyProfile(e.target.checked)}
-                className="w-4 h-4 text-[#2563EB] rounded border-gray-300 focus:ring-[#2563EB]"
-              />
-              <div className="flex items-center gap-1.5 font-bold text-[#0F172A] dark:text-white text-xs">
-                <Building2 className="w-3.5 h-3.5 text-[#2563EB]" />
-                <span>Attach Company Profile PDF</span>
-              </div>
-            </label>
-
-            <span
-              className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                attachCompanyProfile
-                  ? companyProfile.isCustom
-                    ? 'bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]'
-                    : 'bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]'
-                  : 'bg-gray-100 text-gray-500 border border-gray-200'
-              }`}
-            >
-              {attachCompanyProfile
-                ? companyProfile.isCustom
-                  ? 'Custom Profile Attached'
-                  : 'WebTechnoz Profile Attached'
-                : 'Attachment Off'}
-            </span>
-          </div>
-
-          {attachCompanyProfile ? (
-            <div className="p-2.5 bg-white dark:bg-slate-800 rounded-lg border border-[#E2E8F0] dark:border-slate-700 flex items-center justify-between gap-3 shadow-2xs">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0 border border-red-200 dark:border-red-800">
-                  <FileText className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <p className="font-semibold text-xs text-[#0F172A] dark:text-white truncate" title={companyProfile.fileName}>
-                    {companyProfile.fileName}
-                  </p>
-                  <p className="text-[10px] text-[#64748B] dark:text-slate-400">
-                    {companyProfile.pageCount} Pages · {companyProfile.fileSizeFormatted} · Official Agency Document
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                {/* Hidden file input */}
-                <input
-                  ref={profileFileInputRef}
-                  type="file"
-                  accept=".pdf,application/pdf"
-                  className="hidden"
-                  onChange={handleUploadCompanyProfile}
-                />
-
-                <button
-                  type="button"
-                  onClick={() => downloadCompanyProfilePdf()}
-                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-[#2563EB] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded cursor-pointer transition-colors"
-                  title="Download / View Attachment"
-                >
-                  <Download className="w-3 h-3" /> Preview
-                </button>
-                <button
-                  type="button"
-                  onClick={() => profileFileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-[#475569] bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#CBD5E1] rounded cursor-pointer transition-colors"
-                  title="Upload another company profile PDF"
-                >
-                  <Upload className="w-3 h-3" /> Change
-                </button>
-                {companyProfile.isCustom && (
-                  <button
-                    type="button"
-                    onClick={handleResetCompanyProfile}
-                    className="px-2 py-1 text-[10px] text-[#B45309] hover:bg-[#FEF3C7] rounded cursor-pointer"
-                    title="Reset to default WebTechnoz profile"
-                  >
-                    Reset
-                  </button>
-                )}
-              </div>
-            </div>
-          ) : (
-            <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-              Company profile will not be attached. Check the box above to automatically send the company profile.
-            </p>
-          )}
-
-          {attachCompanyProfile && (
-            <p className="text-[10px] text-[#059669] dark:text-emerald-400 flex items-center gap-1 font-medium">
-              <CheckCircle2 className="w-3 h-3 shrink-0" />
-              <span>Auto-download active: Opening Gmail will place this PDF into your recent files to drag and drop into Gmail.</span>
-            </p>
-          )}
-        </div>
-
         {/* Invoice Attachment Section (Auto-attached for New Invoice Issued, with manual replacement) */}
         {(selectedOpId === 'invoice_new' || attachedFile || invoice || entityType === 'invoice') && (
           <div className="p-3.5 bg-[#F8FAFC] dark:bg-slate-900/60 rounded-xl border border-[#CBD5E1] dark:border-slate-700 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 font-bold text-[#0F172A] dark:text-white">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 font-bold text-[#0F172A] dark:text-white">
                 <Paperclip className="w-4 h-4 text-[#2563EB]" />
                 <span>Invoice Attachment</span>
                 {attachedFile && (
                   <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                    className={`px-2 py-0.5 rounded text-xs sm:text-[10px] font-bold ${
                       attachedFile.isAutoAttached
                         ? 'bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]'
                         : 'bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]'
@@ -700,75 +540,75 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="text-[11px] font-semibold text-[#2563EB] hover:text-[#1D4ED8] dark:text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                className="text-xs sm:text-[11px] font-semibold text-[#2563EB] hover:text-[#1D4ED8] dark:text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer min-h-[32px]"
               >
-                <Upload className="w-3 h-3" />
+                <Upload className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                 {attachedFile ? 'Change / Replace Invoice' : '+ Attach Invoice File'}
               </button>
             </div>
 
             {attachedFile ? (
-              <div className="p-2.5 bg-white dark:bg-slate-800 rounded-lg border border-[#E2E8F0] dark:border-slate-700 flex items-center justify-between gap-3 shadow-2xs">
+              <div className="p-2.5 bg-white dark:bg-slate-800 rounded-lg border border-[#E2E8F0] dark:border-slate-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-2xs">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-8 h-8 rounded-lg bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0 border border-red-200 dark:border-red-800">
                     <FileText className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <p className="font-semibold text-xs text-[#0F172A] dark:text-white truncate">
+                    <p className="font-semibold text-sm sm:text-xs text-[#0F172A] dark:text-white truncate">
                       {attachedFile.name}
                     </p>
-                    <p className="text-[10px] text-[#64748B] dark:text-slate-400">
+                    <p className="text-xs sm:text-[10px] text-[#64748B] dark:text-slate-400">
                       {attachedFile.sizeStr} · {attachedFile.isAutoAttached ? 'Auto-fetched from CRM Invoice' : 'Manually selected file'}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={handlePreviewOrDownloadAttachment}
-                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-[#2563EB] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 sm:px-2 sm:py-1 text-xs sm:text-[11px] font-semibold text-[#2563EB] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded cursor-pointer transition-colors min-h-[36px] sm:min-h-0"
                     title="Download / View Attachment"
                   >
-                    <Download className="w-3 h-3" /> Preview
+                    <Download className="w-3.5 h-3.5 sm:w-3 sm:h-3" /> Preview
                   </button>
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-[#475569] bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#CBD5E1] rounded cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 sm:px-2 sm:py-1 text-xs sm:text-[11px] font-semibold text-[#475569] bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#CBD5E1] rounded cursor-pointer transition-colors min-h-[36px] sm:min-h-0"
                     title="Change to different file"
                   >
-                    <Upload className="w-3 h-3" /> Change
+                    <Upload className="w-3.5 h-3.5 sm:w-3 sm:h-3" /> Change
                   </button>
                   <button
                     type="button"
                     onClick={handleRemoveAttachment}
-                    className="p-1.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer transition-colors"
+                    className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer transition-colors"
                     title="Remove attachment"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                   </button>
                 </div>
               </div>
             ) : (
               <div className="p-3 bg-white dark:bg-slate-800 rounded-lg border border-dashed border-[#CBD5E1] dark:border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
-                <span className="text-[11px] text-[#64748B] dark:text-slate-400">
+                <span className="text-xs sm:text-[11px] text-[#64748B] dark:text-slate-400">
                   No invoice file attached.
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-center gap-2">
                   {invoice && (
                     <button
                       type="button"
                       onClick={autoAttachCrmInvoice}
-                      className="px-2.5 py-1 text-[11px] font-semibold bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE] hover:bg-[#DBEAFE] rounded-md transition-colors cursor-pointer flex items-center gap-1"
+                      className="px-2.5 py-1.5 sm:py-1 text-xs sm:text-[11px] font-semibold bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE] hover:bg-[#DBEAFE] rounded-md transition-colors cursor-pointer flex items-center gap-1"
                     >
-                      <RefreshCw className="w-3 h-3" /> Auto-Attach CRM Invoice ({invoice.invoiceNumber})
+                      <RefreshCw className="w-3 h-3" /> Auto-Attach ({invoice.invoiceNumber})
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-2.5 py-1 text-[11px] font-semibold bg-white text-[#475569] border border-[#CBD5E1] hover:bg-[#F8FAFC] rounded-md transition-colors cursor-pointer flex items-center gap-1"
+                    className="px-2.5 py-1.5 sm:py-1 text-xs sm:text-[11px] font-semibold bg-white text-[#475569] border border-[#CBD5E1] hover:bg-[#F8FAFC] rounded-md transition-colors cursor-pointer flex items-center gap-1"
                   >
                     <Upload className="w-3 h-3" /> Pick File...
                   </button>
@@ -777,10 +617,10 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
             )}
 
             {attachedFile && (
-              <div className="flex items-center justify-between text-[10px] text-[#059669] dark:text-emerald-400 font-medium pt-1">
-                <span className="flex items-center gap-1">
-                  <CheckCircle2 className="w-3 h-3 shrink-0" />
-                  Auto-attach active: Opening Gmail will place this PDF into your recent files to drag or drop into Gmail.
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-[10px] text-[#059669] dark:text-emerald-400 font-medium pt-1">
+                <span className="flex items-start gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5 sm:w-3 sm:h-3 shrink-0 mt-0.5" />
+                  <span>Auto-attach active: Opening Gmail will place this PDF into your recent files to drag or drop into Gmail.</span>
                 </span>
                 {!attachedFile.isAutoAttached && invoice && (
                   <button
@@ -788,7 +628,7 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
                     onClick={autoAttachCrmInvoice}
                     className="text-[#2563EB] hover:underline cursor-pointer flex items-center gap-1 font-semibold"
                   >
-                    <RefreshCw className="w-2.5 h-2.5" /> Restore CRM Invoice
+                    <RefreshCw className="w-3 h-3" /> Restore CRM Invoice
                   </button>
                 )}
               </div>
@@ -797,7 +637,7 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
         )}
 
         {/* Quick Preference / Direct Open Toggle */}
-        <div className="flex items-center justify-between p-2.5 bg-[#EFF6FF] dark:bg-blue-950/30 border border-[#BFDBFE] dark:border-blue-900 rounded-lg text-[11px] text-[#1E40AF] dark:text-blue-300">
+        <div className="flex items-center justify-between p-2.5 bg-[#EFF6FF] dark:bg-blue-950/30 border border-[#BFDBFE] dark:border-blue-900 rounded-lg text-xs sm:text-[11px] text-[#1E40AF] dark:text-blue-300">
           <label className="flex items-center gap-2 cursor-pointer select-none">
             <input
               type="checkbox"
@@ -811,8 +651,8 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="pt-3 border-t border-[#E2E8F0] dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+        <div className="pt-3 border-t border-[#E2E8F0] dark:border-slate-800 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             <Button
               type="button"
               variant="outline"
@@ -820,6 +660,7 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
               icon={copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-[#64748B]" />}
               onClick={handleCopyText}
               title="Copy formatted email text preserving bold styling for pasting into Gmail"
+              className="w-full sm:w-auto"
             >
               {copied ? 'Copied Formatted Text!' : 'Copy Formatted Text'}
             </Button>
@@ -831,13 +672,14 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
               icon={<Mail className="w-3.5 h-3.5 text-[#475569]" />}
               onClick={handleOpenInDefaultMail}
               title="Open in default system mail client (Outlook, Apple Mail, Thunderbird)"
+              className="w-full sm:w-auto"
             >
               Default Mail App
             </Button>
           </div>
 
-          <div className="flex items-center gap-2">
-            <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2">
+            <Button type="button" variant="secondary" size="sm" onClick={onClose} className="w-full sm:w-auto">
               Cancel
             </Button>
 
@@ -845,7 +687,7 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
               type="button"
               variant="primary"
               size="sm"
-              className="bg-[#EA4335] hover:bg-[#d93025] text-white border-transparent shadow-xs font-semibold"
+              className="w-full sm:w-auto bg-[#EA4335] hover:bg-[#d93025] text-white border-transparent shadow-xs font-semibold"
               icon={<GmailIcon className="w-3.5 h-3.5" />}
               onClick={handleOpenInGmail}
               title="Open and compose in Gmail"

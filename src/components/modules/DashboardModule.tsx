@@ -621,7 +621,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           <h1 className="text-xl md:text-2xl font-bold text-[#0F172A] dark:text-white tracking-tight">
             Business Dashboard
           </h1>
-          <p className="text-xs md:text-sm text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+          <p className="text-sm text-[#64748B] dark:text-[#94A3B8] mt-0.5">
             Operational client metrics, urgent renewal tracking, and high-level business analytics.
           </p>
         </div>
@@ -659,20 +659,20 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           title="Click to view all active clients in directory"
           className="group relative cursor-pointer select-none bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs hover:border-[#BFDBFE] dark:hover:border-blue-500/50 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all text-left outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] tracking-wider uppercase">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-xs sm:text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] tracking-wider uppercase">
               Total Clients
             </span>
-            <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center text-[#2563EB] dark:text-blue-400 transition-transform group-hover:scale-110">
+            <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center text-[#2563EB] dark:text-blue-400 transition-transform group-hover:scale-110 shrink-0">
               <Users className="w-4 h-4" />
             </div>
           </div>
           <p className="text-2xl font-bold text-[#0F172A] dark:text-[#F8FAFC] mt-2.5">
             {totalClients}
           </p>
-          <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+          <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs sm:text-[11px] text-[#64748B] dark:text-[#94A3B8]">
             <span>Active directory</span>
-            <ArrowRight className="w-3.5 h-3.5 text-[#2563EB] dark:text-blue-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+            <ArrowRight className="w-3.5 h-3.5 text-[#2563EB] dark:text-blue-400 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0" />
           </div>
         </div>
 
@@ -685,20 +685,20 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           title="Click to view renewals due in 1 day or today"
           className="group relative cursor-pointer select-none bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs hover:border-orange-300 dark:hover:border-orange-500/50 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all text-left outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] tracking-wider uppercase">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-xs sm:text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] tracking-wider uppercase">
               Due in 1 Day
             </span>
-            <div className="w-7 h-7 rounded-lg bg-orange-50 dark:bg-orange-950/60 flex items-center justify-center text-orange-600 dark:text-orange-400 transition-transform group-hover:scale-110">
+            <div className="w-7 h-7 rounded-lg bg-orange-50 dark:bg-orange-950/60 flex items-center justify-center text-orange-600 dark:text-orange-400 transition-transform group-hover:scale-110 shrink-0">
               <Clock className="w-4 h-4" />
             </div>
           </div>
           <p className="text-2xl font-bold text-orange-600 dark:text-orange-400 mt-2.5">
             {renewalsDueIn1Day.length}
           </p>
-          <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+          <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs sm:text-[11px] text-[#64748B] dark:text-[#94A3B8]">
             <span>Immediate renewal</span>
-            <ArrowRight className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+            <ArrowRight className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0" />
           </div>
         </div>
 
@@ -711,20 +711,20 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           title="Click to view renewals due in the next 7 days"
           className="group relative cursor-pointer select-none bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs hover:border-amber-300 dark:hover:border-amber-500/50 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all text-left outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] tracking-wider uppercase">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-xs sm:text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] tracking-wider uppercase">
               Due in 7 Days
             </span>
-            <div className="w-7 h-7 rounded-lg bg-amber-50 dark:bg-amber-950/60 flex items-center justify-center text-amber-600 dark:text-amber-400 transition-transform group-hover:scale-110">
+            <div className="w-7 h-7 rounded-lg bg-amber-50 dark:bg-amber-950/60 flex items-center justify-center text-amber-600 dark:text-amber-400 transition-transform group-hover:scale-110 shrink-0">
               <CalendarClock className="w-4 h-4" />
             </div>
           </div>
           <p className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-2.5">
             {renewalsDueNext7Days.length}
           </p>
-          <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+          <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs sm:text-[11px] text-[#64748B] dark:text-[#94A3B8]">
             <span>Upcoming window</span>
-            <ArrowRight className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+            <ArrowRight className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0" />
           </div>
         </div>
 
@@ -737,20 +737,20 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           title="Click to view overdue service renewals"
           className="group relative cursor-pointer select-none bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs hover:border-red-300 dark:hover:border-red-500/50 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all text-left outline-none focus-visible:ring-2 focus-visible:ring-red-500"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] tracking-wider uppercase">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-xs sm:text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] tracking-wider uppercase">
               Overdue Renewals
             </span>
-            <div className="w-7 h-7 rounded-lg bg-red-50 dark:bg-red-950/60 flex items-center justify-center text-red-600 dark:text-red-400 transition-transform group-hover:scale-110">
+            <div className="w-7 h-7 rounded-lg bg-red-50 dark:bg-red-950/60 flex items-center justify-center text-red-600 dark:text-red-400 transition-transform group-hover:scale-110 shrink-0">
               <AlertCircle className="w-4 h-4" />
             </div>
           </div>
           <p className="text-2xl font-bold text-red-600 dark:text-red-400 mt-2.5">
             {overdueRenewals.length}
           </p>
-          <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+          <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs sm:text-[11px] text-[#64748B] dark:text-[#94A3B8]">
             <span>Action required</span>
-            <ArrowRight className="w-3.5 h-3.5 text-red-600 dark:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+            <ArrowRight className="w-3.5 h-3.5 text-red-600 dark:text-red-400 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0" />
           </div>
         </div>
 
@@ -761,22 +761,22 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           onClick={() => onNavigate('prospects')}
           onKeyDown={(e) => handleKeyTrigger(e, () => onNavigate('prospects'))}
           title="Click to view prospect pipeline and scheduled follow-ups"
-          className="group relative cursor-pointer select-none bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs hover:border-purple-300 dark:hover:border-purple-500/50 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all text-left outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
+          className="col-span-2 sm:col-span-1 group relative cursor-pointer select-none bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs hover:border-purple-300 dark:hover:border-purple-500/50 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all text-left outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] tracking-wider uppercase">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-xs sm:text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] tracking-wider uppercase">
               Prospect Follow-Ups
             </span>
-            <div className="w-7 h-7 rounded-lg bg-purple-50 dark:bg-purple-950/60 flex items-center justify-center text-purple-600 dark:text-purple-400 transition-transform group-hover:scale-110">
+            <div className="w-7 h-7 rounded-lg bg-purple-50 dark:bg-purple-950/60 flex items-center justify-center text-purple-600 dark:text-purple-400 transition-transform group-hover:scale-110 shrink-0">
               <PhoneCall className="w-4 h-4" />
             </div>
           </div>
           <p className="text-2xl font-bold text-purple-600 dark:text-purple-400 mt-2.5">
             {pendingFollowups.length}
           </p>
-          <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+          <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs sm:text-[11px] text-[#64748B] dark:text-[#94A3B8]">
             <span>Active leads</span>
-            <ArrowRight className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+            <ArrowRight className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0" />
           </div>
         </div>
       </div>
@@ -784,31 +784,31 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
       {/* ============================================================ */}
       {/* BUSINESS ANALYTICS SECTION: HEADER & GLOBAL FILTERS         */}
       {/* ============================================================ */}
-      <div className="bg-white dark:bg-[#1E293B] rounded-2xl border border-[#E2E8F0] dark:border-[#334155] p-5 md:p-6 shadow-2xs space-y-6">
+      <div className="bg-white dark:bg-[#1E293B] rounded-2xl border border-[#E2E8F0] dark:border-[#334155] p-4 sm:p-5 md:p-6 shadow-2xs space-y-5 sm:space-y-6">
         {/* Section Top Controls Bar */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-[#E2E8F0] dark:border-[#334155]">
           <div>
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center text-[#2563EB] dark:text-blue-400">
+              <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center text-[#2563EB] dark:text-blue-400 shrink-0">
                 <BarChart3 className="w-4 h-4" />
               </div>
               <h2 className="text-lg md:text-xl font-bold text-[#0F172A] dark:text-white tracking-tight">
                 Business Analytics
               </h2>
             </div>
-            <p className="text-xs md:text-sm text-[#64748B] dark:text-[#94A3B8] mt-1">
+            <p className="text-sm text-[#64748B] dark:text-[#94A3B8] mt-1">
               Interactive insights across client revenue, service distribution, and monthly trajectory.
             </p>
           </div>
 
           {/* Global Analytics Filters */}
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto">
             {/* Calculation Method Switcher */}
-            <div className="flex items-center bg-slate-100 dark:bg-[#0F172A] p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+            <div className="flex items-center bg-slate-100 dark:bg-[#0F172A] p-1 rounded-xl border border-slate-200 dark:border-slate-700 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => setCalcMethod('collected')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                className={`flex-1 sm:flex-initial px-3 py-2 sm:py-1.5 rounded-lg text-sm sm:text-xs font-semibold cursor-pointer transition-all ${
                   calcMethod === 'collected'
                     ? 'bg-white dark:bg-[#1E293B] text-[#2563EB] dark:text-blue-400 shadow-2xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -820,7 +820,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               <button
                 type="button"
                 onClick={() => setCalcMethod('invoiced')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                className={`flex-1 sm:flex-initial px-3 py-2 sm:py-1.5 rounded-lg text-sm sm:text-xs font-semibold cursor-pointer transition-all ${
                   calcMethod === 'invoiced'
                     ? 'bg-white dark:bg-[#1E293B] text-[#2563EB] dark:text-blue-400 shadow-2xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -832,12 +832,12 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
             </div>
 
             {/* Reporting Period Selector */}
-            <div className="flex items-center gap-1.5">
-              <div className="relative">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <div className="relative flex-1 sm:flex-initial">
                 <select
                   value={period}
                   onChange={(e) => setPeriod(e.target.value as ReportingPeriod)}
-                  className="appearance-none bg-slate-100 dark:bg-[#0F172A] text-slate-800 dark:text-slate-200 text-xs font-semibold pl-3 pr-8 py-2 rounded-xl border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                  className="w-full sm:w-auto appearance-none bg-slate-100 dark:bg-[#0F172A] text-slate-800 dark:text-slate-200 text-sm sm:text-xs font-semibold pl-3 pr-8 py-2 rounded-xl border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
                 >
                   <option value="this_year">This Year (2026)</option>
                   <option value="this_month">This Month</option>
@@ -851,19 +851,19 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
 
               {/* Custom Date Inputs if custom range selected */}
               {period === 'custom' && (
-                <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-900/50 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+                <div className="flex flex-wrap items-center gap-1.5 bg-slate-50 dark:bg-slate-900/50 p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 w-full sm:w-auto">
                   <input
                     type="date"
                     value={customStartDate}
                     onChange={(e) => setCustomStartDate(e.target.value)}
-                    className="text-xs bg-white dark:bg-slate-800 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200"
+                    className="flex-1 sm:flex-initial text-sm sm:text-xs bg-white dark:bg-slate-800 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200"
                   />
                   <span className="text-xs text-slate-400">to</span>
                   <input
                     type="date"
                     value={customEndDate}
                     onChange={(e) => setCustomEndDate(e.target.value)}
-                    className="text-xs bg-white dark:bg-slate-800 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200"
+                    className="flex-1 sm:flex-initial text-sm sm:text-xs bg-white dark:bg-slate-800 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200"
                   />
                 </div>
               )}
@@ -874,7 +874,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         {/* Analytics Top Highlight Banner */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50 dark:bg-[#111827]/70 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800/80">
           <div>
-            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+            <span className="text-xs sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               {calcMethod === 'collected'
                 ? 'Total Collected'
                 : calcMethod === 'invoiced'
@@ -886,7 +886,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
             </p>
           </div>
           <div>
-            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+            <span className="text-xs sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               Active Contributing Clients
             </span>
             <p className="text-xl md:text-2xl font-bold text-blue-600 dark:text-blue-400 mt-1">
@@ -895,7 +895,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
             </p>
           </div>
           <div>
-            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+            <span className="text-xs sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               Total Transactions / Items
             </span>
             <p className="text-xl md:text-2xl font-bold text-[#0F172A] dark:text-white mt-1">
@@ -903,7 +903,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
             </p>
           </div>
           <div>
-            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+            <span className="text-xs sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               Average Deal / Record Size
             </span>
             <p className="text-xl md:text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
@@ -919,21 +919,21 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           {/* ---------------------------------------------------------- */}
           {/* WIDGET 1: BUSINESS BY CLIENT (HORIZONTAL BAR CHART)        */}
           {/* ---------------------------------------------------------- */}
-          <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] p-5 shadow-2xs flex flex-col justify-between">
+          <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] p-4 sm:p-5 shadow-2xs flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between gap-2 mb-4">
                 <div>
-                  <h3 className="text-sm md:text-base font-bold text-[#0F172A] dark:text-white">
+                  <h3 className="text-base font-bold text-[#0F172A] dark:text-white">
                     Business by Client
                   </h3>
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                  <p className="text-sm sm:text-xs text-[#64748B] dark:text-[#94A3B8]">
                     Top 5 revenue-generating clients & percentage share
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsClientRankingModalOpen(true)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 text-sm sm:text-xs font-semibold text-[#2563EB] dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors cursor-pointer min-h-[36px] shrink-0"
                 >
                   View All ({analyticsData.allClientsRanked.length})
                   <ArrowUpRight className="w-3.5 h-3.5" />
@@ -941,7 +941,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               </div>
 
               {analyticsData.top5Clients.length === 0 ? (
-                <div className="py-12 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
+                <div className="py-12 text-center text-sm sm:text-xs text-[#64748B] dark:text-[#94A3B8]">
                   No business records found for {dateRange.label}. Record payments or create invoices to view client rankings.
                 </div>
               ) : (
@@ -1013,24 +1013,24 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                         onClick={() => {
                           if (client.id) onNavigate('clients', { selectedClientId: client.id });
                         }}
-                        className="group flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer transition-colors"
+                        className="group flex items-center justify-between p-2.5 sm:p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer transition-colors"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+                          <span className="w-6 h-6 sm:w-5 sm:h-5 rounded-full bg-slate-100 dark:bg-slate-800 text-xs sm:text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
                             {client.rank}
                           </span>
-                          <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] truncate group-hover:text-blue-600 dark:group-hover:text-blue-400">
+                          <span className="text-sm sm:text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] truncate group-hover:text-blue-600 dark:group-hover:text-blue-400">
                             {client.name}
                           </span>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          <span className="text-xs font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                          <span className="text-sm sm:text-xs font-bold text-[#0F172A] dark:text-[#F8FAFC]">
                             {formatCurrency(client.totalBusiness)}
                           </span>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50">
+                          <span className="px-2 py-0.5 rounded-full text-xs sm:text-[10px] font-semibold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50">
                             {client.percentage.toFixed(1)}%
                           </span>
-                          <ChevronRight className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                          <ChevronRight className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-slate-400 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity" />
                         </div>
                       </div>
                     ))}
@@ -1043,21 +1043,21 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           {/* ---------------------------------------------------------- */}
           {/* WIDGET 2: BUSINESS BY SERVICE (DONUT CHART)               */}
           {/* ---------------------------------------------------------- */}
-          <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] p-5 shadow-2xs flex flex-col justify-between">
+          <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] p-4 sm:p-5 shadow-2xs flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between gap-2 mb-4">
                 <div>
-                  <h3 className="text-sm md:text-base font-bold text-[#0F172A] dark:text-white">
+                  <h3 className="text-base font-bold text-[#0F172A] dark:text-white">
                     Business by Service
                   </h3>
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                  <p className="text-sm sm:text-xs text-[#64748B] dark:text-[#94A3B8]">
                     Revenue distribution across service lines
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => onNavigate('services')}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 text-sm sm:text-xs font-semibold text-[#2563EB] dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors cursor-pointer min-h-[36px] shrink-0"
                 >
                   Manage Services
                   <ArrowUpRight className="w-3.5 h-3.5" />
@@ -1065,7 +1065,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               </div>
 
               {analyticsData.donutData.length === 0 ? (
-                <div className="py-12 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
+                <div className="py-12 text-center text-sm sm:text-xs text-[#64748B] dark:text-[#94A3B8]">
                   No service revenue recorded in this period. Assign services to clients to view distribution.
                 </div>
               ) : (
@@ -1131,22 +1131,22 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                       <div
                         key={entry.name}
                         onClick={() => onNavigate('services')}
-                        className="group flex items-center justify-between p-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer transition-colors"
+                        className="group flex items-center justify-between p-2 sm:p-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer transition-colors"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <span
                             className="w-2.5 h-2.5 rounded-full shrink-0"
                             style={{ backgroundColor: SERVICE_COLORS[index % SERVICE_COLORS.length] }}
                           />
-                          <span className="text-xs font-medium text-slate-700 dark:text-slate-200 truncate group-hover:text-blue-600 dark:group-hover:text-blue-400">
+                          <span className="text-sm sm:text-xs font-medium text-slate-700 dark:text-slate-200 truncate group-hover:text-blue-600 dark:group-hover:text-blue-400">
                             {entry.name}
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <span className="text-[11px] font-bold text-slate-900 dark:text-white">
+                          <span className="text-xs sm:text-[11px] font-bold text-slate-900 dark:text-white">
                             {formatCompactCurrency(entry.totalBusiness)}
                           </span>
-                          <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 w-10 text-right">
+                          <span className="text-xs sm:text-[10px] font-semibold text-slate-500 dark:text-slate-400 w-12 sm:w-10 text-right">
                             {entry.percentage.toFixed(1)}%
                           </span>
                         </div>
@@ -1162,13 +1162,13 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         {/* ============================================================ */}
         {/* ROW 2: FULL-WIDTH WIDGET (MONTHLY BUSINESS TREND)           */}
         {/* ============================================================ */}
-        <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] p-5 shadow-2xs space-y-4">
+        <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] p-4 sm:p-5 shadow-2xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm md:text-base font-bold text-[#0F172A] dark:text-white">
+              <h3 className="text-base font-bold text-[#0F172A] dark:text-white">
                 Monthly Business Trend
               </h3>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+              <p className="text-sm sm:text-xs text-[#64748B] dark:text-[#94A3B8]">
                 Monthly business performance and trajectory over {dateRange.label}
               </p>
             </div>
@@ -1304,68 +1304,105 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               placeholder="Search clients by name..."
               value={clientSearchQuery}
               onChange={(e) => setClientSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full pl-9 pr-3 py-2 text-base sm:text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
 
-          {/* Ranking Table */}
+          {/* Ranking List (Mobile Cards + Desktop Table) */}
           <div className="max-h-[380px] overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-xl">
             {filteredModalClients.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500">
+              <div className="p-8 text-center text-sm sm:text-xs text-slate-500">
                 No clients found matching "{clientSearchQuery}".
               </div>
             ) : (
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 uppercase text-[10px] font-bold sticky top-0 border-b border-slate-200 dark:border-slate-700">
-                  <tr>
-                    <th className="py-2.5 px-3 w-12 text-center">#</th>
-                    <th className="py-2.5 px-3">Client</th>
-                    <th className="py-2.5 px-3 text-right">Business Value</th>
-                    <th className="py-2.5 px-3 text-right">Contribution</th>
-                    <th className="py-2.5 px-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <>
+                <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
                   {filteredModalClients.map((client) => (
-                    <tr
+                    <div
                       key={client.id || client.name}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                      onClick={() => {
+                        setIsClientRankingModalOpen(false);
+                        if (client.id) onNavigate('clients', { selectedClientId: client.id });
+                      }}
+                      className="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer"
                     >
-                      <td className="py-2.5 px-3 text-center font-bold text-slate-500">
-                        {client.rank}
-                      </td>
-                      <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-white">
-                        {client.name}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-bold text-slate-900 dark:text-white">
-                        {formatCurrency(client.totalBusiness)}
-                      </td>
-                      <td className="py-2.5 px-3 text-right">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">
-                          {client.percentage.toFixed(1)}%
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+                          #{client.rank}
                         </span>
-                      </td>
-                      <td className="py-2.5 px-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsClientRankingModalOpen(false);
-                            if (client.id) onNavigate('clients', { selectedClientId: client.id });
-                          }}
-                          className="px-2 py-1 rounded text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 cursor-pointer inline-flex items-center gap-1"
-                        >
-                          View <ChevronRight className="w-3 h-3" />
-                        </button>
-                      </td>
-                    </tr>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                            {client.name}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {client.percentage.toFixed(1)}% share
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0 flex items-center gap-2">
+                        <span className="text-sm font-bold text-slate-900 dark:text-white">
+                          {formatCurrency(client.totalBusiness)}
+                        </span>
+                        <ChevronRight className="w-4 h-4 text-blue-600" />
+                      </div>
+                    </div>
                   ))}
-                </tbody>
-              </table>
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full min-w-[460px] text-left text-xs">
+                    <thead className="bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 uppercase text-[10px] font-bold sticky top-0 border-b border-slate-200 dark:border-slate-700">
+                      <tr>
+                        <th className="py-2.5 px-3 w-12 text-center">#</th>
+                        <th className="py-2.5 px-3">Client</th>
+                        <th className="py-2.5 px-3 text-right">Business Value</th>
+                        <th className="py-2.5 px-3 text-right">Contribution</th>
+                        <th className="py-2.5 px-3 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {filteredModalClients.map((client) => (
+                        <tr
+                          key={client.id || client.name}
+                          className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                        >
+                          <td className="py-2.5 px-3 text-center font-bold text-slate-500">
+                            {client.rank}
+                          </td>
+                          <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-white">
+                            {client.name}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-bold text-slate-900 dark:text-white">
+                            {formatCurrency(client.totalBusiness)}
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">
+                              {client.percentage.toFixed(1)}%
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsClientRankingModalOpen(false);
+                                if (client.id) onNavigate('clients', { selectedClientId: client.id });
+                              }}
+                              className="px-2 py-1 rounded text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 cursor-pointer inline-flex items-center gap-1"
+                            >
+                              View <ChevronRight className="w-3 h-3" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
 
           {/* Modal Footer */}
-          <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-700 text-xs text-slate-500">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-700 text-sm sm:text-xs text-slate-500">
             <span>
               Total: <strong>{formatCurrency(analyticsData.totalBusinessValue)}</strong> across{' '}
               <strong>{analyticsData.allClientsRanked.length}</strong> clients

@@ -194,8 +194,8 @@ function CRMContent() {
         <div className="w-12 h-12 rounded-xl bg-[#2563EB] flex items-center justify-center text-white mb-3 shadow-md shadow-blue-500/20">
           <ShieldCheck className="w-6 h-6 animate-pulse" />
         </div>
-        <h2 className="text-[#111827] text-base font-bold tracking-tight">WebTechnoz CRM</h2>
-        <p className="text-[#64748B] text-xs mt-1 font-medium">Verifying administrator session...</p>
+        <h2 className="text-[#111827] text-lg font-bold tracking-tight">WebTechnoz CRM</h2>
+        <p className="text-[#64748B] text-sm mt-1 font-medium">Verifying administrator session...</p>
       </div>
     );
   }
@@ -297,7 +297,7 @@ function CRMContent() {
 
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B1120] flex flex-col text-[#0F172A] dark:text-[#F8FAFC] transition-colors">
+    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B1120] flex flex-col text-[#0F172A] dark:text-[#F8FAFC] transition-colors overflow-x-hidden">
       {/* Top Header */}
       <Header
         clients={clients}
@@ -312,7 +312,7 @@ function CRMContent() {
       />
 
       {/* Main Body with Sidebar + Workspace */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex min-w-0 overflow-hidden">
         {/* Left Sidebar (Desktop Persistent + Mobile Drawer) */}
         <Sidebar
           activeModule={activeModule}
@@ -334,11 +334,11 @@ function CRMContent() {
         />
 
         {/* Workspace Content Area */}
-        <main className="flex-1 overflow-y-auto p-3.5 sm:p-4 md:p-6 lg:p-8 pb-20 lg:pb-8 print:p-0 print:overflow-visible">
+        <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3.5 sm:p-5 md:p-6 lg:p-8 pb-24 lg:pb-8 print:p-0 print:overflow-visible">
           {/* App Notification Banner */}
           {appNotification && (
             <div
-              className={`mb-4 p-3.5 rounded-xl border flex items-center justify-between text-xs font-semibold animate-in fade-in duration-200 ${
+              className={`mb-4 p-3.5 rounded-xl border flex items-center justify-between gap-2 text-sm sm:text-xs font-semibold animate-in fade-in duration-200 ${
                 appNotification.type === 'success'
                   ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
                   : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
@@ -347,7 +347,8 @@ function CRMContent() {
               <span>{appNotification.text}</span>
               <button
                 onClick={() => setAppNotification(null)}
-                className="p-1 hover:opacity-75 cursor-pointer"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg hover:opacity-75 cursor-pointer shrink-0"
+                aria-label="Dismiss notification"
               >
                 ✕
               </button>
@@ -358,25 +359,26 @@ function CRMContent() {
 
           {/* Clean Initial Client Guidance (Safe & Non-Destructive) */}
           {!loading && clients.length === 0 && !fetchError && (
-            <div className="mb-6 p-5 bg-white border border-[#E2E8F0] rounded-xl shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="mb-6 p-4 sm:p-5 bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="flex items-start gap-3">
-                <div className="p-2.5 rounded-lg bg-[#EFF6FF] text-[#2563EB]">
+                <div className="p-2.5 rounded-lg bg-[#EFF6FF] dark:bg-blue-950/60 text-[#2563EB] dark:text-blue-400 shrink-0">
                   <ShieldCheck className="w-5 h-5" />
                 </div>
-                <div>
-                  <h3 className="text-sm font-bold text-[#0F172A]">Production Database Connected</h3>
-                  <p className="text-xs text-[#64748B] mt-0.5">
-                    Your persistent Cloud Firestore database (<code>ai-studio-51bb41cb-9655-452f-85bd-4364ad008fc0</code>) is active and secured.
+                <div className="min-w-0">
+                  <h3 className="text-base sm:text-sm font-bold text-[#0F172A] dark:text-white">Production Database Connected</h3>
+                  <p className="text-sm sm:text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5 break-words">
+                    Your persistent Cloud Firestore database (<code className="break-all">ai-studio-51bb41cb-9655-452f-85bd-4364ad008fc0</code>) is active and secured.
                     Data persistence safeguards are active.
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
                 <Button
                   variant="primary"
                   size="sm"
                   icon={<UserPlus className="w-4 h-4" />}
                   onClick={() => setActiveModule('clients')}
+                  className="w-full sm:w-auto"
                 >
                   Onboard First Client
                 </Button>
@@ -562,25 +564,25 @@ function CRMContent() {
       </div>
 
       {/* Mobile Sticky Bottom Navigation (Screens < 1024px) */}
-      <nav className="print:hidden lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-[#1E293B] px-2 py-1.5 flex items-center justify-around shadow-lg select-none">
+      <nav className="print:hidden lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-[#1E293B] px-1.5 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] flex items-center justify-around shadow-lg select-none">
         <button
           onClick={() => { setActiveModule('dashboard'); setSelectedClientId(null); setIsMobileMenuOpen(false); }}
           className={`flex flex-col items-center justify-center flex-1 py-1 rounded-lg transition-colors cursor-pointer min-h-[44px] ${
             activeModule === 'dashboard' ? 'text-[#2563EB] dark:text-blue-400 font-bold' : 'text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white'
           }`}
         >
-          <LayoutDashboard className="w-4 h-4" />
-          <span className="text-[10px] mt-0.5">Overview</span>
+          <LayoutDashboard className="w-5 h-5" />
+          <span className="text-[11px] mt-0.5 leading-tight">Overview</span>
         </button>
 
         <button
           onClick={() => { setActiveModule('prospects'); setSelectedClientId(null); setIsMobileMenuOpen(false); }}
           className={`flex flex-col items-center justify-center flex-1 py-1 rounded-lg transition-colors cursor-pointer relative min-h-[44px] ${
-            activeModule === 'prospects' ? 'text-[#2563EB] font-bold' : 'text-[#64748B] hover:text-[#0F172A]'
+            activeModule === 'prospects' ? 'text-[#2563EB] dark:text-blue-400 font-bold' : 'text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white'
           }`}
         >
-          <UserPlus className="w-4 h-4" />
-          <span className="text-[10px] mt-0.5">Prospects</span>
+          <UserPlus className="w-5 h-5" />
+          <span className="text-[11px] mt-0.5 leading-tight">Prospects</span>
           {prospects.filter(p => p.status !== 'closed' && p.status !== 'converted').length > 0 && (
             <span className="absolute top-1 right-3 sm:right-6 w-2 h-2 rounded-full bg-[#2563EB]" />
           )}
@@ -589,31 +591,31 @@ function CRMContent() {
         <button
           onClick={() => { setActiveModule('clients'); setIsMobileMenuOpen(false); }}
           className={`flex flex-col items-center justify-center flex-1 py-1 rounded-lg transition-colors cursor-pointer min-h-[44px] ${
-            activeModule === 'clients' ? 'text-[#2563EB] font-bold' : 'text-[#64748B] hover:text-[#0F172A]'
+            activeModule === 'clients' ? 'text-[#2563EB] dark:text-blue-400 font-bold' : 'text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white'
           }`}
         >
-          <Users className="w-4 h-4" />
-          <span className="text-[10px] mt-0.5">Clients</span>
+          <Users className="w-5 h-5" />
+          <span className="text-[11px] mt-0.5 leading-tight">Clients</span>
         </button>
 
         <button
           onClick={() => { setActiveModule('invoices'); setSelectedClientId(null); setIsMobileMenuOpen(false); }}
           className={`flex flex-col items-center justify-center flex-1 py-1 rounded-lg transition-colors cursor-pointer min-h-[44px] ${
-            activeModule === 'invoices' ? 'text-[#2563EB] font-bold' : 'text-[#64748B] hover:text-[#0F172A]'
+            activeModule === 'invoices' ? 'text-[#2563EB] dark:text-blue-400 font-bold' : 'text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white'
           }`}
         >
-          <IndianRupee className="w-4 h-4" />
-          <span className="text-[10px] mt-0.5">Invoices</span>
+          <IndianRupee className="w-5 h-5" />
+          <span className="text-[11px] mt-0.5 leading-tight">Invoices</span>
         </button>
 
         <button
           onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
           className={`flex flex-col items-center justify-center flex-1 py-1 rounded-lg transition-colors cursor-pointer min-h-[44px] ${
-            isMobileMenuOpen ? 'text-[#2563EB] font-bold' : 'text-[#64748B] hover:text-[#0F172A]'
+            isMobileMenuOpen ? 'text-[#2563EB] dark:text-blue-400 font-bold' : 'text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white'
           }`}
         >
-          <Menu className="w-4 h-4" />
-          <span className="text-[10px] mt-0.5">Menu</span>
+          <Menu className="w-5 h-5" />
+          <span className="text-[11px] mt-0.5 leading-tight">Menu</span>
         </button>
       </nav>
 

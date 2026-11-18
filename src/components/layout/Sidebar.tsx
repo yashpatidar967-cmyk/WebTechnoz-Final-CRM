@@ -136,7 +136,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {(!collapsed || isMobile) && (
               <button
                 onClick={() => toggleGroup(group.key)}
-                className="w-full flex items-center justify-between px-2 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#0F172A] dark:text-[#F8FAFC] hover:text-[#2563EB] dark:hover:text-blue-400 transition-colors cursor-pointer"
+                className={`w-full flex items-center justify-between px-2 py-1.5 font-extrabold uppercase tracking-wider text-[#0F172A] dark:text-[#F8FAFC] hover:text-[#2563EB] dark:hover:text-blue-400 transition-colors cursor-pointer ${
+                  isMobile ? 'text-xs min-h-[36px]' : 'text-[11px]'
+                }`}
               >
                 <span className="truncate font-extrabold text-[#0F172A] dark:text-[#F8FAFC]">{group.label}</span>
                 {isOpen ? <ChevronUp className="w-3.5 h-3.5 text-[#64748B] dark:text-slate-400" /> : <ChevronDown className="w-3.5 h-3.5 text-[#64748B] dark:text-slate-400" />}
@@ -157,7 +159,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <button
                       key={item.id}
                       onClick={() => handleItemClick(item.id)}
-                      className={`w-full flex items-center gap-3 px-3 py-2.5 sm:py-2 rounded-lg text-xs font-medium transition-all cursor-pointer relative min-h-[40px] sm:min-h-0 ${
+                      className={`w-full flex items-center gap-3 px-3 rounded-lg font-medium transition-all cursor-pointer relative ${
+                        isMobile ? 'py-2.5 text-sm min-h-[44px]' : 'py-2 text-xs'
+                      } ${
                         isActive
                           ? 'bg-[#EFF6FF] dark:bg-blue-950/50 text-[#2563EB] dark:text-blue-400 shadow-2xs font-semibold'
                           : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#F1F5F9] dark:hover:bg-slate-800'
@@ -251,7 +255,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
               <button
                 onClick={onCloseMobile}
-                className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white hover:bg-[#E2E8F0] dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white hover:bg-[#E2E8F0] dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 aria-label="Close menu"
               >
                 <X className="w-5 h-5" />

@@ -103,13 +103,13 @@ export const Header: React.FC<HeaderProps> = ({
   const totalResults = matchingClients.length + matchingServices.length + matchingInvoices.length;
 
   return (
-    <header className="print:hidden h-14 sm:h-16 bg-white dark:bg-[#0F172A] border-b border-[#E2E8F0] dark:border-[#1E293B] px-3 sm:px-4 md:px-6 flex items-center justify-between sticky top-0 z-30 shrink-0 transition-colors">
+    <header className="print:hidden h-14 sm:h-16 bg-white dark:bg-[#0F172A] border-b border-[#E2E8F0] dark:border-[#1E293B] px-2.5 sm:px-4 md:px-6 flex items-center justify-between gap-1.5 sm:gap-3 sticky top-0 z-30 shrink-0 transition-colors">
       {/* Brand Title & Mobile Menu Toggle */}
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+      <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
         {onToggleMobileMenu && (
           <button
             onClick={onToggleMobileMenu}
-            className="lg:hidden min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-[#64748B] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#F1F5F9] dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-[#64748B] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#F1F5F9] dark:hover:bg-slate-800 transition-colors cursor-pointer"
             aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
           >
             {isMobileMenuOpen ? <X className="w-5 h-5 text-[#0F172A] dark:text-white" /> : <Menu className="w-5 h-5" />}
@@ -129,19 +129,19 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Global Search Bar */}
-      <div className="flex-1 max-w-[180px] sm:max-w-xs md:max-w-md mx-2 sm:mx-4 md:mx-8 relative" ref={searchRef}>
+      <div className="flex-1 min-w-0 max-w-none sm:max-w-xs md:max-w-md mx-1 sm:mx-4 md:mx-8 relative" ref={searchRef}>
         <div className="relative">
-          <Search className="w-3.5 sm:w-4 h-3.5 sm:h-4 text-[#94A3B8] absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-[#94A3B8] absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
-            placeholder="Search... (Ctrl+K)"
+            placeholder="Search CRM..."
             value={searchQuery}
             onChange={(e) => {
               setSearchQuery(e.target.value);
               setIsSearchOpen(true);
             }}
             onFocus={() => setIsSearchOpen(true)}
-            className="w-full pl-8 sm:pl-9 pr-2 sm:pr-12 py-1.5 text-xs sm:text-sm bg-[#F8FAFC] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-[#0F172A] dark:text-white placeholder-[#94A3B8] focus:bg-white dark:focus:bg-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:border-transparent transition-all"
+            className="w-full pl-8 sm:pl-9 pr-2 sm:pr-12 py-1.5 min-h-[40px] sm:min-h-[36px] text-base sm:text-sm bg-[#F8FAFC] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-[#0F172A] dark:text-white placeholder-[#94A3B8] focus:bg-white dark:focus:bg-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:border-transparent transition-all"
           />
           <kbd className="hidden md:inline-flex absolute right-2.5 top-1/2 -translate-y-1/2 items-center px-1.5 py-0.5 text-[10px] font-medium text-[#64748B] dark:text-slate-400 bg-white dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 rounded">
             ⌘K
@@ -150,9 +150,9 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Search Results Dropdown */}
         {isSearchOpen && queryLower && (
-          <div className="absolute left-0 right-0 top-full mt-1.5 bg-white rounded-xl shadow-xl border border-[#E2E8F0] py-2 max-h-96 overflow-y-auto z-50">
+          <div className="fixed left-3 right-3 top-[60px] sm:absolute sm:left-0 sm:right-0 sm:top-full sm:mt-1.5 bg-white dark:bg-[#1E293B] rounded-xl shadow-xl border border-[#E2E8F0] dark:border-[#334155] py-2 max-h-[70dvh] sm:max-h-96 overflow-y-auto z-50">
             {totalResults === 0 ? (
-              <div className="px-4 py-6 text-center text-xs text-[#64748B]">
+              <div className="px-4 py-6 text-center text-sm sm:text-xs text-[#64748B] dark:text-[#94A3B8]">
                 No records found matching "{searchQuery}"
               </div>
             ) : (
@@ -160,7 +160,7 @@ export const Header: React.FC<HeaderProps> = ({
                 {/* Matching Clients */}
                 {matchingClients.length > 0 && (
                   <div className="mb-2">
-                    <div className="px-3 py-1 text-[11px] font-semibold text-[#64748B] uppercase tracking-wider">
+                    <div className="px-3 py-1 text-xs sm:text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] uppercase tracking-wider">
                       Clients ({matchingClients.length})
                     </div>
                     {matchingClients.map(c => (
@@ -171,13 +171,13 @@ export const Header: React.FC<HeaderProps> = ({
                           setIsSearchOpen(false);
                           setSearchQuery('');
                         }}
-                        className="w-full px-3 py-2 text-left hover:bg-[#EFF6FF] flex items-center justify-between text-xs transition-colors cursor-pointer group"
+                        className="w-full px-3 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-left hover:bg-[#EFF6FF] dark:hover:bg-[#253247] flex items-center justify-between text-sm sm:text-xs transition-colors cursor-pointer group"
                       >
-                        <div>
-                          <p className="font-semibold text-[#0F172A] group-hover:text-[#2563EB]">{c.companyName}</p>
-                          <p className="text-[#64748B]">{c.contactPerson} · {c.phone}</p>
+                        <div className="min-w-0 pr-2">
+                          <p className="font-semibold text-[#0F172A] dark:text-white group-hover:text-[#2563EB] dark:group-hover:text-blue-400 truncate">{c.companyName}</p>
+                          <p className="text-[#64748B] dark:text-[#94A3B8] truncate">{c.contactPerson} · {c.phone}</p>
                         </div>
-                        <ArrowRight className="w-3.5 h-3.5 text-[#94A3B8] group-hover:text-[#2563EB]" />
+                        <ArrowRight className="w-4 h-4 text-[#94A3B8] group-hover:text-[#2563EB] shrink-0" />
                       </button>
                     ))}
                   </div>
@@ -185,8 +185,8 @@ export const Header: React.FC<HeaderProps> = ({
 
                 {/* Matching Services */}
                 {matchingServices.length > 0 && (
-                  <div className="mb-2 border-t border-[#F1F5F9] pt-2">
-                    <div className="px-3 py-1 text-[11px] font-semibold text-[#64748B] uppercase tracking-wider">
+                  <div className="mb-2 border-t border-[#F1F5F9] dark:border-[#334155] pt-2">
+                    <div className="px-3 py-1 text-xs sm:text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] uppercase tracking-wider">
                       Services ({matchingServices.length})
                     </div>
                     {matchingServices.map(s => (
@@ -197,13 +197,13 @@ export const Header: React.FC<HeaderProps> = ({
                           setIsSearchOpen(false);
                           setSearchQuery('');
                         }}
-                        className="w-full px-3 py-2 text-left hover:bg-[#EFF6FF] flex items-center justify-between text-xs transition-colors cursor-pointer group"
+                        className="w-full px-3 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-left hover:bg-[#EFF6FF] dark:hover:bg-[#253247] flex items-center justify-between text-sm sm:text-xs transition-colors cursor-pointer group"
                       >
-                        <div>
-                          <p className="font-semibold text-[#0F172A] group-hover:text-[#2563EB]">{s.serviceName}</p>
-                          <p className="text-[#64748B]">{s.clientName} · {formatCurrency(s.price)}</p>
+                        <div className="min-w-0 pr-2">
+                          <p className="font-semibold text-[#0F172A] dark:text-white group-hover:text-[#2563EB] dark:group-hover:text-blue-400 truncate">{s.serviceName}</p>
+                          <p className="text-[#64748B] dark:text-[#94A3B8] truncate">{s.clientName} · {formatCurrency(s.price)}</p>
                         </div>
-                        <ArrowRight className="w-3.5 h-3.5 text-[#94A3B8] group-hover:text-[#2563EB]" />
+                        <ArrowRight className="w-4 h-4 text-[#94A3B8] group-hover:text-[#2563EB] shrink-0" />
                       </button>
                     ))}
                   </div>
@@ -211,8 +211,8 @@ export const Header: React.FC<HeaderProps> = ({
 
                 {/* Matching Invoices */}
                 {matchingInvoices.length > 0 && (
-                  <div className="border-t border-[#F1F5F9] pt-2">
-                    <div className="px-3 py-1 text-[11px] font-semibold text-[#64748B] uppercase tracking-wider">
+                  <div className="border-t border-[#F1F5F9] dark:border-[#334155] pt-2">
+                    <div className="px-3 py-1 text-xs sm:text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] uppercase tracking-wider">
                       Invoices ({matchingInvoices.length})
                     </div>
                     {matchingInvoices.map(inv => (
@@ -223,13 +223,13 @@ export const Header: React.FC<HeaderProps> = ({
                           setIsSearchOpen(false);
                           setSearchQuery('');
                         }}
-                        className="w-full px-3 py-2 text-left hover:bg-[#EFF6FF] flex items-center justify-between text-xs transition-colors cursor-pointer group"
+                        className="w-full px-3 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-left hover:bg-[#EFF6FF] dark:hover:bg-[#253247] flex items-center justify-between text-sm sm:text-xs transition-colors cursor-pointer group"
                       >
-                        <div>
-                          <p className="font-semibold text-[#0F172A] group-hover:text-[#2563EB]">{inv.invoiceNumber}</p>
-                          <p className="text-[#64748B]">{inv.clientName} · {formatCurrency(inv.total)}</p>
+                        <div className="min-w-0 pr-2">
+                          <p className="font-semibold text-[#0F172A] dark:text-white group-hover:text-[#2563EB] dark:group-hover:text-blue-400 truncate">{inv.invoiceNumber}</p>
+                          <p className="text-[#64748B] dark:text-[#94A3B8] truncate">{inv.clientName} · {formatCurrency(inv.total)}</p>
                         </div>
-                        <ArrowRight className="w-3.5 h-3.5 text-[#94A3B8] group-hover:text-[#2563EB]" />
+                        <ArrowRight className="w-4 h-4 text-[#94A3B8] group-hover:text-[#2563EB] shrink-0" />
                       </button>
                     ))}
                   </div>
@@ -241,7 +241,7 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Right Actions: Database Status, AI Assistant, Dark Mode Toggle, Reminders Bell, Sign Out */}
-      <div className="flex items-center gap-2 md:gap-3">
+      <div className="flex items-center gap-1 sm:gap-2 md:gap-3 shrink-0">
         {/* Dynamic Storage & Auth Status Badge */}
         {isFirebaseAuthed ? (
           <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300">
@@ -261,7 +261,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }
               }
             }}
-            className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 transition-colors shadow-2xs cursor-pointer"
+            className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 transition-colors shadow-2xs cursor-pointer"
             title="Sign in with Google to enable Cloud Firestore sync"
           >
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -273,12 +273,12 @@ export const Header: React.FC<HeaderProps> = ({
         {onOpenChatbot && (
           <button
             onClick={onOpenChatbot}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#2563EB] bg-[#EFF6FF] hover:bg-[#DBEAFE] dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-900/60 border border-[#BFDBFE]/60 transition-colors cursor-pointer shadow-xs"
+            className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-[36px] flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#2563EB] bg-[#EFF6FF] hover:bg-[#DBEAFE] dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-900/60 border border-[#BFDBFE]/60 transition-colors cursor-pointer shadow-xs"
             title="Ask WebTechnoz AI Assistant"
             aria-label="Ask WebTechnoz AI Assistant"
           >
-            <Sparkles className="w-3.5 h-3.5 text-[#2563EB] dark:text-blue-400" />
-            <span className="hidden sm:inline">AI Assistant</span>
+            <Sparkles className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#2563EB] dark:text-blue-400 shrink-0" />
+            <span className="hidden md:inline">AI Assistant</span>
           </button>
         )}
 
@@ -288,7 +288,7 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Reminders Bell with Counter */}
         <button
           onClick={() => onNavigate('reminders')}
-          className="relative p-2 rounded-lg text-[#64748B] hover:text-[#2563EB] hover:bg-[#EFF6FF] dark:text-slate-400 dark:hover:text-blue-400 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          className="relative min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[#64748B] hover:text-[#2563EB] hover:bg-[#EFF6FF] dark:text-slate-400 dark:hover:text-blue-400 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           title="Renewal Reminders"
           aria-label="Renewal Reminders"
         >
@@ -303,7 +303,7 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Sign Out Action */}
         <button
           onClick={logout}
-          className="p-2 rounded-lg text-[#64748B] hover:text-[#DC2626] hover:bg-[#FEF2F2] dark:text-slate-400 dark:hover:text-red-400 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
+          className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[#64748B] hover:text-[#DC2626] hover:bg-[#FEF2F2] dark:text-slate-400 dark:hover:text-red-400 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
           title="Sign Out"
           aria-label="Sign Out"
         >

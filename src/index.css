@@ -52,17 +52,44 @@
    Base Styles & Typography
    ========================================================================== */
 
+html {
+  -webkit-text-size-adjust: 100%;
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
 body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
   color: var(--text-primary);
   background-color: var(--bg-primary);
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  max-width: 100%;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 .dark body {
   background-color: var(--bg-primary);
   color: var(--text-primary);
+}
+
+/* Mobile Typography & Touch Ergonomics (< 640px) — strictly exclude PDF/Print stages */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not(.a4-page *):not(.pdf-capture-stage *):not(#printable-payslip *),
+  select:not(.a4-page *):not(.pdf-capture-stage *):not(#printable-payslip *),
+  textarea:not(.a4-page *):not(.pdf-capture-stage *):not(#printable-payslip *) {
+    font-size: 16px !important;
+    min-height: 44px;
+  }
+
+  form label:not(.a4-page *):not(.pdf-capture-stage *):not(#printable-payslip *) {
+    font-size: 0.875rem;
+    line-height: 1.35;
+  }
+
+  main :is(p, td, th, li):not(.a4-page *):not(.pdf-capture-stage *):not(#printable-payslip *):not([class*="text-xl"]):not([class*="text-2xl"]):not([class*="text-3xl"]) {
+    line-height: 1.45;
+  }
 }
 
 /* Ensure Headings are always clearly visible in both light and dark mode */

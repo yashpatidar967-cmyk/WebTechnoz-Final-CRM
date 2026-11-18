@@ -389,29 +389,29 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
           <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-[#2563EB] text-white shadow-md shadow-blue-500/20 mb-3">
             <ShieldCheck className="w-6 h-6" />
           </div>
-          <h1 className="text-2xl font-bold text-[#111827] dark:text-[#F8FAFC] tracking-tight">WebTechnoz CRM</h1>
-          <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1 font-medium">Secure Administrator Login</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#111827] dark:text-[#F8FAFC] tracking-tight">WebTechnoz CRM</h1>
+          <p className="text-sm text-[#64748B] dark:text-[#94A3B8] mt-1 font-medium">Secure Administrator Login</p>
         </div>
 
         {/* FIREBASE AUTH ACTION BANNER (When Email/Password Provider is Disabled) */}
         {providerDisabled && (
-          <div className="mb-4 p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/80 text-xs text-amber-950 dark:text-amber-200 shadow-xs space-y-2.5 animate-in fade-in">
+          <div className="mb-4 p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/80 text-sm text-amber-950 dark:text-amber-200 shadow-xs space-y-2.5 animate-in fade-in">
             <div className="flex items-start gap-2.5">
               <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <div>
-                <p className="font-bold text-amber-950 dark:text-amber-100 text-sm">
+                <p className="font-bold text-amber-950 dark:text-amber-100 text-base sm:text-sm">
                   Action Required in Firebase Console
                 </p>
-                <p className="mt-1 text-amber-900/90 dark:text-amber-200/90 leading-relaxed">
+                <p className="mt-1 text-amber-900/90 dark:text-amber-200/90 leading-relaxed text-sm sm:text-xs">
                   In your Firebase project (<strong>midyear-yew-dxjsq</strong>), the <strong>Email/Password</strong> sign-in provider is currently <strong>disabled</strong>.
                 </p>
-                <p className="mt-1 text-amber-900/90 dark:text-amber-200/90 leading-relaxed">
+                <p className="mt-1 text-amber-900/90 dark:text-amber-200/90 leading-relaxed text-sm sm:text-xs">
                   This is why password reset links show <em>"Try resetting your password again / link expired or already used"</em> and passwords cannot be submitted.
                 </p>
               </div>
             </div>
 
-            <div className="bg-white/90 dark:bg-slate-900/80 p-3 rounded-lg border border-amber-200 dark:border-amber-800/50 space-y-1.5 text-[11px]">
+            <div className="bg-white/90 dark:bg-slate-900/80 p-3 rounded-lg border border-amber-200 dark:border-amber-800/50 space-y-1.5 text-xs">
               <p className="font-bold text-slate-800 dark:text-slate-200">How to enable in 3 steps:</p>
               <ol className="list-decimal pl-4 space-y-1 text-slate-700 dark:text-slate-300">
                 <li>
@@ -431,18 +431,18 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
                 href="https://console.firebase.google.com/project/midyear-yew-dxjsq/authentication/providers"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold text-xs shadow-xs transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold text-sm sm:text-xs shadow-xs transition-colors"
               >
-                <ExternalLink className="w-3.5 h-3.5" />
+                <ExternalLink className="w-4 h-4" />
                 Open Firebase Console
               </a>
               <button
                 type="button"
                 onClick={handleRecheckProvider}
                 disabled={checkingProvider}
-                className="px-3 py-2 rounded-lg bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 hover:bg-amber-100/60 text-amber-950 dark:text-amber-200 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                className="px-3.5 py-2.5 min-h-[44px] rounded-lg bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 hover:bg-amber-100/60 text-amber-950 dark:text-amber-200 font-semibold text-sm sm:text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${checkingProvider ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-4 h-4 ${checkingProvider ? 'animate-spin' : ''}`} />
                 {checkingProvider ? 'Checking...' : 'Re-check Status'}
               </button>
             </div>
@@ -451,7 +451,7 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
 
         {/* Global Success / Feedback Banner */}
         {resetSuccessMessage && (
-          <div className="mb-4 p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs font-medium text-[#059669] dark:text-emerald-300 flex items-start gap-2 shadow-xs">
+          <div className="mb-4 p-3.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl text-sm sm:text-xs font-medium text-[#059669] dark:text-emerald-300 flex items-start gap-2.5 shadow-xs">
             <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
             <span>{resetSuccessMessage}</span>
           </div>
@@ -459,14 +459,14 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
 
         {/* Global Error Banner */}
         {errorMessage && (
-          <div className="mb-4 p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-xl text-xs font-medium text-[#DC2626] dark:text-red-300 flex items-start gap-2 shadow-xs">
+          <div className="mb-4 p-3.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-xl text-sm sm:text-xs font-medium text-[#DC2626] dark:text-red-300 flex items-start gap-2.5 shadow-xs">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
             <span>{errorMessage}</span>
           </div>
         )}
 
         {/* Card Container */}
-        <div className="bg-white dark:bg-[#0F172A] border border-[#E2E8F0] dark:border-[#1E293B] rounded-xl shadow-sm p-6 sm:p-8">
+        <div className="bg-white dark:bg-[#0F172A] border border-[#E2E8F0] dark:border-[#1E293B] rounded-xl shadow-sm p-5 sm:p-8">
           {/* VIEW 1: SESSION TIMEOUT UNLOCK */}
           {isSessionLocked ? (
             <form onSubmit={handleUnlockSession} className="space-y-4">
@@ -474,18 +474,18 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
                 <div className="inline-flex p-2.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 mb-2 border border-amber-200 dark:border-amber-800">
                   <Clock className="w-5 h-5" />
                 </div>
-                <h2 className="text-base font-bold text-[#111827] dark:text-white">Session Locked</h2>
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+                <h2 className="text-lg font-bold text-[#111827] dark:text-white">Session Locked</h2>
+                <p className="text-sm sm:text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
                   Inactive for security. Enter your administrator password to resume.
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#111827] dark:text-white mb-1.5">
+                <label className="block text-sm sm:text-xs font-semibold text-[#111827] dark:text-white mb-1.5">
                   Password
                 </label>
                 <div className="relative">
-                  <Key className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Key className="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type={showPassword ? 'text' : 'password'}
                     value={password}
@@ -495,12 +495,12 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
                     }}
                     placeholder="Enter Password"
                     autoFocus
-                    className="w-full pl-9 pr-10 py-2.5 bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-sm text-[#111827] dark:text-white placeholder-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:border-transparent transition-all"
+                    className="w-full pl-10 pr-12 py-3 sm:py-2.5 min-h-[46px] bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-base sm:text-sm text-[#111827] dark:text-white placeholder-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:border-transparent transition-all"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#475569] dark:hover:text-white cursor-pointer"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[#94A3B8] hover:text-[#475569] dark:hover:text-white cursor-pointer"
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -511,7 +511,7 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
               <Button
                 type="submit"
                 disabled={loading}
-                className="w-full py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold rounded-lg text-sm shadow-sm cursor-pointer transition-all"
+                className="w-full min-h-[46px] py-3 sm:py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold rounded-lg text-base sm:text-sm shadow-sm cursor-pointer transition-all"
               >
                 {loading ? <RefreshCw className="w-4 h-4 animate-spin mx-auto" /> : 'Unlock Session'}
               </Button>
@@ -524,7 +524,7 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
                   <KeyRound className="w-5 h-5" />
                 </div>
                 <h2 className="text-lg font-bold text-[#111827] dark:text-white">Set New Administrator Password</h2>
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1 leading-relaxed">
+                <p className="text-sm sm:text-xs text-[#64748B] dark:text-[#94A3B8] mt-1 leading-relaxed">
                   Enter or verify your reset link from Firebase, then create your new password.
                 </p>
               </div>
@@ -533,7 +533,7 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
               {!codeVerifiedSuccess ? (
                 <form onSubmit={handleVerifyPastedCode} className="space-y-3 pt-1">
                   <div>
-                    <label className="block text-xs font-semibold text-[#111827] dark:text-slate-200 mb-1.5">
+                    <label className="block text-sm sm:text-xs font-semibold text-[#111827] dark:text-slate-200 mb-1.5">
                       Paste Reset Link or Code from Email
                     </label>
                     <textarea
@@ -544,9 +544,9 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
                         if (errorMessage) setErrorMessage(null);
                       }}
                       placeholder="Paste https://midyear-yew-dxjsq.firebaseapp.com/... or the oobCode here"
-                      className="w-full p-2.5 bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-xs font-mono text-[#111827] dark:text-slate-200 placeholder-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#2563EB] transition-all"
+                      className="w-full p-3 bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-base sm:text-xs font-mono text-[#111827] dark:text-slate-200 placeholder-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#2563EB] transition-all"
                     />
-                    <p className="text-[10px] text-[#64748B] dark:text-[#94A3B8] mt-1">
+                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1.5">
                       You can copy and paste the entire link from your email inbox.
                     </p>
                   </div>
@@ -554,7 +554,7 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
                   <Button
                     type="submit"
                     disabled={verifyingCode || !rawCodeOrUrl.trim()}
-                    className="w-full py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold rounded-lg text-sm shadow-sm cursor-pointer transition-all"
+                    className="w-full min-h-[46px] py-3 sm:py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold rounded-lg text-base sm:text-sm shadow-sm cursor-pointer transition-all"
                   >
                     {verifyingCode ? (
                       <div className="flex items-center justify-center gap-2">
@@ -570,9 +570,9 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
                 /* Step B: New Password Form (When Code is Verified) */
                 <form onSubmit={handleConfirmNewPassword} className="space-y-3.5 pt-1">
                   {verifiedEmail && (
-                    <div className="p-2.5 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 rounded-lg text-xs text-blue-900 dark:text-blue-300 flex items-center justify-between">
+                    <div className="p-3 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 rounded-lg text-sm sm:text-xs text-blue-900 dark:text-blue-300 flex items-center justify-between gap-2">
                       <span className="font-medium truncate">Account: {verifiedEmail}</span>
-                      <span className="text-[10px] font-semibold bg-blue-100 dark:bg-blue-900/80 px-2 py-0.5 rounded text-[#2563EB] dark:text-blue-300">
+                      <span className="text-xs font-semibold bg-blue-100 dark:bg-blue-900/80 px-2 py-0.5 rounded text-[#2563EB] dark:text-blue-300 shrink-0">
                         Verified
                       </span>
                     </div>
@@ -580,23 +580,23 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
 
                   {/* New Password */}
                   <div>
-                    <label className="block text-xs font-semibold text-[#111827] dark:text-slate-200 mb-1.5">
+                    <label className="block text-sm sm:text-xs font-semibold text-[#111827] dark:text-slate-200 mb-1.5">
                       New Password (min 10 characters)
                     </label>
                     <div className="relative">
-                      <Key className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <Key className="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         type={showNewPassword ? 'text' : 'password'}
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
                         placeholder="Enter new strong password"
                         required
-                        className="w-full pl-9 pr-10 py-2.5 bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-sm text-[#111827] dark:text-white placeholder-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#2563EB] transition-all"
+                        className="w-full pl-10 pr-12 py-3 sm:py-2.5 min-h-[46px] bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-base sm:text-sm text-[#111827] dark:text-white placeholder-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#2563EB] transition-all"
                       />
                       <button
                         type="button"
                         onClick={() => setShowNewPassword(!showNewPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#475569] dark:hover:text-white cursor-pointer"
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[#94A3B8] hover:text-[#475569] dark:hover:text-white cursor-pointer"
                         aria-label="Toggle password visibility"
                       >
                         {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -606,23 +606,23 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
 
                   {/* Confirm New Password */}
                   <div>
-                    <label className="block text-xs font-semibold text-[#111827] dark:text-slate-200 mb-1.5">
+                    <label className="block text-sm sm:text-xs font-semibold text-[#111827] dark:text-slate-200 mb-1.5">
                       Confirm New Password
                     </label>
                     <div className="relative">
-                      <Key className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <Key className="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         type={showConfirmPassword ? 'text' : 'password'}
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="Re-enter new password"
                         required
-                        className="w-full pl-9 pr-10 py-2.5 bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-sm text-[#111827] dark:text-white placeholder-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#2563EB] transition-all"
+                        className="w-full pl-10 pr-12 py-3 sm:py-2.5 min-h-[46px] bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-base sm:text-sm text-[#111827] dark:text-white placeholder-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#2563EB] transition-all"
                       />
                       <button
                         type="button"
                         onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#475569] dark:hover:text-white cursor-pointer"
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[#94A3B8] hover:text-[#475569] dark:hover:text-white cursor-pointer"
                         aria-label="Toggle password visibility"
                       >
                         {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -633,7 +633,7 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
                   <Button
                     type="submit"
                     disabled={confirmingReset || !newPassword || !confirmPassword}
-                    className="w-full py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold rounded-lg text-sm shadow-sm cursor-pointer transition-all"
+                    className="w-full min-h-[46px] py-3 sm:py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold rounded-lg text-base sm:text-sm shadow-sm cursor-pointer transition-all"
                   >
                     {confirmingReset ? (
                       <div className="flex items-center justify-center gap-2">
@@ -656,9 +656,9 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
                     setResetSuccessMessage(null);
                     setCodeVerifiedSuccess(false);
                   }}
-                  className="w-full py-2 text-xs text-[#64748B] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-white flex items-center justify-center gap-1.5 cursor-pointer font-medium transition-colors"
+                  className="w-full min-h-[44px] py-2 text-sm sm:text-xs text-[#64748B] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-white flex items-center justify-center gap-1.5 cursor-pointer font-medium transition-colors"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <ArrowLeft className="w-4 h-4" />
                   Back to Sign In
                 </button>
               </div>
@@ -668,25 +668,25 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
             <form onSubmit={handleSendResetEmail} className="space-y-4">
               <div className="text-center pb-1">
                 <h2 className="text-lg font-bold text-[#111827] dark:text-white">Reset Your Password</h2>
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1.5 leading-relaxed">
+                <p className="text-sm sm:text-xs text-[#64748B] dark:text-[#94A3B8] mt-1.5 leading-relaxed">
                   We'll send a secure password reset link to your registered administrator email address.
                 </p>
               </div>
 
               {/* Registered Email Field */}
               <div>
-                <label className="block text-xs font-semibold text-[#111827] dark:text-slate-200 mb-1.5">
+                <label className="block text-sm sm:text-xs font-semibold text-[#111827] dark:text-slate-200 mb-1.5">
                   Administrator Email
                 </label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Mail className="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
                     placeholder="admin@yourclient.com"
-                    className="w-full pl-9 pr-3 py-2.5 bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-sm text-[#111827] dark:text-white placeholder-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#2563EB] transition-all"
+                    className="w-full pl-10 pr-3.5 py-3 sm:py-2.5 min-h-[46px] bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-base sm:text-sm text-[#111827] dark:text-white placeholder-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#2563EB] transition-all"
                   />
                 </div>
               </div>
@@ -695,7 +695,7 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
                 <Button
                   type="submit"
                   disabled={resetSending || resetCooldown > 0}
-                  className="w-full py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold rounded-lg text-sm shadow-sm cursor-pointer transition-all"
+                  className="w-full min-h-[46px] py-3 sm:py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold rounded-lg text-base sm:text-sm shadow-sm cursor-pointer transition-all"
                 >
                   {resetSending ? (
                     <RefreshCw className="w-4 h-4 animate-spin mx-auto" />
@@ -713,9 +713,9 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
                     setErrorMessage(null);
                     setResetSuccessMessage(null);
                   }}
-                  className="w-full py-2 text-xs text-[#64748B] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-white flex items-center justify-center gap-1.5 cursor-pointer font-medium transition-colors"
+                  className="w-full min-h-[44px] py-2 text-sm sm:text-xs text-[#64748B] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-white flex items-center justify-center gap-1.5 cursor-pointer font-medium transition-colors"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <ArrowLeft className="w-4 h-4" />
                   Back to Login
                 </button>
               </div>
@@ -729,7 +729,7 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
                   type="button"
                   onClick={handleGoogleLogin}
                   disabled={loading}
-                  className="w-full py-2.5 px-4 bg-white dark:bg-[#1E293B] hover:bg-slate-50 dark:hover:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-[#0F172A] dark:text-white font-semibold rounded-lg text-sm shadow-xs flex items-center justify-center gap-2.5 cursor-pointer transition-all hover:border-[#2563EB]"
+                  className="w-full min-h-[46px] py-3 sm:py-2.5 px-4 bg-white dark:bg-[#1E293B] hover:bg-slate-50 dark:hover:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-[#0F172A] dark:text-white font-semibold rounded-lg text-base sm:text-sm shadow-xs flex items-center justify-center gap-2.5 cursor-pointer transition-all hover:border-[#2563EB]"
                 >
                   <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
                     <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -739,7 +739,7 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
                   </svg>
                   <span>Sign in with Google (Firebase Cloud)</span>
                 </button>
-                <p className="text-[10px] text-center text-[#64748B] dark:text-slate-400 mt-1">
+                <p className="text-xs text-center text-[#64748B] dark:text-slate-400 mt-1.5">
                   Connects to Firebase project <strong>{firebaseConfig.projectId}</strong>
                 </p>
               </div>
@@ -748,8 +748,8 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
                 <div className="absolute inset-0 flex items-center">
                   <div className="w-full border-t border-[#E2E8F0] dark:border-slate-800" />
                 </div>
-                <div className="relative flex justify-center text-[10px] uppercase">
-                  <span className="bg-white dark:bg-[#0F172A] px-2 text-[#94A3B8] font-semibold tracking-wider">
+                <div className="relative flex justify-center text-xs uppercase">
+                  <span className="bg-white dark:bg-[#0F172A] px-2.5 text-[#94A3B8] font-semibold tracking-wider">
                     or administrator password
                   </span>
                 </div>
@@ -758,24 +758,24 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
               <form onSubmit={handlePasswordLogin} className="space-y-4">
               {/* Email Address */}
               <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-semibold text-[#111827] dark:text-slate-200">
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="text-sm sm:text-xs font-semibold text-[#111827] dark:text-slate-200">
                     Administrator Email
                   </label>
-                  <span className="text-[10px] text-[#64748B] dark:text-[#94A3B8] flex items-center gap-1 font-medium">
-                    <ShieldCheck className="w-3 h-3 text-[#2563EB]" />
+                  <span className="text-xs text-[#64748B] dark:text-[#94A3B8] flex items-center gap-1 font-medium shrink-0">
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#2563EB]" />
                     Client Firebase Auth
                   </span>
                 </div>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Mail className="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
                     placeholder="admin@yourclient.com"
-                    className="w-full pl-9 pr-3 py-2.5 bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-sm text-[#111827] dark:text-white placeholder-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#2563EB] transition-all"
+                    className="w-full pl-10 pr-3.5 py-3 sm:py-2.5 min-h-[46px] bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-base sm:text-sm text-[#111827] dark:text-white placeholder-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#2563EB] transition-all"
                     aria-label="Administrator Email"
                   />
                 </div>
@@ -783,8 +783,8 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
 
               {/* Password */}
               <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-semibold text-[#111827] dark:text-slate-200">
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="text-sm sm:text-xs font-semibold text-[#111827] dark:text-slate-200">
                     Password
                   </label>
                   <div className="flex items-center gap-2">
@@ -795,14 +795,14 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
                         setErrorMessage(null);
                         setResetSuccessMessage(null);
                       }}
-                      className="text-xs text-[#2563EB] hover:text-[#1D4ED8] dark:text-blue-400 hover:underline cursor-pointer font-medium"
+                      className="text-sm sm:text-xs text-[#2563EB] hover:text-[#1D4ED8] dark:text-blue-400 hover:underline cursor-pointer font-medium min-h-[36px] flex items-center px-1"
                     >
                       Forgot Password?
                     </button>
                   </div>
                 </div>
                 <div className="relative">
-                  <Key className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Key className="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type={showPassword ? 'text' : 'password'}
                     value={password}
@@ -813,7 +813,7 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
                     placeholder="Enter Password"
                     autoComplete="current-password"
                     autoFocus
-                    className={`w-full pl-9 pr-10 py-2.5 bg-white dark:bg-[#1E293B] border rounded-lg text-sm text-[#111827] dark:text-white placeholder-[#94A3B8] focus:outline-none transition-all ${
+                    className={`w-full pl-10 pr-12 py-3 sm:py-2.5 min-h-[46px] bg-white dark:bg-[#1E293B] border rounded-lg text-base sm:text-sm text-[#111827] dark:text-white placeholder-[#94A3B8] focus:outline-none transition-all ${
                       errorMessage
                         ? 'border-[#DC2626] ring-1 ring-[#DC2626]'
                         : 'border-[#E2E8F0] dark:border-[#334155] focus:ring-2 focus:ring-[#2563EB] focus:border-transparent'
@@ -822,7 +822,7 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#475569] dark:hover:text-white cursor-pointer"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[#94A3B8] hover:text-[#475569] dark:hover:text-white cursor-pointer"
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -835,7 +835,7 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
                 <Button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold rounded-lg text-sm shadow-sm cursor-pointer transition-all"
+                  className="w-full min-h-[46px] py-3 sm:py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold rounded-lg text-base sm:text-sm shadow-sm cursor-pointer transition-all"
                 >
                   {loading ? (
                     <div className="flex items-center justify-center gap-2">

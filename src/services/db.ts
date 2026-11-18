@@ -14,6 +14,7 @@ import {
 import { getActiveRepository, isDemoMode, switchDataMode, getStoredDataMode } from './repository';
 import { CRMDataMode } from '../types/repository';
 import { computeNextRenewalDate, getTodayKolkata } from '../utils/formatters';
+import { formatInvoiceTermsLines } from '../utils/pdfGenerator';
 
 export { cleanFirestoreData } from '../adapters/firebaseAdapter';
 
@@ -45,7 +46,7 @@ export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   invoiceYearFormat: '2026-27',
   nextInvoiceNumber: 1001,
   defaultCurrency: 'INR',
-  invoiceTerms: 'Payments must be made in full by the due date mentioned on the invoice via NEFT/UPI/Bank Transfer.',
+  invoiceTerms: '1. 50% advance is required to commence the project.\n2. Payments must be made in full by the due date mentioned on the invoice via NEFT/UPI/Bank Transfer.',
   reminderDaysOffsets: '30,7,1,0',
   customInstructions: DEFAULT_CUSTOM_INSTRUCTIONS,
   updatedAt: new Date().toISOString(),
@@ -296,7 +297,7 @@ export async function billAndCollectOneTimeService(
     balanceDue: total,
     status: 'sent',
     notes: `One-time service billing for ${service.serviceName}`,
-    terms: settings?.invoiceTerms || DEFAULT_COMPANY_SETTINGS.invoiceTerms,
+    terms: formatInvoiceTermsLines(settings?.invoiceTerms).join('\n'),
   });
 
   if (options?.markAsPaid === false) {

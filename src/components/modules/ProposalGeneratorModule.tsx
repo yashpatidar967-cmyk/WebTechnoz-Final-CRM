@@ -173,7 +173,9 @@ export const ProposalGeneratorModule: React.FC = () => {
 
   // Branding & UI Controls
   const [customLogoUrl, setCustomLogoUrl] = useState<string | null>(null);
-  const [previewZoom, setPreviewZoom] = useState<number>(0.78);
+  const [previewZoom, setPreviewZoom] = useState<number>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 640 ? 0.44 : 0.78
+  );
   const [isDownloadingPdf, setIsDownloadingPdf] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -538,7 +540,7 @@ export const ProposalGeneratorModule: React.FC = () => {
 
       {/* LEFT CONTROLS PANEL */}
       <aside className="no-print w-full xl:w-[375px] 2xl:w-[405px] bg-white border-b xl:border-b-0 xl:border-r border-[#E5E7EB] flex flex-col justify-between xl:max-h-[calc(100vh-7.5rem)] xl:sticky xl:top-0 z-10 shrink-0">
-        <div className="p-5 overflow-y-auto space-y-5">
+        <div className="p-3.5 sm:p-5 overflow-y-auto space-y-5">
           {/* Module Header */}
           <div className="pb-3.5 border-b border-[#E5E7EB] flex items-start justify-between gap-2">
             <div>
@@ -555,7 +557,7 @@ export const ProposalGeneratorModule: React.FC = () => {
             <button
               type="button"
               onClick={handleResetDefaults}
-              className="p-2 rounded-lg text-[#6B7280] hover:text-[#111111] hover:bg-[#F3F4F6] transition-colors cursor-pointer"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-[#6B7280] hover:text-[#111111] hover:bg-[#F3F4F6] transition-colors cursor-pointer"
               title="Reset to template defaults"
             >
               <RotateCcw className="w-4 h-4" />
@@ -567,7 +569,7 @@ export const ProposalGeneratorModule: React.FC = () => {
             <label className="block text-[11px] font-bold uppercase tracking-wider text-[#6B7280] mb-2">
               1. Select Proposal Type
             </label>
-            <div className="grid grid-cols-2 gap-2 p-1.5 bg-[#F8F9FA] rounded-xl border border-[#E5E7EB]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1.5 bg-[#F8F9FA] rounded-xl border border-[#E5E7EB]">
               {Object.values(PROPOSAL_TEMPLATES).map((tpl, idx, arr) => {
                 const isSelected = activeTemplateKey === tpl.id;
                 const isLastOdd = arr.length % 2 === 1 && idx === arr.length - 1;
@@ -576,7 +578,7 @@ export const ProposalGeneratorModule: React.FC = () => {
                     key={tpl.id}
                     type="button"
                     onClick={() => handleSelectTemplate(tpl.id)}
-                    className={`${isLastOdd ? 'col-span-2' : ''} py-2 px-2.5 rounded-lg text-xs font-bold transition-all flex items-center justify-between cursor-pointer ${
+                    className={`${isLastOdd ? 'sm:col-span-2' : ''} min-h-[44px] py-2 px-3 rounded-lg text-sm sm:text-xs font-bold transition-all flex items-center justify-between cursor-pointer ${
                       isSelected
                         ? 'bg-white text-[#111111] shadow-sm border border-[#E5E7EB]'
                         : 'text-[#6B7280] hover:text-[#111111]'
@@ -584,9 +586,9 @@ export const ProposalGeneratorModule: React.FC = () => {
                   >
                     <span>{tpl.label}</span>
                     {isSelected ? (
-                      <span className="text-[9px] font-bold uppercase tracking-wider text-[#F7931E]">Active</span>
+                      <span className="text-[10px] sm:text-[9px] font-bold uppercase tracking-wider text-[#F7931E]">Active</span>
                     ) : (
-                      <span className="text-[9px] font-medium uppercase tracking-wider text-[#9CA3AF]">Select</span>
+                      <span className="text-[10px] sm:text-[9px] font-medium uppercase tracking-wider text-[#9CA3AF]">Select</span>
                     )}
                   </button>
                 );
@@ -618,7 +620,7 @@ export const ProposalGeneratorModule: React.FC = () => {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {isEcommerceDev ? (
                 <div>
                   <label htmlFor="projectDurationInput" className="flex items-center gap-1.5 text-xs font-semibold text-[#111111] mb-1.5">
@@ -706,7 +708,7 @@ export const ProposalGeneratorModule: React.FC = () => {
                 </div>
 
                 <label
-                  className={`flex items-center justify-between p-2.5 rounded-lg bg-white border transition-colors ${
+                  className={`flex items-center justify-between min-h-[44px] p-2.5 rounded-lg bg-white border transition-colors ${
                     hasDomainOrHosting
                       ? 'opacity-50 cursor-not-allowed border-[#E5E7EB]'
                       : includeFreeHosting
@@ -726,12 +728,12 @@ export const ProposalGeneratorModule: React.FC = () => {
                       Complimentary Web Hosting (1 Yr)
                     </span>
                   </span>
-                  <span className="text-[10.5px] font-extrabold text-[#16A34A] uppercase">FREE (₹0)</span>
+                  <span className="text-[10.5px] font-extrabold text-[#16A34A] uppercase shrink-0 ml-2">FREE (₹0)</span>
                 </label>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <label
-                    className={`flex items-center justify-between p-2 rounded-lg bg-white border cursor-pointer transition-colors ${
+                    className={`flex items-center justify-between min-h-[44px] p-2.5 sm:p-2 rounded-lg bg-white border cursor-pointer transition-colors ${
                       includeDomain ? 'border-[#F7931E] bg-[#FEF0E1]/30' : 'border-[#E5E7EB] hover:border-[#F7931E]'
                     }`}
                   >
@@ -752,7 +754,7 @@ export const ProposalGeneratorModule: React.FC = () => {
                   </label>
 
                   <label
-                    className={`flex items-center justify-between p-2 rounded-lg bg-white border cursor-pointer transition-colors ${
+                    className={`flex items-center justify-between min-h-[44px] p-2.5 sm:p-2 rounded-lg bg-white border cursor-pointer transition-colors ${
                       includeHosting ? 'border-[#F7931E] bg-[#FEF0E1]/30' : 'border-[#E5E7EB] hover:border-[#F7931E]'
                     }`}
                   >
@@ -775,7 +777,7 @@ export const ProposalGeneratorModule: React.FC = () => {
 
                 {hasDomainOrHosting && (
                   <div className="pt-1 space-y-2">
-                    <div className={`grid ${includeDomain && includeHosting ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
+                    <div className={`grid ${includeDomain && includeHosting ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-2`}>
                       {includeDomain && (
                         <div>
                           <label htmlFor="domainPriceInput" className="block text-[11px] font-semibold text-[#374151] mb-1">
@@ -788,7 +790,7 @@ export const ProposalGeneratorModule: React.FC = () => {
                             step={100}
                             value={domainPrice}
                             onChange={(e) => setDomainPrice(e.target.value)}
-                            className="w-full px-3 py-1.5 text-xs font-semibold bg-white border border-[#E5E7EB] rounded-lg text-[#111111] focus:outline-none focus:border-[#F7931E]"
+                            className="w-full px-3 py-1.5 text-sm sm:text-xs font-semibold bg-white border border-[#E5E7EB] rounded-lg text-[#111111] focus:outline-none focus:border-[#F7931E]"
                           />
                         </div>
                       )}
@@ -805,13 +807,13 @@ export const ProposalGeneratorModule: React.FC = () => {
                             step={500}
                             value={hostingPrice}
                             onChange={(e) => setHostingPrice(e.target.value)}
-                            className="w-full px-3 py-1.5 text-xs font-semibold bg-white border border-[#E5E7EB] rounded-lg text-[#111111] focus:outline-none focus:border-[#F7931E]"
+                            className="w-full px-3 py-1.5 text-sm sm:text-xs font-semibold bg-white border border-[#E5E7EB] rounded-lg text-[#111111] focus:outline-none focus:border-[#F7931E]"
                           />
                         </div>
                       )}
                     </div>
 
-                    <div className="px-3 py-2 rounded-lg bg-[#111111] text-white flex items-center justify-between text-xs">
+                    <div className="px-3 py-2 rounded-lg bg-[#111111] text-white flex flex-wrap items-center justify-between gap-1 text-xs">
                       <span className="text-gray-300 font-medium">
                         Base (₹{formatINR(safeBasePrice)}) + Add-ons (₹{formatINR(safeDomainHostingCost)})
                       </span>
@@ -831,7 +833,7 @@ export const ProposalGeneratorModule: React.FC = () => {
                   </span>
                   <span className="text-[10px] font-semibold text-[#6B7280]">Dynamic Contract Terms</span>
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
                     <label htmlFor="amcPriceInput" className="block text-[11px] font-semibold text-[#374151] mb-1">
                       AMC Price (₹)
@@ -843,7 +845,7 @@ export const ProposalGeneratorModule: React.FC = () => {
                       step={500}
                       value={amcPrice}
                       onChange={(e) => setAmcPrice(e.target.value)}
-                      className="w-full px-3 py-1.5 text-xs font-semibold bg-white border border-[#E5E7EB] rounded-lg text-[#111111] focus:outline-none focus:border-[#F7931E]"
+                      className="w-full px-3 py-1.5 text-sm sm:text-xs font-semibold bg-white border border-[#E5E7EB] rounded-lg text-[#111111] focus:outline-none focus:border-[#F7931E]"
                     />
                   </div>
                   <div>
@@ -856,7 +858,7 @@ export const ProposalGeneratorModule: React.FC = () => {
                       value={amcDuration}
                       onChange={(e) => setAmcDuration(e.target.value)}
                       placeholder="e.g. 1 Year"
-                      className="w-full px-3 py-1.5 text-xs font-semibold bg-white border border-[#E5E7EB] rounded-lg text-[#111111] focus:outline-none focus:border-[#F7931E]"
+                      className="w-full px-3 py-1.5 text-sm sm:text-xs font-semibold bg-white border border-[#E5E7EB] rounded-lg text-[#111111] focus:outline-none focus:border-[#F7931E]"
                     />
                   </div>
                 </div>
@@ -955,12 +957,12 @@ export const ProposalGeneratorModule: React.FC = () => {
         </div>
 
         {/* Sticky Export Footer */}
-        <div className="p-4 border-t border-[#E5E7EB] bg-[#F8F9FA] space-y-2">
+        <div className="p-3.5 sm:p-4 border-t border-[#E5E7EB] bg-[#F8F9FA] space-y-2">
           <button
             type="button"
             onClick={handleDownloadExactPdf}
             disabled={isDownloadingPdf}
-            className="w-full py-2.5 px-4 rounded-xl bg-[#F7931E] hover:bg-[#e08212] disabled:opacity-75 disabled:cursor-wait text-white font-bold text-sm shadow-sm hover:shadow transition-all flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-[#F7931E] hover:bg-[#e08212] disabled:opacity-75 disabled:cursor-wait text-white font-bold text-sm shadow-sm hover:shadow transition-all flex items-center justify-center gap-2 cursor-pointer"
           >
             {isDownloadingPdf ? (
               <>
@@ -978,7 +980,7 @@ export const ProposalGeneratorModule: React.FC = () => {
           <button
             type="button"
             onClick={handleBrowserPrint}
-            className="w-full py-2 px-3 rounded-xl bg-white hover:bg-[#F3F4F6] text-[#111111] border border-[#E5E7EB] font-semibold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-white hover:bg-[#F3F4F6] text-[#111111] border border-[#E5E7EB] font-semibold text-sm sm:text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5 text-[#F7931E]" />
             Print / Save PDF
@@ -988,19 +990,19 @@ export const ProposalGeneratorModule: React.FC = () => {
 
       {/* RIGHT PANE: LIVE A4 DOCUMENT PREVIEW STAGE */}
       <div className="flex-1 flex flex-col min-w-0">
-        <div className="no-print bg-white/95 backdrop-blur border-b border-[#E5E7EB] px-5 py-3 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-[#F7931E]/10 text-[#F7931E] flex items-center justify-center">
+        <div className="no-print bg-white/95 backdrop-blur border-b border-[#E5E7EB] px-3.5 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 sm:w-8 sm:h-8 rounded-lg bg-[#F7931E]/10 text-[#F7931E] flex items-center justify-center shrink-0">
               <FileText className="w-4 h-4" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-bold text-[#111111]">Live A4 Document Preview</span>
                 <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-[#111111] text-white">
                   {totalDocumentPages} Pages • 1:1 PDF Match
                 </span>
               </div>
-              <p className="text-xs text-[#6B7280]">
+              <p className="text-xs text-[#6B7280] truncate">
                 {activeTemplate.label} Proposal for{' '}
                 <span className="font-semibold text-[#111111]">{clientName || 'Client'}</span> •{' '}
                 {isEcommerceDev
@@ -1012,11 +1014,11 @@ export const ProposalGeneratorModule: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 bg-[#F8F9FA] p-1 rounded-xl border border-[#E5E7EB]">
+          <div className="flex items-center gap-1 bg-[#F8F9FA] p-1 rounded-xl border border-[#E5E7EB] ml-auto sm:ml-0">
             <button
               type="button"
-              onClick={() => setPreviewZoom((z) => Math.max(0.5, Number((z - 0.1).toFixed(2))))}
-              className="p-1.5 rounded-lg text-[#6B7280] hover:text-[#111111] hover:bg-white transition-colors cursor-pointer"
+              onClick={() => setPreviewZoom((z) => Math.max(0.35, Number((z - 0.1).toFixed(2))))}
+              className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 sm:p-1.5 flex items-center justify-center rounded-lg text-[#6B7280] hover:text-[#111111] hover:bg-white transition-colors cursor-pointer"
               title="Zoom Out"
             >
               <ZoomOut className="w-4 h-4" />
@@ -1027,7 +1029,7 @@ export const ProposalGeneratorModule: React.FC = () => {
             <button
               type="button"
               onClick={() => setPreviewZoom((z) => Math.min(1.15, Number((z + 0.1).toFixed(2))))}
-              className="p-1.5 rounded-lg text-[#6B7280] hover:text-[#111111] hover:bg-white transition-colors cursor-pointer"
+              className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 sm:p-1.5 flex items-center justify-center rounded-lg text-[#6B7280] hover:text-[#111111] hover:bg-white transition-colors cursor-pointer"
               title="Zoom In"
             >
               <ZoomIn className="w-4 h-4" />
@@ -1036,7 +1038,7 @@ export const ProposalGeneratorModule: React.FC = () => {
         </div>
 
         {toastMessage && (
-          <div className="no-print fixed bottom-6 right-6 z-50 flex items-center gap-2.5 bg-[#111111] text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-lg border border-white/10">
+          <div className="no-print fixed bottom-20 lg:bottom-6 left-4 right-4 sm:left-auto sm:right-6 z-50 flex items-center gap-2.5 bg-[#111111] text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-lg border border-white/10">
             <CheckCircle2 className="w-4 h-4 text-[#F7931E] shrink-0" />
             <span>{toastMessage}</span>
           </div>
@@ -1044,7 +1046,7 @@ export const ProposalGeneratorModule: React.FC = () => {
 
         <div
           ref={previewContainerRef}
-          className="print-preview-wrapper flex-1 overflow-auto p-5 md:p-8 flex flex-col items-center xl:max-h-[calc(100vh-11.5rem)]"
+          className="print-preview-wrapper flex-1 overflow-auto p-3 sm:p-5 md:p-8 flex flex-col items-center xl:max-h-[calc(100vh-11.5rem)]"
         >
           <div
             className="print-zoom-container flex flex-col items-center gap-8 origin-top transition-transform duration-200"

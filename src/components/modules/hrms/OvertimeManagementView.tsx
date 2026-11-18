@@ -271,7 +271,11 @@ export const OvertimeManagementView: React.FC<OvertimeManagementViewProps> = ({
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>{statusMessage}</span>
           </div>
-          <button onClick={() => setStatusMessage(null)} className="text-slate-400 hover:text-slate-600">
+          <button
+            onClick={() => setStatusMessage(null)}
+            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 shrink-0"
+            aria-label="Dismiss notification"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -280,14 +284,15 @@ export const OvertimeManagementView: React.FC<OvertimeManagementViewProps> = ({
       {/* Main Table Container */}
       <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs overflow-hidden">
         {/* Controls Bar */}
-        <div className="p-4 border-b border-[#E2E8F0] dark:border-[#334155] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <div className="p-4 border-b border-[#E2E8F0] dark:border-[#334155] flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full md:w-auto">
             {/* Month Navigator */}
-            <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg p-1 border border-slate-200 dark:border-slate-700">
+            <div className="flex items-center justify-between sm:justify-start bg-slate-100 dark:bg-slate-800 rounded-lg p-1 border border-slate-200 dark:border-slate-700">
               <button
                 onClick={handlePrevMonth}
-                className="p-1 rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition-colors"
+                className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition-colors"
                 title="Previous Month"
+                aria-label="Previous Month"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -299,21 +304,22 @@ export const OvertimeManagementView: React.FC<OvertimeManagementViewProps> = ({
               </span>
               <button
                 onClick={handleNextMonth}
-                className="p-1 rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition-colors"
+                className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition-colors"
                 title="Next Month"
+                aria-label="Next Month"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="relative min-w-[200px]">
+            <div className="relative flex-1 sm:min-w-[200px]">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="Search employee or task note..."
                 value={searchEmployee}
                 onChange={(e) => setSearchEmployee(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs"
+                className="w-full pl-8 pr-3 py-2 sm:py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm sm:text-xs"
               />
             </div>
           </div>
@@ -321,6 +327,7 @@ export const OvertimeManagementView: React.FC<OvertimeManagementViewProps> = ({
           <Button
             variant="primary"
             size="sm"
+            className="w-full md:w-auto shrink-0"
             icon={<Plus className="w-3.5 h-3.5" />}
             onClick={handleOpenAdd}
           >
@@ -328,8 +335,78 @@ export const OvertimeManagementView: React.FC<OvertimeManagementViewProps> = ({
           </Button>
         </div>
 
-        {/* Table */}
-        <div className="overflow-x-auto">
+        {/* Mobile Cards */}
+        <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+          {filteredRecords.length === 0 ? (
+            <div className="p-8 text-center text-sm text-slate-400">
+              No overtime logged for {selectedMonthYear}. Click "Record Overtime" to add shifts.
+            </div>
+          ) : (
+            filteredRecords.map((ot) => {
+              const emp = employees.find((e) => e.id === ot.employeeId);
+              return (
+                <div key={ot.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-sm text-slate-900 dark:text-white truncate">
+                        {emp?.fullName || ot.employeeName || ot.employeeId}
+                      </div>
+                      <div className="text-xs text-slate-400 font-mono">
+                        {ot.employeeId} · {emp?.department}
+                      </div>
+                    </div>
+                    {ot.compensationType === 'pay' ? (
+                      <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-sm shrink-0">
+                        {formatINR(ot.calculatedPay)}
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-purple-600 dark:text-purple-400 font-semibold bg-purple-50 dark:bg-purple-950/60 px-2 py-0.5 rounded shrink-0">
+                        Comp-off Grant
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-mono font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
+                      {ot.date}
+                    </span>
+                    <span className="font-bold font-mono bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded">
+                      {ot.totalHours} hrs
+                      {ot.startTime && ot.endTime ? ` (${ot.startTime}-${ot.endTime})` : ''}
+                    </span>
+                    <span className="px-2 py-0.5 rounded font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-mono">
+                      {ot.multiplier}x
+                    </span>
+                  </div>
+
+                  {ot.reason && (
+                    <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">{ot.reason}</p>
+                  )}
+
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <button
+                      onClick={() => handleOpenEdit(ot)}
+                      className="min-h-[38px] px-3 text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 rounded-lg flex items-center gap-1.5"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      onClick={() => handleDelete(ot.id, emp?.fullName)}
+                      className="min-h-[38px] px-3 text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 rounded-lg flex items-center gap-1.5"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 font-semibold">
               <tr>
@@ -423,10 +500,10 @@ export const OvertimeManagementView: React.FC<OvertimeManagementViewProps> = ({
 
       {/* Record / Edit Overtime Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs">
-          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-xl w-full max-w-lg overflow-hidden animate-in fade-in duration-200">
-            <div className="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between">
-              <div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-2xs overflow-y-auto">
+          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-xl w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden animate-in fade-in duration-200">
+            <div className="px-4 sm:px-6 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
                 <h3 className="font-bold text-sm text-[#0F172A] dark:text-white">
                   {editingRecord ? 'Edit Overtime Record' : 'Record Overtime Shift'}
                 </h3>
@@ -436,13 +513,14 @@ export const OvertimeManagementView: React.FC<OvertimeManagementViewProps> = ({
               </div>
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white shrink-0"
+                aria-label="Close modal"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="p-6 space-y-4 text-xs">
+            <form onSubmit={handleSave} className="p-4 sm:p-6 space-y-4 overflow-y-auto text-sm sm:text-xs">
               <div>
                 <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
                   Employee *
@@ -450,7 +528,7 @@ export const OvertimeManagementView: React.FC<OvertimeManagementViewProps> = ({
                 <select
                   value={formData.employeeId}
                   onChange={(e) => setFormData({ ...formData, employeeId: e.target.value })}
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm sm:text-xs"
                   required
                 >
                   {employees
@@ -469,19 +547,19 @@ export const OvertimeManagementView: React.FC<OvertimeManagementViewProps> = ({
                   type="date"
                   value={formData.date}
                   onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm sm:text-xs"
                   required
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">Start Time</label>
                   <input
                     type="time"
                     value={formData.startTime}
                     onChange={(e) => setFormData({ ...formData, startTime: e.target.value })}
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 sm:py-1.5 text-sm sm:text-xs"
                     required
                   />
                 </div>
@@ -491,7 +569,7 @@ export const OvertimeManagementView: React.FC<OvertimeManagementViewProps> = ({
                     type="time"
                     value={formData.endTime}
                     onChange={(e) => setFormData({ ...formData, endTime: e.target.value })}
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 sm:py-1.5 text-sm sm:text-xs"
                     required
                   />
                 </div>
@@ -507,13 +585,13 @@ export const OvertimeManagementView: React.FC<OvertimeManagementViewProps> = ({
                     onChange={(e) =>
                       setFormData({ ...formData, breakDurationMinutes: parseInt(e.target.value, 10) || 0 })
                     }
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 sm:py-1.5 text-sm sm:text-xs"
                   />
                 </div>
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
                   <label className="text-slate-700 dark:text-slate-300 font-semibold">
                     Pay Multiplier *
                   </label>
@@ -524,14 +602,14 @@ export const OvertimeManagementView: React.FC<OvertimeManagementViewProps> = ({
                       if (multiplierMode === 'preset') setFormData({ ...formData, multiplier: 1.25 });
                       else setFormData({ ...formData, multiplier: 1.5 });
                     }}
-                    className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline"
+                    className="text-xs sm:text-[11px] text-blue-600 dark:text-blue-400 hover:underline py-1"
                   >
                     {multiplierMode === 'preset' ? 'Use Custom Multiplier' : 'Use Preset Multipliers'}
                   </button>
                 </div>
 
                 {multiplierMode === 'preset' ? (
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     {[
                       { label: '1.0x (Regular)', val: 1.0 },
                       { label: '1.5x (Standard)', val: 1.5 },
@@ -541,7 +619,7 @@ export const OvertimeManagementView: React.FC<OvertimeManagementViewProps> = ({
                         key={p.val}
                         type="button"
                         onClick={() => setFormData({ ...formData, multiplier: p.val })}
-                        className={`py-2 px-3 rounded-lg border text-center font-semibold transition-all ${
+                        className={`min-h-[40px] py-2 px-3 rounded-lg border text-center font-semibold transition-all text-xs ${
                           formData.multiplier === p.val
                             ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-500 text-blue-700 dark:text-blue-300 ring-2 ring-blue-500/20'
                             : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
@@ -563,15 +641,15 @@ export const OvertimeManagementView: React.FC<OvertimeManagementViewProps> = ({
                         setFormData({ ...formData, multiplier: parseFloat(e.target.value) || 1.0 })
                       }
                       placeholder="e.g. 1.25, 1.75, 2.5"
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-mono font-bold"
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm sm:text-xs font-mono font-bold"
                       required
                     />
-                    <span className="text-slate-500 font-bold">x Multiplier</span>
+                    <span className="text-slate-500 font-bold shrink-0">x Multiplier</span>
                   </div>
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
                     Compensation Mode
@@ -581,7 +659,7 @@ export const OvertimeManagementView: React.FC<OvertimeManagementViewProps> = ({
                     onChange={(e) =>
                       setFormData({ ...formData, compensationType: e.target.value as 'pay' | 'comp-off' })
                     }
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs"
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm sm:text-xs"
                   >
                     <option value="pay">Direct Payout (Salary)</option>
                     <option value="comp-off">Compensatory Off</option>
@@ -589,7 +667,7 @@ export const OvertimeManagementView: React.FC<OvertimeManagementViewProps> = ({
                 </div>
 
                 <div className="bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 p-2.5 rounded-lg flex flex-col justify-center">
-                  <div className="text-[10px] text-emerald-700 dark:text-emerald-300 font-medium">
+                  <div className="text-[11px] sm:text-[10px] text-emerald-700 dark:text-emerald-300 font-medium">
                     {previewCalculation.hours} Hours · {formData.multiplier}x Multiplier
                   </div>
                   <div className="font-bold text-base text-emerald-800 dark:text-emerald-200 font-mono mt-0.5">
@@ -607,12 +685,12 @@ export const OvertimeManagementView: React.FC<OvertimeManagementViewProps> = ({
                   value={formData.reason}
                   onChange={(e) => setFormData({ ...formData, reason: e.target.value })}
                   placeholder="e.g. Critical release testing, Urgent production bug resolution"
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2.5 text-xs"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2.5 text-sm sm:text-xs"
                   required
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-700">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-700 [&>button]:w-full sm:[&>button]:w-auto">
                 <Button variant="outline" size="sm" type="button" onClick={() => setIsModalOpen(false)}>
                   Cancel
                 </Button>

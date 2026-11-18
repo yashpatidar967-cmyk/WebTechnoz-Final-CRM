@@ -26,7 +26,7 @@ export interface HRMSEmployee {
   standardDailyHours: number; // e.g. 9
   weeklyOffDays?: number[]; // e.g. [0] for Sunday (default), [0, 6] for Sat & Sun
   overtimeEligible: boolean;
-  overtimeMultiplier: number; // 1.0 standard
+  overtimeMultiplier: number; // 1.5 standard
   paidLeaveEntitlement: number; // e.g. 18
   bankDetails: EmployeeBankDetails;
   notes?: string;
@@ -63,6 +63,7 @@ export interface AttendanceRecord {
   checkOutTime?: string; // HH:mm
   workedHours?: number;
   overtimeHours?: number;
+  deductedHours?: number;
   notes?: string;
   correctionReason?: string;
   auditHistory?: AttendanceAuditItem[];
@@ -180,7 +181,7 @@ export interface AllowanceItem {
 export interface DeductionItem {
   id: string;
   name: string;
-  type: 'unpaid_leave' | 'absence' | 'half_day' | 'advance' | 'loan' | 'tax' | 'provident_fund' | 'manual';
+  type: 'unpaid_leave' | 'absence' | 'half_day' | 'short_hours' | 'advance' | 'loan' | 'tax' | 'provident_fund' | 'manual';
   amount: number;
   remarks?: string;
 }
@@ -210,6 +211,7 @@ export interface PayrollEntry {
   publicHolidays: number;
   payableDays: number;
   totalOvertimeHours: number;
+  totalDeductedHours?: number;
   // Financials
   monthlyBaseSalary: number;
   earnedBaseSalary: number;
@@ -221,6 +223,7 @@ export interface PayrollEntry {
   // Deductions
   unpaidDeduction: number;
   halfDayDeduction: number;
+  shortHoursDeduction?: number;
   manualDeductions: SalaryDeduction[];
   totalManualDeductions: number;
   otherDeductions: DeductionItem[];

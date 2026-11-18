@@ -3,27 +3,59 @@ import { toJpeg } from 'html-to-image';
 import html2canvas from 'html2canvas';
 import { Invoice, CompanySettings, Client } from '../types';
 import { formatDate } from './formatters';
+import { getActiveRepository } from '../services/repository';
 
 export const WEBTECHNOZ_LOGO_URL = '/assets/aistudio/Webtechnoz_Logo_ba4ec1a1.png';
 export const WEBTECHNOZ_SIGNATURE_URL = '/assets/aistudio/signature__1__9d1effa1.png';
 
 export const DEFAULT_INVOICE_TERMS =
-  'Payments must be made in full by the due date mentioned on the invoice via NEFT/UPI/Bank Transfer.';
+  '1. 50% advance is required to commence the project.\n2. Payments must be made in full by the due date mentioned on the invoice via NEFT/UPI/Bank Transfer.';
 
 export function formatInvoiceTermsLines(rawTerms?: string): string[] {
   const text = (rawTerms || '').trim();
-  if (!text) return [DEFAULT_INVOICE_TERMS];
+  if (!text) {
+    return [
+      '1. 50% advance is required to commence the project.',
+      '2. Payments must be made in full by the due date mentioned on the invoice via NEFT/UPI/Bank Transfer.',
+    ];
+  }
   const isLegacyDefault =
     /Invoices are payable within 7 calendar days/i.test(text) ||
     /Payment due within 7 days of invoice date/i.test(text) ||
-    /GST exempt under Section 2\(47\)/i.test(text);
+    /GST exempt under Section 2\(47\)/i.test(text) ||
+    /^Payments must be made in full/i.test(text);
   if (isLegacyDefault) {
-    return [DEFAULT_INVOICE_TERMS];
+    return [
+      '1. 50% advance is required to commence the project.',
+      '2. Payments must be made in full by the due date mentioned on the invoice via NEFT/UPI/Bank Transfer.',
+    ];
   }
   return text
     .split(/\r?\n|(?=\d+\.\s)/)
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+export function resolveInvoiceTermsLines(
+  invoiceTerms?: string,
+  settingsTerms?: string,
+  termsCustomized?: boolean
+): string[] {
+  if (termsCustomized) {
+    const trimmed = (invoiceTerms || '').trim();
+    if (!trimmed) return [];
+    return trimmed
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  if (invoiceTerms === undefined || invoiceTerms === null) {
+    return formatInvoiceTermsLines(settingsTerms);
+  }
+  if (!invoiceTerms.trim()) {
+    return [];
+  }
+  return formatInvoiceTermsLines(invoiceTerms);
 }
 
 const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
@@ -293,9 +325,17 @@ function getStatusBadgeStyle(status: Invoice['status']): {
         color: '#374151',
         border: '#D1D5DB',
       };
+    case 'sent':
+    case 'due':
+      return {
+        label: 'DUE',
+        bg: '#FFF7ED',
+        color: '#C2410C',
+        border: '#FED7AA',
+      };
     default:
       return {
-        label: status.toUpperCase().replace(/_/g, ' '),
+        label: String(status || '').toUpperCase().replace(/_/g, ' '),
         bg: '#FFF7ED',
         color: '#C2410C',
         border: '#FED7AA',
@@ -323,7 +363,11 @@ function buildInvoiceHtml(
 
   const statusStyle = getStatusBadgeStyle(invoice.status);
   const items = Array.isArray(invoice.items) && invoice.items.length > 0 ? invoice.items : [];
-  const termsLines = formatInvoiceTermsLines(invoice.terms || settings.invoiceTerms);
+  const termsLines = resolveInvoiceTermsLines(
+    invoice.terms,
+    settings.invoiceTerms,
+    invoice.termsCustomized
+  );
 
   const subtotal = Number(invoice.subtotal) || 0;
   const discount = Math.max(0, Number(invoice.discount) || 0);
@@ -694,7 +738,20 @@ export async function generateInvoicePDF(
   rawSettings?: CompanySettings,
   client?: Client
 ): Promise<jsPDF> {
-  const settings: CompanySettings = { ...DEFAULT_COMPANY_SETTINGS, ...(rawSettings || {}) };
+  const repo = getActiveRepository();
+  const [latestSettings, latestInvoice, latestClient] = await Promise.all([
+    repo.getCompanySettings().catch(() => null),
+    invoice.id ? repo.getInvoiceById(invoice.id).catch(() => null) : Promise.resolve(null),
+    invoice.clientId ? repo.getClientById(invoice.clientId).catch(() => null) : Promise.resolve(null),
+  ]);
+
+  const settings: CompanySettings = {
+    ...DEFAULT_COMPANY_SETTINGS,
+    ...(rawSettings || {}),
+    ...(latestSettings || {}),
+  };
+  const resolvedInvoice: Invoice = latestInvoice ? { ...invoice, ...latestInvoice } : invoice;
+  const resolvedClient: Client | undefined = latestClient || client;
 
   if (document.fonts && document.fonts.ready) {
     await document.fonts.ready;
@@ -719,7 +776,13 @@ export async function generateInvoicePDF(
     z-index: -9999;
     pointer-events: none;
   `;
-  offscreenStage.innerHTML = buildInvoiceHtml(invoice, settings, logoDataUrl, signatureDataUrl, client);
+  offscreenStage.innerHTML = buildInvoiceHtml(
+    resolvedInvoice,
+    settings,
+    logoDataUrl,
+    signatureDataUrl,
+    resolvedClient
+  );
   document.body.appendChild(offscreenStage);
 
   try {

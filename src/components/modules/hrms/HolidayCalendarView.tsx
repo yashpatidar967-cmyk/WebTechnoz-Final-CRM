@@ -13,13 +13,16 @@ import {
   Info,
   X,
   MapPin,
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { Button } from '../../ui/Button';
 
 interface HolidayCalendarViewProps {
   holidays: Holiday[];
   policy: HRMSPolicy;
-  onRefresh: () => void;
+  onRefresh: () => void | Promise<void>;
   onClose?: () => void;
 }
 
@@ -36,6 +39,9 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
   // Add / Edit Modal
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingHoliday, setEditingHoliday] = useState<Holiday | null>(null);
+  const [holidayToDelete, setHolidayToDelete] = useState<Holiday | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const [formData, setFormData] = useState<{
     name: string;
@@ -93,10 +99,18 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
     setIsModalOpen(true);
   };
 
-  const handleDelete = async (id: string, name: string) => {
-    if (window.confirm(`Delete holiday "${name}"? It will be removed from attendance calendars.`)) {
-      await hrmsRepo.deleteHoliday(id);
-      onRefresh();
+  const handleConfirmDelete = async () => {
+    if (!holidayToDelete) return;
+    setIsDeleting(true);
+    try {
+      const deletedName = holidayToDelete.name;
+      await hrmsRepo.deleteHoliday(holidayToDelete.id);
+      setHolidayToDelete(null);
+      await onRefresh();
+      setStatusMessage(`Holiday "${deletedName}" deleted and removed from attendance calendars.`);
+      setTimeout(() => setStatusMessage(null), 4000);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -105,7 +119,7 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
       ...h,
       paid: !h.paid,
     });
-    onRefresh();
+    await onRefresh();
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -114,7 +128,7 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
 
     await hrmsRepo.saveHoliday({
       id: editingHoliday ? editingHoliday.id : `hol-${Date.now()}`,
-      name: formData.name,
+      name: formData.name.trim(),
       date: formData.date,
       type: formData.type,
       paid: formData.paid,
@@ -123,8 +137,14 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
       applicableLocation: formData.applicableLocation,
     });
 
+    const savedYear = parseInt(formData.date.slice(0, 4), 10);
+    if (!Number.isNaN(savedYear)) {
+      setSelectedYear(savedYear);
+    }
     setIsModalOpen(false);
-    onRefresh();
+    await onRefresh();
+    setStatusMessage(`Holiday "${formData.name.trim()}" saved.`);
+    setTimeout(() => setStatusMessage(null), 3500);
   };
 
   return (
@@ -141,11 +161,31 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+          <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5 border border-[#CBD5E1] dark:border-[#475569]">
+            <button
+              type="button"
+              onClick={() => setSelectedYear((y) => y - 1)}
+              className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 cursor-pointer"
+              aria-label="Previous year"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <span className="px-2.5 text-xs font-bold text-slate-900 dark:text-white">{selectedYear}</span>
+            <button
+              type="button"
+              onClick={() => setSelectedYear((y) => y + 1)}
+              className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 cursor-pointer"
+              aria-label="Next year"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
           <select
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value as any)}
-            className="px-2.5 py-1.5 text-xs rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white"
+            className="flex-1 sm:flex-initial px-2.5 py-2 sm:py-1.5 text-sm sm:text-xs rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white"
           >
             <option value="ALL">All Holiday Categories</option>
             <option value="National">National Holidays</option>
@@ -159,14 +199,16 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
             size="sm"
             icon={<Plus className="w-4 h-4" />}
             onClick={handleOpenAdd}
+            className="flex-1 sm:flex-initial"
           >
             Add Holiday
           </Button>
 
           {onClose && (
             <button
+              type="button"
               onClick={onClose}
-              className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors ml-1 cursor-pointer"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               title="Close Holiday Manager"
             >
               <X className="w-5 h-5" />
@@ -174,6 +216,22 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
           )}
         </div>
       </div>
+
+      {statusMessage && (
+        <div className="bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 px-4 py-2.5 rounded-xl text-xs flex items-center justify-between gap-2 animate-in fade-in">
+          <div className="flex items-center gap-2">
+            <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{statusMessage}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStatusMessage(null)}
+            className="text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Information Alert */}
       <div className="bg-teal-50 dark:bg-teal-950/40 p-3 rounded-xl border border-teal-200 dark:border-teal-800 flex items-start gap-3 text-xs text-teal-900 dark:text-teal-200">
@@ -185,9 +243,14 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
       </div>
 
       {/* Holiday Grid Cards */}
+      {filteredHolidays.length === 0 ? (
+        <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-xs text-slate-500">
+          No holidays configured for {selectedYear} under the selected filter.
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredHolidays.map((h) => {
-          const dateObj = new Date(h.date);
+          const dateObj = new Date(`${h.date}T12:00:00+05:30`);
           const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'long' });
           const monthStr = dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
@@ -251,18 +314,22 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
 
                 <div className="flex items-center gap-1">
                   <button
+                    type="button"
                     onClick={() => handleOpenEdit(h)}
-                    className="p-1 rounded text-slate-400 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                    className="min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 sm:p-1.5 flex items-center justify-center rounded text-slate-400 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                     title="Edit Holiday"
+                    aria-label={`Edit ${h.name}`}
                   >
-                    <Edit className="w-3.5 h-3.5" />
+                    <Edit className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                   </button>
                   <button
-                    onClick={() => handleDelete(h.id, h.name)}
-                    className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                    type="button"
+                    onClick={() => setHolidayToDelete(h)}
+                    className="min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 sm:p-1.5 flex items-center justify-center rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
                     title="Delete Holiday"
+                    aria-label={`Delete ${h.name}`}
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                   </button>
                 </div>
               </div>
@@ -270,24 +337,25 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
           );
         })}
       </div>
+      )}
 
       {/* Add / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-2xs overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-2xs overflow-y-auto">
           <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-xl w-full max-w-md overflow-hidden animate-in fade-in duration-200">
-            <div className="px-5 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between">
+            <div className="px-4 sm:px-5 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between gap-2">
               <h3 className="font-bold text-sm text-[#0F172A] dark:text-white">
                 {editingHoliday ? 'Edit Holiday' : 'Add Official Holiday'}
               </h3>
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="p-5 space-y-4 text-xs">
+            <form onSubmit={handleSave} className="p-4 sm:p-5 space-y-4 text-sm sm:text-xs max-h-[80dvh] overflow-y-auto">
               <div>
                 <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
                   Holiday Name *
@@ -302,7 +370,7 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">
                     Date *
@@ -386,8 +454,8 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
                 </label>
               </div>
 
-              <div className="pt-3 border-t border-slate-200 dark:border-slate-700 flex items-center justify-end gap-2">
-                <Button variant="ghost" size="sm" onClick={() => setIsModalOpen(false)}>
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-700 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
+                <Button variant="ghost" size="sm" type="button" onClick={() => setIsModalOpen(false)}>
                   Cancel
                 </Button>
                 <Button variant="primary" size="sm" type="submit">
@@ -395,6 +463,48 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* In-App Delete Confirmation Modal */}
+      {holidayToDelete && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-2xs">
+          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-2xl w-full max-w-md p-5 space-y-4 animate-in fade-in duration-150">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-bold text-sm text-[#0F172A] dark:text-white">
+                  Delete Holiday?
+                </h3>
+                <p className="text-sm sm:text-xs text-slate-600 dark:text-slate-300 mt-1">
+                  Remove <strong>{holidayToDelete.name}</strong> ({holidayToDelete.date}) from your company holiday calendar? Any automatic holiday marks on this date will be reverted on the attendance calendar.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-700 [&>button]:w-full sm:[&>button]:w-auto">
+              <Button
+                variant="outline"
+                size="sm"
+                type="button"
+                onClick={() => setHolidayToDelete(null)}
+                disabled={isDeleting}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                type="button"
+                onClick={handleConfirmDelete}
+                loading={isDeleting}
+              >
+                Delete Holiday
+              </Button>
+            </div>
           </div>
         </div>
       )}

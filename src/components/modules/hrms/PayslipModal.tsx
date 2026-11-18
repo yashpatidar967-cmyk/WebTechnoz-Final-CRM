@@ -100,13 +100,13 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-2xs overflow-y-auto">
-      <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-2xl w-full max-w-2xl my-8 overflow-hidden animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-2xs overflow-y-auto">
+      <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-2xl w-full max-w-2xl my-2 sm:my-8 max-h-[94dvh] flex flex-col overflow-hidden animate-in fade-in duration-200">
         {/* Header Toolbar */}
-        <div className="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 dark:bg-slate-900/50">
-          <div className="flex items-center gap-2">
-            <div>
-              <div className="flex items-center gap-2">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex flex-col gap-3 bg-slate-50 dark:bg-slate-900/50 shrink-0">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <h3 className="font-bold text-sm text-[#0F172A] dark:text-white">
                   Salary Slip · {monthName}
                 </h3>
@@ -114,11 +114,21 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
                   {payslipNumber} (v{version})
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 font-mono mt-0.5">
+              <p className="text-[11px] text-slate-500 font-mono mt-0.5 truncate">
                 {entry.employeeName} ({entry.employeeId})
               </p>
             </div>
 
+            <button
+              onClick={onClose}
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-white rounded-lg shrink-0"
+              aria-label="Close payslip"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             {/* Version Switcher if multiple exist */}
             {availableVersions.length > 1 && onSelectVersion && (
               <select
@@ -127,7 +137,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
                   const target = availableVersions.find((v) => v.id === e.target.value);
                   if (target) onSelectVersion(target);
                 }}
-                className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs px-2 py-1 rounded"
+                className="w-full sm:w-auto bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm sm:text-xs px-2.5 py-1.5 sm:py-1 rounded-lg"
               >
                 {availableVersions.map((v) => (
                   <option key={v.id} value={v.id}>
@@ -136,48 +146,43 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
                 ))}
               </select>
             )}
-          </div>
 
-          <div className="flex items-center gap-2">
-            {onRegenerate && (
+            <div className="flex flex-wrap items-center gap-2 sm:ml-auto [&>button]:flex-1 sm:[&>button]:flex-initial">
+              {onRegenerate && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={<RotateCcw className="w-3.5 h-3.5" />}
+                  onClick={() => setIsRegenerateModalOpen(true)}
+                  title="Regenerate salary slip and bump version"
+                >
+                  Regenerate
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="sm"
-                icon={<RotateCcw className="w-3.5 h-3.5" />}
-                onClick={() => setIsRegenerateModalOpen(true)}
-                title="Regenerate salary slip and bump version"
+                icon={<Printer className="w-3.5 h-3.5" />}
+                onClick={handlePrint}
               >
-                Regenerate
+                Print
               </Button>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              icon={<Printer className="w-3.5 h-3.5" />}
-              onClick={handlePrint}
-            >
-              Print
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Download className="w-3.5 h-3.5" />}
-              onClick={handleDownloadPDF}
-              disabled={isDownloading}
-            >
-              {isDownloading ? 'Generating...' : 'Download PDF'}
-            </Button>
-            <button
-              onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-white rounded-lg ml-1"
-            >
-              <X className="w-5 h-5" />
-            </button>
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<Download className="w-3.5 h-3.5" />}
+                onClick={handleDownloadPDF}
+                disabled={isDownloading}
+              >
+                {isDownloading ? 'Generating...' : 'Download PDF'}
+              </Button>
+            </div>
           </div>
         </div>
 
-        {/* Printable Official Payslip Body */}
-        <div id="printable-payslip" className="p-8 space-y-6 text-xs bg-white text-slate-900">
+        {/* Printable Official Payslip Body (preserved desktop layout inside horizontal scroll wrapper on mobile) */}
+        <div className="flex-1 overflow-auto bg-white">
+          <div id="printable-payslip" className="p-6 sm:p-8 space-y-6 text-xs bg-white text-slate-900 min-w-[600px]">
           {/* Company Branding */}
           <div className="text-center pb-4 border-b border-slate-200">
             <h2 className="text-xl font-bold text-slate-900 tracking-tight">
@@ -261,6 +266,12 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
             <span className="text-rose-700">Unpaid / Absent: <strong>{entry.unpaidLeaveDays + entry.absentDays}d</strong></span>
             <span>·</span>
             <span>Overtime: <strong>{entry.totalOvertimeHours}h</strong></span>
+            {(entry.totalDeductedHours || 0) > 0 && (
+              <>
+                <span>·</span>
+                <span className="text-rose-700">Short Hrs: <strong>-{entry.totalDeductedHours}h</strong></span>
+              </>
+            )}
           </div>
 
           {/* Earnings vs Deductions Table */}
@@ -315,6 +326,15 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
                   </span>
                 </div>
 
+                {((entry.shortHoursDeduction || 0) > 0 || (entry.totalDeductedHours || 0) > 0) && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Short Hours ({entry.totalDeductedHours || 0} hrs)</span>
+                    <span className="font-mono font-medium text-rose-600">
+                      {formatINR(entry.shortHoursDeduction || 0)}
+                    </span>
+                  </div>
+                )}
+
                 {/* Manual Deductions */}
                 {entry.manualDeductions && entry.manualDeductions.length > 0 ? (
                   entry.manualDeductions.map((d) => (
@@ -368,34 +388,35 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
               This is a digitally generated document and does not require a signature or a seal.
             </p>
           </div>
+          </div>
         </div>
       </div>
 
       {/* Regenerate Modal */}
       {isRegenerateModalOpen && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-2xs">
-          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-xl w-full max-w-md p-6 space-y-4">
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-2xs">
+          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-xl w-full max-w-md p-4 sm:p-6 space-y-4">
             <h3 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
               <RotateCcw className="w-4 h-4 text-blue-600" /> Regenerate Salary Slip (v{version + 1})
             </h3>
-            <p className="text-xs text-slate-600 dark:text-slate-300">
+            <p className="text-sm sm:text-xs text-slate-600 dark:text-slate-300">
               Regenerating will freeze a new snapshot with version <strong>v{version + 1}</strong> and archive the previous
               version.
             </p>
             <form onSubmit={handleExecuteRegenerate} className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block text-sm sm:text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Reason for Regeneration *
                 </label>
                 <input
                   type="text"
                   value={regenerateReason}
                   onChange={(e) => setRegenerateReason(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm sm:text-xs"
                   required
                 />
               </div>
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2 [&>button]:w-full sm:[&>button]:w-auto">
                 <Button variant="outline" size="sm" type="button" onClick={() => setIsRegenerateModalOpen(false)}>
                   Cancel
                 </Button>

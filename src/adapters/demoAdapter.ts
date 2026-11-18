@@ -36,7 +36,7 @@ export const INITIAL_DEMO_SETTINGS: CompanySettings = {
   invoiceYearFormat: '2026-27',
   nextInvoiceNumber: 1001,
   defaultCurrency: 'INR',
-  invoiceTerms: 'Payments must be made in full by the due date mentioned on the invoice via NEFT/UPI/Bank Transfer.',
+  invoiceTerms: '1. 50% advance is required to commence the project.\n2. Payments must be made in full by the due date mentioned on the invoice via NEFT/UPI/Bank Transfer.',
   reminderDaysOffsets: '30,7,1,0',
   customInstructions: '# WebTechnoz CRM Production Environment\nConnected directly to Google Firebase Cloud Firestore.',
   updatedAt: new Date().toISOString(),

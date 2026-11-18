@@ -119,6 +119,7 @@
         "serviceIds": { "type": "array", "description": "Linked ClientService IDs covered by this invoice", "items": { "type": "string" } },
         "serviceRenewed": { "type": "boolean", "description": "Whether linked recurring service schedules were already advanced upon payment" },
         "renewedServiceSnapshots": { "type": "array", "description": "Previous renewal dates saved when auto-renewing services on payment so status reversal can restore them", "items": { "type": "object" } },
+        "milestones": { "type": "array", "description": "Optional payment schedule / installment milestones on this invoice", "items": { "type": "object" } },
         "issueDate": { "type": "string", "description": "Invoice date YYYY-MM-DD" },
         "dueDate": { "type": "string", "description": "Due date YYYY-MM-DD" },
         "items": { "type": "string", "description": "JSON serialized line items array" },
@@ -134,6 +135,7 @@
         "status": { "type": "string", "enum": ["draft", "sent", "partially_paid", "paid", "overdue", "cancelled"] },
         "notes": { "type": "string", "description": "Notes on invoice" },
         "terms": { "type": "string", "description": "Payment terms and conditions" },
+        "termsCustomized": { "type": "boolean", "description": "Whether invoice terms were explicitly customized or cleared for this invoice" },
         "ownerUid": { "type": "string", "description": "Admin creator UID" },
         "createdAt": { "type": "string", "description": "Creation timestamp" },
         "updatedAt": { "type": "string", "description": "Update timestamp" }

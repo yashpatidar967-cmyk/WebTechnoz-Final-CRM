@@ -719,9 +719,10 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <Button
             variant="primary"
+            className="w-full sm:w-auto"
             icon={<Plus className="w-4 h-4" />}
             onClick={() => {
               resetAddForm();
@@ -949,23 +950,23 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
       {/* Prospects Table View */}
       <>
           {/* Filters & Search */}
-          <div className="bg-white p-4 rounded-xl border border-[#E2E8F0] shadow-2xs flex flex-col sm:flex-row gap-3 items-center justify-between">
+          <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-[#E2E8F0] shadow-2xs flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
             <div className="relative w-full sm:w-72">
-              <Search className="absolute left-3 top-2.5 w-4 h-4 text-[#94A3B8]" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
               <input
                 type="text"
                 placeholder="Search prospects..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                className="w-full pl-9 pr-3 py-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-base sm:text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 w-full sm:w-auto">
               <select
                 value={followupFilter}
                 onChange={(e) => setFollowupFilter(e.target.value)}
-                className="px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg text-xs font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                className="w-full sm:w-auto px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg text-xs font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
               >
                 <option value="active">👥 All Active Prospects ({activeProspects.length})</option>
                 <option value="today">📅 Pending Follow-ups Today ({followupTodayCount})</option>
@@ -982,14 +983,14 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                   type="date"
                   value={selectedParticularDate}
                   onChange={(e) => setSelectedParticularDate(e.target.value)}
-                  className="px-2.5 py-1.5 bg-white border border-[#CBD5E1] rounded-lg text-xs font-mono font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                  className="w-full sm:w-auto px-2.5 py-2 sm:py-1.5 bg-white border border-[#CBD5E1] rounded-lg text-xs font-mono font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                 />
               )}
 
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#475569] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                className="w-full sm:w-auto px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#475569] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
               >
                 <option value="all">All Specific Statuses</option>
                 <option value="new">New Lead</option>
@@ -1081,6 +1082,147 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
               </div>
             )}
 
+            {/* Mobile Prospect Cards */}
+            {filteredProspects.length > 0 && (
+              <div className="md:hidden divide-y divide-[#F1F5F9]">
+                {filteredProspects.map((p) => {
+                  const pDate = getCleanDate(p.nextFollowupDate);
+                  const isOverdue = !!pDate && pDate < todayStr && p.status !== 'closed' && p.status !== 'converted';
+                  const isToday = pDate === todayStr;
+                  const pActs = allActivitiesList
+                    .filter((a) => a.prospectId === p.id)
+                    .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+                  const stepCount = pActs.length;
+                  const latestAct = stepCount > 0 ? pActs[stepCount - 1] : null;
+                  const info = latestAct ? getActivityTypeInfo(latestAct.activityType) : null;
+                  const IconComp = info?.icon || MessageSquare;
+
+                  return (
+                    <div
+                      key={p.id}
+                      onClick={() => setSelectedProspect(p)}
+                      className={`p-4 space-y-2.5 cursor-pointer ${
+                        isToday ? 'bg-[#FFFBEB]/45' : 'bg-white'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-bold text-sm text-[#0F172A]">{p.name}</p>
+                          <p className="text-xs text-[#64748B] mt-0.5">
+                            {p.companyName ? `${p.companyName} · ` : ''}{p.requirement}
+                          </p>
+                        </div>
+                        <Badge variant={getStatusBadgeVariant(p.status)}>
+                          {formatProspectStatus(p.status)}
+                        </Badge>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#475569]">
+                        {p.phone && <span className="font-mono">{p.phone}</span>}
+                        {p.email && <span className="text-[#2563EB] truncate max-w-[200px]">{p.email}</span>}
+                        {p.nextFollowupDate && (
+                          <span
+                            className={`font-mono text-[11px] font-semibold ${
+                              isToday
+                                ? 'text-[#D97706] bg-[#FFFBEB] px-1.5 py-0.5 rounded border border-[#FDE68A]'
+                                : isOverdue
+                                ? 'text-[#DC2626] bg-[#FEF2F2] px-1.5 py-0.5 rounded border border-[#FECACA]'
+                                : 'text-[#475569]'
+                            }`}
+                          >
+                            Follow-up: {formatDate(p.nextFollowupDate)}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="p-2.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] space-y-1.5" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-between gap-2">
+                          {stepCount === 0 ? (
+                            <span className="text-xs text-[#94A3B8] italic">No steps logged</span>
+                          ) : (
+                            <div className="flex items-center gap-1.5">
+                              <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-bold border ${info?.bg || 'bg-[#F1F5F9] border-[#E2E8F0]'} ${info?.color || 'text-[#475569]'}`}>
+                                <IconComp className="w-3 h-3" />
+                                Step {latestAct?.stepNumber || stepCount}
+                              </span>
+                              <span className="text-[11px] font-mono text-[#94A3B8]">
+                                {formatTimeAgo(latestAct?.timestamp)}
+                              </span>
+                            </div>
+                          )}
+                          <button
+                            onClick={(e) => handleOpenLogStep(p, e)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-semibold bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE] cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" /> Step {stepCount + 1}
+                          </button>
+                        </div>
+                        {(latestAct?.discussionNote || p.lastDiscussionNote) && (
+                          <p className="text-xs text-[#334155] line-clamp-2">
+                            {latestAct?.discussionNote || p.lastDiscussionNote}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between pt-1" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-1.5">
+                          {p.phone && (
+                            <a
+                              href={`tel:${p.phone.replace(/[^0-9+]/g, '')}`}
+                              className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-[#EFF6FF] text-[#2563EB] rounded-lg"
+                              title={`Call ${p.name}`}
+                            >
+                              <Phone className="w-4 h-4" />
+                            </a>
+                          )}
+                          {p.phone && (
+                            <button
+                              onClick={(e) => handleDirectWhatsApp(p, e)}
+                              className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-[#ECFDF5] rounded-lg"
+                              title={`WhatsApp ${p.name}`}
+                            >
+                              <WhatsAppIcon className="w-4 h-4" />
+                            </button>
+                          )}
+                          <button
+                            onClick={(e) => handleDirectGmail(p, e)}
+                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-[#EFF6FF] rounded-lg"
+                            title={`Email ${p.name}`}
+                          >
+                            <GmailIcon className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={(e) => handleOpenEdit(p, e)}
+                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-[#F8FAFC] text-[#475569] rounded-lg"
+                            title="Edit Prospect"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => setSelectedProspect(p)}
+                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-[#F1F5F9] text-[#475569] rounded-lg"
+                            title="View Details"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteProspect(p)}
+                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-[#FEF2F2] text-[#DC2626] rounded-lg"
+                            title="Delete Prospect"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             <div className="overflow-x-auto">
               {filteredProspects.length === 0 ? (
                 <div className="p-10 text-center text-xs text-[#64748B] space-y-3">
@@ -1150,7 +1292,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                   )}
                 </div>
               ) : (
-                <table className="w-full min-w-[700px] text-left border-collapse text-xs">
+                <table className="hidden md:table w-full min-w-[700px] text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
                       <th className="py-3 px-4 font-semibold">Prospect Name</th>
@@ -1492,7 +1634,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
             />
           </div>
 
-          <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+          <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
             <Button type="button" variant="secondary" onClick={() => setIsAddOpen(false)}>
               Cancel
             </Button>
@@ -1629,7 +1771,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
               />
             </div>
 
-            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+            <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
               <Button
                 type="button"
                 variant="secondary"
@@ -1654,30 +1796,30 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         <div className="fixed inset-0 z-50 overflow-hidden bg-black/30 backdrop-blur-2xs flex justify-end animate-in fade-in duration-200">
           <div className="w-full max-w-xl bg-white h-full shadow-2xl flex flex-col justify-between border-l border-[#E2E8F0] animate-in slide-in-from-right duration-200">
             {/* Drawer Header */}
-            <div className="p-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between">
-              <div>
-                <h2 className="text-base font-bold text-[#0F172A]">{selectedProspect.name}</h2>
-                <p className="text-xs text-[#64748B]">
+            <div className="p-3.5 sm:p-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-[#0F172A] truncate">{selectedProspect.name}</h2>
+                <p className="text-xs text-[#64748B] truncate">
                   {selectedProspect.companyName ? `${selectedProspect.companyName} — ` : ''}{selectedProspect.requirement}
                 </p>
               </div>
               <button
                 onClick={() => setSelectedProspect(null)}
-                className="p-1.5 text-[#64748B] hover:text-[#0F172A] hover:bg-white rounded-lg transition-colors cursor-pointer"
+                className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center text-[#64748B] hover:text-[#0F172A] hover:bg-white rounded-lg transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Drawer Content */}
-            <div className="p-5 flex-1 overflow-y-auto space-y-6 text-xs">
+            <div className="p-3.5 sm:p-5 flex-1 overflow-y-auto space-y-6 text-xs">
               {/* Quick Actions Bar */}
               <div className="flex flex-wrap items-center gap-2 pb-4 border-b border-[#E2E8F0]">
                 {/* 1. Direct Call (if phone available) */}
                 {selectedProspect.phone && (
                   <a
                     href={`tel:${selectedProspect.phone.replace(/[^0-9+]/g, '')}`}
-                    className="px-3 py-1.5 bg-[#EFF6FF] text-[#2563EB] font-semibold rounded-lg hover:bg-[#DBEAFE] transition-colors flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 bg-[#EFF6FF] text-[#2563EB] font-semibold rounded-lg hover:bg-[#DBEAFE] transition-colors flex items-center gap-1.5 cursor-pointer"
                     title={`Call ${selectedProspect.name} (${selectedProspect.phone})`}
                   >
                     <Phone className="w-3.5 h-3.5" /> Call
@@ -1688,7 +1830,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                 {selectedProspect.phone && (
                   <button
                     onClick={(e) => handleDirectWhatsApp(selectedProspect, e)}
-                    className="px-3 py-1.5 bg-[#ECFDF5] text-[#059669] font-semibold rounded-lg hover:bg-[#D1FAE5] transition-colors flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 bg-[#ECFDF5] text-[#059669] font-semibold rounded-lg hover:bg-[#D1FAE5] transition-colors flex items-center gap-1.5 cursor-pointer"
                     title={`Chat with ${selectedProspect.name} on WhatsApp (${selectedProspect.phone})`}
                   >
                     <WhatsAppIcon className="w-3.5 h-3.5" /> WhatsApp
@@ -1698,7 +1840,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                 {/* 3. Direct Gmail */}
                 <button
                   onClick={(e) => handleDirectGmail(selectedProspect, e)}
-                  className="px-3 py-1.5 bg-[#EFF6FF] text-[#2563EB] font-semibold rounded-lg hover:bg-[#DBEAFE] transition-colors flex items-center gap-1.5 cursor-pointer border border-[#BFDBFE]"
+                  className="px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 bg-[#EFF6FF] text-[#2563EB] font-semibold rounded-lg hover:bg-[#DBEAFE] transition-colors flex items-center gap-1.5 cursor-pointer border border-[#BFDBFE]"
                   title="Send Direct Email via Gmail"
                 >
                   <GmailIcon className="w-3.5 h-3.5" /> Send Email
@@ -1707,7 +1849,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                 {/* Edit Prospect */}
                 <button
                   onClick={() => handleOpenEdit(selectedProspect)}
-                  className="px-3 py-1.5 bg-[#F8FAFC] text-[#334155] border border-[#CBD5E1] font-semibold rounded-lg hover:bg-[#F1F5F9] transition-colors flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 bg-[#F8FAFC] text-[#334155] border border-[#CBD5E1] font-semibold rounded-lg hover:bg-[#F1F5F9] transition-colors flex items-center gap-1.5 cursor-pointer"
                   title="Edit Prospect Information"
                 >
                   <Edit2 className="w-3.5 h-3.5" /> Edit
@@ -1715,7 +1857,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
                 <button
                   onClick={() => handleOpenLogStep(selectedProspect)}
-                  className="px-3 py-1.5 bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE] font-semibold rounded-lg hover:bg-[#DBEAFE] transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                  className="px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE] font-semibold rounded-lg hover:bg-[#DBEAFE] transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
                   title="Log Next Step in interaction pipeline"
                 >
                   <Plus className="w-3.5 h-3.5" /> Log Step {activities.length + 1}
@@ -1724,7 +1866,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                 {selectedProspect.status !== 'converted' && selectedProspect.status !== 'closed' && (
                   <button
                     onClick={() => onConvertToClient(selectedProspect)}
-                    className="ml-auto px-3 py-1.5 bg-[#0F172A] text-white font-semibold rounded-lg hover:bg-[#1E293B] transition-colors flex items-center gap-1.5 cursor-pointer"
+                    className="sm:ml-auto px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 bg-[#0F172A] text-white font-semibold rounded-lg hover:bg-[#1E293B] transition-colors flex items-center gap-1.5 cursor-pointer"
                   >
                     <UserCheck className="w-3.5 h-3.5" /> Convert
                   </button>
@@ -1732,7 +1874,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
               </div>
 
               {/* Status & Contact Details Card */}
-              <div className="grid grid-cols-2 gap-3 p-3.5 bg-[#F8FAFC] rounded-xl border border-[#E2E8F0]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-[#F8FAFC] rounded-xl border border-[#E2E8F0]">
                 <div>
                   <span className="text-[11px] font-semibold text-[#64748B] uppercase">Current Status</span>
                   <div className="mt-1 flex items-center gap-2">
@@ -1912,10 +2054,10 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                                   </span>
                                   <button
                                     onClick={() => handleDeleteStep(act)}
-                                    className="opacity-0 group-hover:opacity-100 p-1 text-[#94A3B8] hover:text-[#DC2626] rounded transition-opacity cursor-pointer"
+                                    className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 p-1.5 sm:p-1 text-[#94A3B8] hover:text-[#DC2626] rounded transition-opacity cursor-pointer"
                                     title="Delete this step"
                                   >
-                                    <Trash2 className="w-3 h-3" />
+                                    <Trash2 className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                                   </button>
                                 </div>
                               </div>
@@ -2101,7 +2243,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                   </div>
                 )}
 
-                <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+                <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
                   <Button
                     type="button"
                     variant="secondary"
@@ -2152,7 +2294,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
               </div>
             </div>
 
-            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+            <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
               <Button
                 type="button"
                 variant="secondary"

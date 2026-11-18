@@ -82,18 +82,27 @@ export function calculateEmployeePayroll(
   // Hourly Salary = Monthly Base Salary ÷ Monthly Standard Working Hours
   const hourlySalary = monthlyStandardWorkingHours > 0 ? baseSalary / monthlyStandardWorkingHours : 0;
 
-  // Direct Overtime calculation (Strictly 1.0x multiplier)
+  // Direct Overtime calculation (1.5x multiplier applied across all employees)
   const empOvertime = overtimeRecords.filter(
     (o) => o.employeeId === employee.id && o.date.startsWith(monthYear)
   );
 
   let totalOvertimeHours = 0;
+  let overtimePayRaw = 0;
   const otRecordedDates = new Set<string>();
+  const defaultOtMultiplier =
+    employee.overtimeMultiplier && employee.overtimeMultiplier !== 1.0
+      ? employee.overtimeMultiplier
+      : policy.defaultOvertimeMultiplier && policy.defaultOvertimeMultiplier !== 1.0
+      ? policy.defaultOvertimeMultiplier
+      : 1.5;
 
   if (employee.overtimeEligible) {
     empOvertime.forEach((ot) => {
       if (ot.compensationType === 'pay') {
         totalOvertimeHours += ot.totalHours;
+        const otMult = ot.multiplier && ot.multiplier !== 1.0 ? ot.multiplier : defaultOtMultiplier;
+        overtimePayRaw += ot.totalHours * hourlySalary * otMult;
         otRecordedDates.add(ot.date);
       }
     });
@@ -102,17 +111,33 @@ export function calculateEmployeePayroll(
     empAttendance.forEach((rec) => {
       if (rec.overtimeHours && rec.overtimeHours > 0 && !otRecordedDates.has(rec.date)) {
         totalOvertimeHours += rec.overtimeHours;
+        overtimePayRaw += rec.overtimeHours * hourlySalary * defaultOtMultiplier;
         otRecordedDates.add(rec.date);
       }
     });
   }
 
-  // Overtime Pay = Overtime Hours × Hourly Salary × 1.0
-  const overtimePay = Math.round(totalOvertimeHours * hourlySalary * 1.0 * 100) / 100;
+  // Overtime Pay = Overtime Hours × Hourly Salary × 1.5
+  const overtimePay = Math.round(overtimePayRaw * 100) / 100;
 
-  // Deductions for unpaid absence and half days
+  // Short-hours / reduced-hours deduction on working days
+  let totalDeductedHours = 0;
+  empAttendance.forEach((rec) => {
+    if (
+      (rec.status === 'P' || rec.status === 'WFH' || rec.status === 'OD' || rec.status === 'OT') &&
+      rec.deductedHours &&
+      rec.deductedHours > 0
+    ) {
+      totalDeductedHours += rec.deductedHours;
+    }
+  });
+  totalDeductedHours = Math.round(totalDeductedHours * 100) / 100;
+  const shortHoursDeduction = Math.round(totalDeductedHours * hourlySalary * 100) / 100;
+
+  // Deductions for unpaid absence, half days, and reduced working hours
   // Absent Deduction = Absent Days × Daily Salary
   // Half-Day Deduction = Half Days × Daily Salary × 0.5
+  // Short-Hours Deduction = Deducted Hours × Hourly Salary
   const totalAbsences = absentDays + unpaidLeaveDays;
   const unpaidDeduction = Math.round(totalAbsences * dailySalary * 100) / 100;
   const halfDayDeduction = Math.round(halfDays * dailySalary * 0.5 * 100) / 100;
@@ -124,14 +149,23 @@ export function calculateEmployeePayroll(
     weeklyOffs +
     publicHolidays;
 
-  const earnedBaseSalary = Math.max(0, Math.round((baseSalary - unpaidDeduction - halfDayDeduction) * 100) / 100);
+  const earnedBaseSalary = Math.max(
+    0,
+    Math.round((baseSalary - unpaidDeduction - halfDayDeduction - shortHoursDeduction) * 100) / 100
+  );
 
   // Allowances: only if explicitly configured (no invented amounts)
   const defaultAllowances: AllowanceItem[] = customAllowances;
   const totalAllowances = defaultAllowances.reduce((acc, curr) => acc + curr.amount, 0);
 
   const bonuses = 0;
-  const grossEarnings = Math.round((baseSalary - unpaidDeduction - halfDayDeduction + overtimePay + totalAllowances + bonuses) * 100) / 100;
+  const grossEarnings = Math.max(
+    0,
+    Math.round(
+      (baseSalary - unpaidDeduction - halfDayDeduction - shortHoursDeduction + overtimePay + totalAllowances + bonuses) *
+        100
+    ) / 100
+  );
 
   // Manual Deductions
   const empManualDeductions = manualDeductions.filter((d) => d.employeeId === employee.id);
@@ -141,8 +175,24 @@ export function calculateEmployeePayroll(
   const defaultDeductions: DeductionItem[] = customDeductions;
   const otherDeductionsTotal = defaultDeductions.reduce((acc, curr) => acc + curr.amount, 0);
 
-  const totalDeductions = Math.round((unpaidDeduction + halfDayDeduction + totalManualDeductions + otherDeductionsTotal) * 100) / 100;
-  const netPayable = Math.max(0, Math.round((baseSalary - unpaidDeduction - halfDayDeduction + overtimePay + totalAllowances - totalManualDeductions - otherDeductionsTotal) * 100) / 100);
+  const totalDeductions =
+    Math.round(
+      (unpaidDeduction + halfDayDeduction + shortHoursDeduction + totalManualDeductions + otherDeductionsTotal) * 100
+    ) / 100;
+  const netPayable = Math.max(
+    0,
+    Math.round(
+      (baseSalary -
+        unpaidDeduction -
+        halfDayDeduction -
+        shortHoursDeduction +
+        overtimePay +
+        totalAllowances -
+        totalManualDeductions -
+        otherDeductionsTotal) *
+        100
+    ) / 100
+  );
   const netPayableInWords = numberToIndianWords(Math.round(netPayable));
 
   return {
@@ -168,6 +218,7 @@ export function calculateEmployeePayroll(
     publicHolidays,
     payableDays,
     totalOvertimeHours,
+    totalDeductedHours,
     // Financials
     monthlyBaseSalary: baseSalary,
     earnedBaseSalary,
@@ -179,6 +230,7 @@ export function calculateEmployeePayroll(
     // Deductions
     unpaidDeduction,
     halfDayDeduction,
+    shortHoursDeduction,
     manualDeductions: empManualDeductions,
     totalManualDeductions,
     otherDeductions: defaultDeductions,

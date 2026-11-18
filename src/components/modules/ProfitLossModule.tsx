@@ -233,14 +233,17 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
       {/* Real-time Action Feedback Banner */}
       {actionFeedback && (
         <div
-          className={`p-3.5 rounded-xl border flex items-center justify-between text-xs font-semibold animate-in fade-in duration-200 ${
+          className={`p-3.5 rounded-xl border flex items-center justify-between gap-2 text-sm sm:text-xs font-semibold animate-in fade-in duration-200 ${
             actionFeedback.type === 'success'
               ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
               : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
           }`}
         >
           <span>{actionFeedback.message}</span>
-          <button onClick={() => setActionFeedback(null)} className="p-1 hover:opacity-75 cursor-pointer">
+          <button
+            onClick={() => setActionFeedback(null)}
+            className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1 hover:opacity-75 cursor-pointer shrink-0"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -250,20 +253,22 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl md:text-2xl font-bold text-[#0F172A] tracking-tight">Profit & Loss</h1>
-          <p className="text-xs md:text-sm text-[#64748B] mt-0.5">
+          <p className="text-sm text-[#64748B] mt-0.5">
             Cash-based management profit, project expenses, salaries, and net financial performance.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-lg border border-[#E2E8F0] shadow-2xs">
-            <Calendar className="w-4 h-4 text-[#2563EB]" />
-            <span className="text-xs font-semibold text-[#0F172A]">Month:</span>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
+          <div className="flex items-center justify-between sm:justify-start gap-2 bg-white px-3 py-1.5 rounded-lg border border-[#E2E8F0] shadow-2xs min-h-[44px] sm:min-h-0">
+            <div className="flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-[#2563EB] shrink-0" />
+              <span className="text-sm sm:text-xs font-semibold text-[#0F172A]">Month:</span>
+            </div>
             <input
               type="month"
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
-              className="text-xs bg-transparent text-[#0F172A] font-medium focus:outline-none cursor-pointer"
+              className="text-base sm:text-xs bg-transparent text-[#0F172A] font-medium focus:outline-none cursor-pointer"
             />
           </div>
 
@@ -271,6 +276,7 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
             variant="primary"
             icon={<Plus className="w-4 h-4" />}
             onClick={handleOpenAddExpense}
+            className="w-full sm:w-auto"
           >
             Add Expense
           </Button>
@@ -280,57 +286,55 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
       {/* Summary Cards Grid (5 Cards) */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
         <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-[#E2E8F0] shadow-2xs">
-          <span className="text-[10px] sm:text-[11px] font-semibold text-[#64748B] uppercase">Total Revenue</span>
+          <span className="text-xs sm:text-[11px] font-semibold text-[#64748B] uppercase">Total Revenue</span>
           <p className="text-lg sm:text-xl font-bold text-[#059669] mt-1.5 truncate">{formatCurrency(totalRevenue)}</p>
-          <p className="text-[10px] sm:text-[11px] text-[#64748B] mt-0.5">Payments received</p>
+          <p className="text-xs sm:text-[11px] text-[#64748B] mt-0.5">Payments received</p>
         </div>
 
         <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-[#E2E8F0] shadow-2xs">
-          <span className="text-[10px] sm:text-[11px] font-semibold text-[#64748B] uppercase">Project Expenses</span>
+          <span className="text-xs sm:text-[11px] font-semibold text-[#64748B] uppercase">Project Expenses</span>
           <p className="text-lg sm:text-xl font-bold text-[#DC2626] mt-1.5 truncate">{formatCurrency(projectExpenses)}</p>
-          <p className="text-[10px] sm:text-[11px] text-[#64748B] mt-0.5">Direct project costs</p>
+          <p className="text-xs sm:text-[11px] text-[#64748B] mt-0.5">Direct project costs</p>
         </div>
 
         <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-[#E2E8F0] shadow-2xs">
-          <span className="text-[10px] sm:text-[11px] font-semibold text-[#64748B] uppercase">Other Expenses</span>
+          <span className="text-xs sm:text-[11px] font-semibold text-[#64748B] uppercase">Other Expenses</span>
           <p className="text-lg sm:text-xl font-bold text-[#D97706] mt-1.5 truncate">{formatCurrency(otherExpenses)}</p>
-          <p className="text-[10px] sm:text-[11px] text-[#64748B] mt-0.5">General overhead</p>
+          <p className="text-xs sm:text-[11px] text-[#64748B] mt-0.5">General overhead</p>
         </div>
 
         <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-[#E2E8F0] shadow-2xs">
-          <span className="text-[10px] sm:text-[11px] font-semibold text-[#64748B] uppercase">Salaries</span>
+          <span className="text-xs sm:text-[11px] font-semibold text-[#64748B] uppercase">Salaries</span>
           <p className="text-lg sm:text-xl font-bold text-[#2563EB] mt-1.5 truncate">{formatCurrency(salaries)}</p>
-          <p className="text-[10px] sm:text-[11px] text-[#64748B] mt-0.5">Payroll disbursements</p>
+          <p className="text-xs sm:text-[11px] text-[#64748B] mt-0.5">Payroll disbursements</p>
         </div>
 
         <div className={`p-3.5 sm:p-4 rounded-xl border shadow-2xs col-span-2 sm:col-span-1 lg:col-span-1 ${finalNetProfit >= 0 ? 'bg-[#ECFDF5] border-[#A7F3D0]' : 'bg-[#FEF2F2] border-[#FECACA]'}`}>
-          <span className={`text-[10px] sm:text-[11px] font-semibold uppercase ${finalNetProfit >= 0 ? 'text-[#065F46]' : 'text-[#991B1B]'}`}>
+          <span className={`text-xs sm:text-[11px] font-semibold uppercase ${finalNetProfit >= 0 ? 'text-[#065F46]' : 'text-[#991B1B]'}`}>
             Final Net Profit
           </span>
           <p className={`text-lg sm:text-xl font-bold mt-1.5 truncate ${finalNetProfit >= 0 ? 'text-[#059669]' : 'text-[#DC2626]'}`}>
             {formatCurrency(finalNetProfit)}
           </p>
-          <p className={`text-[10px] sm:text-[11px] mt-0.5 ${finalNetProfit >= 0 ? 'text-[#047857]' : 'text-[#B91C1C]'}`}>
+          <p className={`text-xs sm:text-[11px] mt-0.5 ${finalNetProfit >= 0 ? 'text-[#047857]' : 'text-[#B91C1C]'}`}>
             Net cash margin
           </p>
         </div>
       </div>
 
-
-
       {/* Expense List Table */}
       <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xs overflow-hidden">
-        <div className="p-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-col sm:flex-row gap-3 items-center justify-between">
+        <div className="p-3.5 sm:p-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
           <div className="flex items-center gap-2">
-            <Wallet className="w-4 h-4 text-[#2563EB]" />
-            <h2 className="text-sm font-semibold text-[#0F172A]">Expenses & Salaries List</h2>
+            <Wallet className="w-4 h-4 text-[#2563EB] shrink-0" />
+            <h2 className="text-base sm:text-sm font-semibold text-[#0F172A]">Expenses & Salaries List</h2>
           </div>
 
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex items-center gap-2 text-sm sm:text-xs w-full sm:w-auto">
             <select
               value={filterType}
               onChange={(e) => setFilterType(e.target.value)}
-              className="px-3 py-1.5 bg-white border border-[#E2E8F0] rounded-lg text-[#475569] focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+              className="w-full sm:w-auto px-3 py-2 sm:py-1.5 bg-white border border-[#E2E8F0] rounded-lg text-[#475569] focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
             >
               <option value="all">All Expense Types</option>
               <option value="project">Project Expense</option>
@@ -340,13 +344,74 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div>
           {displayedExpenses.length === 0 ? (
-            <div className="p-8 text-center text-xs text-[#64748B]">
+            <div className="p-8 text-center text-sm sm:text-xs text-[#64748B]">
               No expenses recorded for this period. Click "Add Expense" to record project costs, overhead, or salaries.
             </div>
           ) : (
-            <table className="w-full min-w-[700px] text-left border-collapse text-xs">
+            <>
+              <div className="md:hidden divide-y divide-[#F1F5F9]">
+                {displayedExpenses.map((exp) => (
+                  <div key={exp.id} className={`p-4 space-y-2.5 ${exp.status === 'archived' ? 'opacity-50 bg-gray-50' : ''}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[#0F172A]">{exp.name}</p>
+                        {exp.notes && <p className="text-xs text-[#64748B] mt-0.5">{exp.notes}</p>}
+                      </div>
+                      <span className="text-sm font-bold text-[#DC2626] shrink-0">
+                        {formatCurrency(exp.amount)}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
+                      <span className="font-mono">{formatDate(exp.expenseDate)}</span>
+                      <Badge
+                        variant={
+                          exp.type === 'project'
+                            ? 'info'
+                            : exp.type === 'salary'
+                            ? 'success'
+                            : 'warning'
+                        }
+                      >
+                        {exp.type}
+                      </Badge>
+                      <Badge variant={exp.status === 'active' ? 'success' : 'neutral'} size="sm">
+                        {exp.status}
+                      </Badge>
+                    </div>
+
+                    {((exp.type === 'project' && (exp.clientName || exp.serviceName)) || (exp.type === 'salary' && exp.personName)) && (
+                      <p className="text-xs text-[#475569]">
+                        {exp.type === 'project'
+                          ? `${exp.clientName || ''}${exp.serviceName ? ` — ${exp.serviceName}` : ''}`
+                          : exp.personName}
+                      </p>
+                    )}
+
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                      <button
+                        onClick={() => handleOpenEditExpense(exp)}
+                        className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#64748B] hover:text-[#0F172A] bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg cursor-pointer"
+                        title="Edit Expense"
+                      >
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={(e) => handleOpenDeleteExpense(exp, e)}
+                        className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#DC2626] bg-[#FEF2F2] border border-[#FECACA] rounded-lg cursor-pointer"
+                        title="Delete Expense"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full min-w-[700px] text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
                   <th className="py-3 px-4 font-semibold">Date</th>
@@ -418,6 +483,8 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
                 ))}
               </tbody>
             </table>
+              </div>
+            </>
           )}
         </div>
       </div>
@@ -430,7 +497,7 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
         description="Record cash-based project costs, overhead, or salary disbursements."
         maxWidth="lg"
       >
-        <form onSubmit={handleSaveExpense} className="space-y-4 text-xs">
+        <form onSubmit={handleSaveExpense} className="space-y-4 text-sm sm:text-xs">
           <div>
             <label className="block font-semibold text-[#0F172A] mb-1">Expense / Salary Name *</label>
             <input
@@ -443,7 +510,7 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block font-semibold text-[#0F172A] mb-1">Amount (₹ INR) *</label>
               <input
@@ -483,7 +550,7 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
           </div>
 
           {expenseType === 'project' && (
-            <div className="grid grid-cols-2 gap-3 p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0]">
               <div>
                 <label className="block font-semibold text-[#0F172A] mb-1">Select Client</label>
                 <select
@@ -540,7 +607,7 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
             />
           </div>
 
-          <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+          <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
             <Button type="button" variant="secondary" onClick={() => setIsAddExpenseOpen(false)}>
               Cancel
             </Button>
@@ -558,7 +625,7 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
         title="Delete Expense / Salary"
         maxWidth="md"
       >
-        <div className="space-y-4 text-xs">
+        <div className="space-y-4 text-sm sm:text-xs">
           <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded-lg text-[#991B1B] flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-[#DC2626] shrink-0 mt-0.5" />
             <div>
@@ -571,26 +638,26 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
 
           {expenseToDelete && (
             <div className="p-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg space-y-2">
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span className="text-[#64748B]">Expense Name:</span>
-                <span className="font-bold text-[#0F172A]">{expenseToDelete.name}</span>
+                <span className="font-bold text-[#0F172A] text-right">{expenseToDelete.name}</span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span className="text-[#64748B]">Amount:</span>
                 <span className="font-bold text-[#DC2626]">{formatCurrency(expenseToDelete.amount)}</span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span className="text-[#64748B]">Date:</span>
                 <span className="font-mono text-[#0F172A]">{formatDate(expenseToDelete.expenseDate)}</span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span className="text-[#64748B]">Type:</span>
                 <span className="capitalize font-medium text-[#0F172A]">{expenseToDelete.type}</span>
               </div>
             </div>
           )}
 
-          <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+          <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
             <Button
               type="button"
               variant="secondary"

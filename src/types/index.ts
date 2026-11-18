@@ -84,7 +84,17 @@ export interface InvoiceLineItem {
   total: number;
 }
 
-export type InvoiceStatus = 'draft' | 'sent' | 'partially_paid' | 'paid' | 'overdue' | 'cancelled';
+export interface InvoiceMilestone {
+  id: string;
+  label: string;
+  percentage?: number;
+  amount: number;
+  status: 'due' | 'paid';
+  selected?: boolean;
+  paidDate?: string;
+}
+
+export type InvoiceStatus = 'draft' | 'sent' | 'due' | 'partially_paid' | 'paid' | 'overdue' | 'cancelled';
 
 export interface Invoice {
   id: string;
@@ -101,6 +111,7 @@ export interface Invoice {
     previousRenewalDate?: string;
     newRenewalDate: string;
   }>;
+  milestones?: InvoiceMilestone[];
   issueDate: string;
   dueDate: string;
   items: InvoiceLineItem[];
@@ -112,6 +123,7 @@ export interface Invoice {
   status: InvoiceStatus;
   notes?: string;
   terms?: string;
+  termsCustomized?: boolean;
   ownerUid?: string;
   createdAt: string;
   updatedAt: string;

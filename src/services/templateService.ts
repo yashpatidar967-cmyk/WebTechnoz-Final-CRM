@@ -18,7 +18,6 @@ export const DEFAULT_MESSAGE_TEMPLATES: Record<MessageOperationId, MessageTempla
     title: 'New Prospect Enquiry / Welcome',
     category: 'prospects',
     description: 'Sent when a new prospect enquiry is recorded or first contacted.',
-    autoAttachCompanyProfile: true,
     emailSubject: 'Thank you for connecting with {agency_name} — {requirement}',
     emailBody: `Dear {prospect_name},
 

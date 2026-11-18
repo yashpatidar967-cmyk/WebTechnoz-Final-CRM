@@ -20,18 +20,9 @@ import {
   Bold,
   Eye,
   Info,
-  Building2,
   Share2,
   CheckCircle2,
 } from 'lucide-react';
-import {
-  getActiveCompanyProfile,
-  saveCustomCompanyProfile,
-  resetCompanyProfileToDefault,
-  downloadCompanyProfilePdf,
-  CompanyProfileInfo,
-  getCompanyProfileFile,
-} from '../../utils/companyProfileManager';
 import {
   copyFormattedTextToClipboard,
   copyRichEmailToClipboard,
@@ -44,7 +35,7 @@ import {
   shareFileWithNativeSheet,
 } from '../../utils/textFormatter';
 import { formatCurrency, formatDate, calculateDaysRemaining } from '../../utils/formatters';
-import { MessageOperationId, MessageTemplate, CompanySettings, Invoice } from '../../types';
+import { MessageOperationId, MessageTemplate, CompanySettings, Invoice, InvoiceMilestone } from '../../types';
 import {
   DEFAULT_MESSAGE_TEMPLATES,
   getMessageTemplates,
@@ -54,6 +45,8 @@ import {
   generateGmailComposeUrl,
 } from '../../services/templateService';
 import { generateInvoicePdfBlob } from '../../utils/pdfGenerator';
+import { getMilestoneBillingSummary, syncMilestonesWithAmountPaid } from '../../utils/invoiceMilestones';
+import { updateInvoice } from '../../services/db';
 import { Modal } from './Modal';
 import { Button } from './Button';
 import { Badge } from './Badge';
@@ -76,6 +69,7 @@ export interface SendMessageModalProps {
   allowAttachInvoice?: boolean;
   clientInvoices?: Invoice[];
   clientServices?: any[];
+  onInvoiceUpdated?: () => Promise<void> | void;
 }
 
 interface AttachedInvoiceFile {
@@ -102,6 +96,7 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
   allowAttachInvoice = true,
   clientInvoices,
   clientServices,
+  onInvoiceUpdated,
 }) => {
   const [currentOpId, setCurrentOpId] = useState<MessageOperationId>(initialOperationId);
   const [activeTab, setActiveTab] = useState<'whatsapp' | 'email'>(lockedChannel || initialTab || 'whatsapp');
@@ -112,6 +107,9 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
   // Selected invoice and service for rich variable injection
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | undefined>(
     invoice || (clientInvoices && clientInvoices.length > 0 ? clientInvoices[0] : undefined)
+  );
+  const [localMilestones, setLocalMilestones] = useState<InvoiceMilestone[] | undefined>(
+    (invoice || (clientInvoices && clientInvoices.length > 0 ? clientInvoices[0] : undefined))?.milestones
   );
   const [selectedService, setSelectedService] = useState<any | undefined>(
     clientServices && clientServices.length > 0 ? clientServices[0] : undefined
@@ -132,11 +130,6 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
   const [showEmailPreview, setShowEmailPreview] = useState(false);
   const emailBodyRef = useRef<HTMLTextAreaElement>(null);
   const whatsappTextRef = useRef<HTMLTextAreaElement>(null);
-
-  // Company Profile Attachment state
-  const [companyProfile, setCompanyProfile] = useState<CompanyProfileInfo>(() => getActiveCompanyProfile());
-  const [attachCompanyProfile, setAttachCompanyProfile] = useState<boolean>(true);
-  const profileFileInputRef = useRef<HTMLInputElement>(null);
 
   // Excluded templates per user preference (prospect follow-up and meeting were removed)
   const excludedTemplateIds = useMemo(() => new Set<string>(['prospect_followup', 'prospect_meeting']), []);
@@ -171,19 +164,8 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
     return groups.filter((g) => g.templates.length > 0);
   }, [activeTemplateList]);
 
-  // Sync attachCompanyProfile when template or operation changes
-  useEffect(() => {
-    const tpl = templates[currentOpId] || DEFAULT_MESSAGE_TEMPLATES[currentOpId];
-    if (tpl && typeof tpl.autoAttachCompanyProfile === 'boolean') {
-      setAttachCompanyProfile(tpl.autoAttachCompanyProfile);
-    } else {
-      setAttachCompanyProfile(currentOpId === 'prospect_welcome');
-    }
-  }, [currentOpId, templates]);
-
   useEffect(() => {
     if (isOpen) {
-      setCompanyProfile(getActiveCompanyProfile());
       if (initialOperationId) {
         setCurrentOpId(initialOperationId);
       }
@@ -202,29 +184,6 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
       }
     }
   }, [isOpen, initialOperationId, initialTab, lockedChannel, invoice, clientInvoices, clientServices]);
-
-  const handleUploadCompanyProfile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
-      alert('Please select a valid PDF file for the Company Profile.');
-      return;
-    }
-    try {
-      const updated = await saveCustomCompanyProfile(file);
-      setCompanyProfile(updated);
-      setAttachCompanyProfile(true);
-    } catch (err) {
-      console.error('Failed to save custom company profile', err);
-    } finally {
-      if (e.target) e.target.value = '';
-    }
-  };
-
-  const handleResetCompanyProfile = () => {
-    const restored = resetCompanyProfileToDefault();
-    setCompanyProfile(restored);
-  };
 
   const handleToggleBold = (channel: 'whatsapp' | 'email') => {
     const inputRef = channel === 'whatsapp' ? whatsappTextRef.current : emailBodyRef.current;
@@ -267,16 +226,52 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
     }
   };
 
-  // Initialize or re-attach when modal opens, invoice changes, or operation changes to invoice template
+  const baseInv = selectedInvoice || invoice;
+
+  useEffect(() => {
+    if (baseInv?.milestones && baseInv.milestones.length > 0) {
+      setLocalMilestones(
+        syncMilestonesWithAmountPaid(baseInv.milestones, baseInv.amountPaid || 0)
+      );
+    } else {
+      setLocalMilestones(undefined);
+    }
+  }, [baseInv?.id, baseInv?.milestones, baseInv?.amountPaid, isOpen]);
+
+  const currentInv: Invoice | undefined = useMemo(() => {
+    if (!baseInv) return undefined;
+    return localMilestones ? { ...baseInv, milestones: localMilestones } : baseInv;
+  }, [baseInv, localMilestones]);
+
+  // Initialize or re-attach when modal opens, invoice changes, milestones change, or operation changes to invoice template
   useEffect(() => {
     const isInvoiceOp = currentOpId.startsWith('invoice_') || currentOpId === 'payment_receipt';
-    const inv = selectedInvoice || invoice;
-    if (isOpen && inv && isInvoiceOp && allowAttachInvoice !== false) {
-      autoAttachCrmInvoice(inv);
+    if (isOpen && currentInv && isInvoiceOp && allowAttachInvoice !== false) {
+      autoAttachCrmInvoice(currentInv);
     } else if (!isOpen) {
       setAttachedFile(null);
     }
-  }, [isOpen, selectedInvoice, invoice, currentOpId, allowAttachInvoice]);
+  }, [isOpen, currentInv, currentOpId, allowAttachInvoice]);
+
+  const handleToggleMilestoneInModal = async (milestoneId: string) => {
+    if (!currentInv || !localMilestones) return;
+    const next = localMilestones.map((m) =>
+      m.id === milestoneId && m.status !== 'paid' ? { ...m, selected: !m.selected } : m
+    );
+    const hasAnySelectedDue = next.some((m) => m.status !== 'paid' && m.selected);
+    if (!hasAnySelectedDue) {
+      return;
+    }
+    setLocalMilestones(next);
+    try {
+      await updateInvoice(currentInv.id, { milestones: next });
+      if (onInvoiceUpdated) {
+        await onInvoiceUpdated();
+      }
+    } catch (err) {
+      console.warn('Could not persist milestone selection from message modal:', err);
+    }
+  };
 
   const handleManualFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -304,14 +299,28 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
   };
 
   // Compute rich merged data with support for prospects, clients, invoices, and services
-  const currentInv = selectedInvoice || invoice;
   const currentSrv = selectedService || (clientServices && clientServices.length > 0 ? clientServices[0] : undefined);
   const daysOver = currentInv ? Math.max(0, -calculateDaysRemaining(currentInv.dueDate)) : 0;
   const daysRemaining = currentSrv
     ? calculateDaysRemaining(currentSrv.nextRenewalDate || currentSrv.renewalDate || currentSrv.nextBillingDate)
     : 0;
 
+  const milestoneSummary = useMemo(
+    () => (currentInv ? getMilestoneBillingSummary(currentInv) : null),
+    [currentInv]
+  );
+
   const enrichedData: Record<string, any> = useMemo(() => {
+    const baseRemaining = currentInv
+      ? currentInv.balanceDue ?? currentInv.total - (currentInv.amountPaid || 0)
+      : 0;
+    const formattedBalanceDue =
+      milestoneSummary && milestoneSummary.isPartialMilestoneRequest
+        ? `${formatCurrency(milestoneSummary.currentDueAmount)} (${milestoneSummary.selectedLabel}; Remaining: ${formatCurrency(
+            milestoneSummary.remainingAfterCurrent
+          )})`
+        : formatCurrency(baseRemaining);
+
     return {
       ...data,
       prospect_name: data.prospect_name || recipientName,
@@ -323,9 +332,7 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
             invoice_number: currentInv.invoiceNumber,
             total_amount: formatCurrency(currentInv.total),
             amount_paid: formatCurrency(currentInv.amountPaid || 0),
-            balance_due: formatCurrency(
-              currentInv.balanceDue ?? (currentInv.total - (currentInv.amountPaid || 0))
-            ),
+            balance_due: formattedBalanceDue,
             due_date: formatDate(currentInv.dueDate),
             issue_date: formatDate(currentInv.issueDate),
             items_summary:
@@ -387,100 +394,6 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
   }, [currentOpId, templates, enrichedData]);
 
   const activeTemplate = templates[currentOpId] || DEFAULT_MESSAGE_TEMPLATES[currentOpId];
-
-  const renderCompanyProfileCard = () => (
-    <div className="p-3 bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl space-y-2.5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <label className="flex items-center gap-2 cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={attachCompanyProfile}
-            onChange={(e) => setAttachCompanyProfile(e.target.checked)}
-            className="w-4 h-4 text-[#2563EB] rounded border-gray-300 focus:ring-[#2563EB]"
-          />
-          <div className="flex items-center gap-1.5 font-bold text-[#0F172A] text-xs">
-            <Building2 className="w-3.5 h-3.5 text-[#2563EB]" />
-            <span>Attach Company Profile PDF</span>
-          </div>
-        </label>
-
-        <Badge variant={attachCompanyProfile ? (companyProfile.isCustom ? 'info' : 'success') : 'neutral'} size="sm">
-          {attachCompanyProfile
-            ? (companyProfile.isCustom ? 'Custom Profile Active' : 'WebTechnoz Profile Active')
-            : 'Not Attached'}
-        </Badge>
-      </div>
-
-      {attachCompanyProfile ? (
-        <div className="p-2.5 bg-white border border-[#E2E8F0] rounded-lg flex items-center justify-between gap-3 shadow-2xs">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#FEE2E2] flex items-center justify-center text-[#EF4444] shrink-0 font-bold">
-              <FileText className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="font-semibold text-[#0F172A] truncate text-xs" title={companyProfile.fileName}>
-                {companyProfile.fileName}
-              </p>
-              <p className="text-[10px] text-[#64748B]">
-                {companyProfile.pageCount} Pages • {companyProfile.fileSizeFormatted} • Official Agency Document
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            {/* Hidden file input */}
-            <input
-              ref={profileFileInputRef}
-              type="file"
-              accept=".pdf,application/pdf"
-              className="hidden"
-              onChange={handleUploadCompanyProfile}
-            />
-
-            <button
-              type="button"
-              onClick={() => downloadCompanyProfilePdf()}
-              className="px-2 py-1 text-[11px] font-semibold text-[#2563EB] hover:bg-[#EFF6FF] rounded flex items-center gap-1 cursor-pointer transition-colors"
-              title="Preview / Download file"
-            >
-              <Download className="w-3 h-3" /> Preview
-            </button>
-
-            <button
-              type="button"
-              onClick={() => profileFileInputRef.current?.click()}
-              className="px-2 py-1 text-[11px] font-semibold text-[#475569] hover:bg-[#F1F5F9] border border-[#CBD5E1] rounded flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
-              title="Change to another company profile PDF"
-            >
-              Change PDF
-            </button>
-
-            {companyProfile.isCustom && (
-              <button
-                type="button"
-                onClick={handleResetCompanyProfile}
-                className="px-2 py-1 text-[10px] text-[#B45309] hover:bg-[#FEF3C7] rounded cursor-pointer"
-                title="Reset to default WebTechnoz profile"
-              >
-                Reset
-              </button>
-            )}
-          </div>
-        </div>
-      ) : (
-        <p className="text-[11px] text-[#64748B]">
-          Company profile will not be attached. Check the box above to automatically include the company profile with this message.
-        </p>
-      )}
-
-      {attachCompanyProfile && (
-        <p className="text-[10px] text-[#059669] flex items-center gap-1 font-medium">
-          <Check className="w-3 h-3 shrink-0" />
-          <span>Automatically dispatched & downloaded to your browser when sending via WhatsApp or Gmail.</span>
-        </p>
-      )}
-    </div>
-  );
 
   const handleResetToTemplate = () => {
     if (!activeTemplate) return;
@@ -545,9 +458,6 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
     await copyWhatsAppTextToClipboard(draftWhatsApp);
 
     // 2. Download attached files immediately so they are in browser download shelf
-    if (attachCompanyProfile) {
-      downloadCompanyProfilePdf();
-    }
     if (attachedFile) {
       handleDownloadAttachment();
     }
@@ -570,9 +480,6 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
     if (attachedFile) {
       handleDownloadAttachment();
     }
-    if (attachCompanyProfile) {
-      downloadCompanyProfilePdf();
-    }
 
     setCopyFeedback({
       message: '✓ Gmail opened! Formatted text with bold tags copied to clipboard. Press Ctrl+V in Gmail to paste with rich bold styling, and drag the downloaded PDF file.',
@@ -589,9 +496,6 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
     if (attachedFile) {
       handleDownloadAttachment();
     }
-    if (attachCompanyProfile) {
-      downloadCompanyProfilePdf();
-    }
     const url = generateMailtoUrl(recipientEmail, draftEmailSubject, draftEmailBody);
     window.location.href = url;
   };
@@ -599,8 +503,6 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
   const handleNativeShare = async () => {
     const fileToShare = attachedFile
       ? new File([attachedFile.blob], attachedFile.name, { type: 'application/pdf' })
-      : attachCompanyProfile
-      ? await getCompanyProfileFile()
       : null;
 
     const messageText = effectiveChannel === 'whatsapp' ? formatTextForWhatsApp(draftWhatsApp) : stripFormatting(draftEmailBody);
@@ -631,8 +533,57 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
 
     return (
       <div className="p-3 bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl space-y-2.5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 font-bold text-[#0F172A] text-xs">
+        {milestoneSummary && milestoneSummary.hasMilestones && (currentOpId.startsWith('invoice_') || currentOpId === 'payment_receipt') && (
+          <div className="p-2.5 bg-white border border-[#FED7AA] rounded-lg space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-[#9A3412] uppercase tracking-wider">
+                Select Installment(s) to Request Now
+              </span>
+              <span className="text-[11px] font-bold text-[#0F172A]">
+                Payable Now: {formatCurrency(milestoneSummary.currentDueAmount)}
+                {milestoneSummary.isPartialMilestoneRequest && (
+                  <span className="text-[#64748B] font-medium">
+                    {' '}· Remaining: {formatCurrency(milestoneSummary.remainingAfterCurrent)}
+                  </span>
+                )}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {milestoneSummary.milestones.map((ms) => {
+                const isPaid = ms.status === 'paid';
+                const isChecked = !isPaid && milestoneSummary.selectedMilestones.some((s) => s.id === ms.id);
+                return (
+                  <label
+                    key={ms.id}
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
+                      isPaid
+                        ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46] opacity-75 cursor-not-allowed'
+                        : isChecked
+                        ? 'bg-[#FFF7ED] border-[#F59315] text-[#9A3412] cursor-pointer'
+                        : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569] hover:border-[#CBD5E1] cursor-pointer'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={isPaid}
+                      checked={isPaid || isChecked}
+                      onChange={() => void handleToggleMilestoneInModal(ms.id)}
+                      className="h-3.5 w-3.5 rounded text-[#F59315] focus:ring-[#F59315]"
+                    />
+                    <span>
+                      {ms.label}
+                      {ms.percentage ? ` (${ms.percentage}%)` : ''} — {formatCurrency(ms.amount)}
+                      {isPaid ? ' ✓ Paid' : ''}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 font-bold text-[#0F172A] text-sm sm:text-xs">
             <Paperclip className="w-3.5 h-3.5 text-[#2563EB]" />
             <span>Attached Invoice Document</span>
           </div>
@@ -646,52 +597,52 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
         </div>
 
         {attachedFile ? (
-          <div className="p-2.5 bg-white border border-[#E2E8F0] rounded-lg flex items-center justify-between gap-3 shadow-2xs">
+          <div className="p-2.5 bg-white border border-[#E2E8F0] rounded-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-2xs">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-lg bg-[#FEE2E2] flex items-center justify-center text-[#EF4444] shrink-0 font-bold">
                 <FileText className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <p className="font-semibold text-[#0F172A] truncate text-xs" title={attachedFile.name}>
+                <p className="font-semibold text-[#0F172A] truncate text-sm sm:text-xs" title={attachedFile.name}>
                   {attachedFile.name}
                 </p>
-                <p className="text-[10px] text-[#64748B]">
+                <p className="text-xs sm:text-[10px] text-[#64748B]">
                   {(attachedFile.size / 1024).toFixed(1)} KB • PDF Document
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={handleDownloadAttachment}
-                className="px-2 py-1 text-[11px] font-semibold text-[#2563EB] hover:bg-[#EFF6FF] rounded flex items-center gap-1 cursor-pointer transition-colors"
+                className="px-2.5 py-1.5 sm:px-2 sm:py-1 text-xs sm:text-[11px] font-semibold text-[#2563EB] hover:bg-[#EFF6FF] rounded flex items-center gap-1 cursor-pointer transition-colors min-h-[36px] sm:min-h-0"
                 title="Download / Preview file"
               >
-                <Download className="w-3 h-3" /> Preview / Download
+                <Download className="w-3.5 h-3.5 sm:w-3 sm:h-3" /> Preview / Download
               </button>
 
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="px-2 py-1 text-[11px] font-semibold text-[#475569] hover:bg-[#F1F5F9] border border-[#CBD5E1] rounded flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                className="px-2.5 py-1.5 sm:px-2 sm:py-1 text-xs sm:text-[11px] font-semibold text-[#475569] hover:bg-[#F1F5F9] border border-[#CBD5E1] rounded flex items-center gap-1 cursor-pointer transition-colors shadow-2xs min-h-[36px] sm:min-h-0"
                 title="Change / Replace with another file"
               >
-                <Upload className="w-3 h-3" /> Replace
+                <Upload className="w-3.5 h-3.5 sm:w-3 sm:h-3" /> Replace
               </button>
 
               <button
                 type="button"
                 onClick={() => setAttachedFile(null)}
-                className="p-1 text-[#EF4444] hover:bg-[#FEE2E2] rounded cursor-pointer"
+                className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1.5 sm:p-1 text-[#EF4444] hover:bg-[#FEE2E2] rounded cursor-pointer"
                 title="Remove attachment"
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
               </button>
             </div>
           </div>
         ) : (
-          <div className="p-2.5 bg-[#FFFBEB] border border-[#FDE68A] rounded-lg flex items-center justify-between text-xs text-[#92400E]">
+          <div className="p-2.5 bg-[#FFFBEB] border border-[#FDE68A] rounded-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-sm sm:text-xs text-[#92400E]">
             <span>No invoice PDF currently attached.</span>
             <div className="flex items-center gap-2">
               {currentInv && (
@@ -742,25 +693,25 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
       }
       maxWidth="2xl"
     >
-      <div className="space-y-4 text-xs">
+      <div className="space-y-4 text-sm sm:text-xs">
         {/* Top Header Information: Recipient & Operation Selector */}
         <div className="bg-[#F8FAFC] border border-[#E2E8F0] p-3 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center text-[#2563EB] shrink-0 font-bold text-xs">
               {recipientName ? recipientName.slice(0, 2).toUpperCase() : 'CL'}
             </div>
-            <div>
-              <p className="font-bold text-[#0F172A] text-sm flex items-center gap-1.5">
+            <div className="min-w-0">
+              <p className="font-bold text-[#0F172A] text-sm flex items-center gap-1.5 truncate">
                 <span>{recipientName}</span>
               </p>
-              <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#64748B] mt-0.5">
+              <div className="flex flex-wrap items-center gap-3 text-xs sm:text-[11px] text-[#64748B] mt-0.5">
                 {(!lockedChannel || lockedChannel === 'whatsapp') && recipientPhone && (
                   <span className="flex items-center gap-1">
                     <Phone className="w-3 h-3 text-[#059669]" /> {recipientPhone}
                   </span>
                 )}
                 {(!lockedChannel || lockedChannel === 'email') && recipientEmail && (
-                  <span className="flex items-center gap-1">
+                  <span className="flex items-center gap-1 break-all">
                     <Mail className="w-3 h-3 text-[#2563EB]" /> {recipientEmail}
                   </span>
                 )}
@@ -769,9 +720,9 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
           </div>
 
           {/* Prominent Template Selector - Always visible with all available templates */}
-          <div className="w-full sm:w-auto min-w-[260px] sm:max-w-xs">
+          <div className="w-full sm:w-auto min-w-0 sm:min-w-[260px] sm:max-w-xs">
             <div className="flex items-center justify-between mb-1">
-              <label className="text-[10px] font-bold text-[#475569] uppercase tracking-wider flex items-center gap-1">
+              <label className="text-xs sm:text-[10px] font-bold text-[#475569] uppercase tracking-wider flex items-center gap-1">
                 <Sparkles className="w-3 h-3 text-[#2563EB]" />
                 <span>
                   {effectiveChannel === 'whatsapp'
@@ -779,14 +730,14 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
                     : 'Email Template:'}
                 </span>
               </label>
-              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]">
+              <span className="text-xs sm:text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]">
                 {activeTemplateList.length} Templates
               </span>
             </div>
             <select
               value={currentOpId}
               onChange={(e) => setCurrentOpId(e.target.value as MessageOperationId)}
-              className="w-full px-3 py-1.5 bg-white border border-[#CBD5E1] rounded-lg text-xs font-bold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB] shadow-2xs cursor-pointer"
+              className="w-full px-3 py-2 sm:py-1.5 bg-white border border-[#CBD5E1] rounded-lg text-sm sm:text-xs font-bold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB] shadow-2xs cursor-pointer"
             >
               {groupedTemplates.map((group) => (
                 <optgroup key={group.key} label={group.label}>
@@ -809,8 +760,8 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
                 <FileText className="w-3.5 h-3.5" />
               </div>
               <div>
-                <span className="font-bold text-xs text-[#1E3A8A]">Select Invoice to Send:</span>
-                <p className="text-[10px] text-[#3B82F6]">
+                <span className="font-bold text-sm sm:text-xs text-[#1E3A8A]">Select Invoice to Send:</span>
+                <p className="text-xs sm:text-[10px] text-[#3B82F6]">
                   Autofills invoice number, amount, balance due, and automatically attaches PDF.
                 </p>
               </div>
@@ -824,7 +775,7 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
                   autoAttachCrmInvoice(inv);
                 }
               }}
-              className="px-2.5 py-1.5 bg-white border border-[#93C5FD] rounded-lg text-xs font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB] cursor-pointer"
+              className="w-full sm:w-auto px-2.5 py-2 sm:py-1.5 bg-white border border-[#93C5FD] rounded-lg text-sm sm:text-xs font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB] cursor-pointer"
             >
               {clientInvoices.map((inv) => (
                 <option key={inv.id} value={inv.id}>
@@ -869,13 +820,13 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
         )}
 
         {/* Channel Selection Tabs (or single locked channel header) */}
-        <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             {(!lockedChannel || lockedChannel === 'whatsapp') && (
               <button
                 type="button"
                 onClick={() => !lockedChannel && handleSelectTab('whatsapp')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all ${
+                className={`px-3.5 py-2 sm:py-1.5 rounded-lg text-sm sm:text-xs font-semibold flex items-center gap-2 transition-all min-h-[40px] sm:min-h-0 ${
                   lockedChannel ? 'cursor-default' : 'cursor-pointer'
                 } ${
                   effectiveChannel === 'whatsapp'
@@ -883,7 +834,7 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
                     : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9]'
                 }`}
               >
-                <WhatsAppIcon className="w-3.5 h-3.5" />
+                <WhatsAppIcon className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                 <span>WhatsApp Message</span>
               </button>
             )}
@@ -892,7 +843,7 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
               <button
                 type="button"
                 onClick={() => !lockedChannel && handleSelectTab('email')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all ${
+                className={`px-3.5 py-2 sm:py-1.5 rounded-lg text-sm sm:text-xs font-semibold flex items-center gap-2 transition-all min-h-[40px] sm:min-h-0 ${
                   lockedChannel ? 'cursor-default' : 'cursor-pointer'
                 } ${
                   effectiveChannel === 'email'
@@ -900,19 +851,19 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
                     : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9]'
                 }`}
               >
-                <GmailIcon className="w-3.5 h-3.5" />
+                <GmailIcon className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                 <span>Gmail / Email</span>
               </button>
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={handleResetToTemplate}
-              className="px-2 py-1 text-[11px] font-medium text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] rounded flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1.5 sm:px-2 sm:py-1 text-xs sm:text-[11px] font-medium text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] rounded flex items-center gap-1 cursor-pointer min-h-[36px] sm:min-h-0"
               title="Reset to default template draft"
             >
-              <RefreshCw className="w-3 h-3" /> Reset
+              <RefreshCw className="w-3.5 h-3.5 sm:w-3 sm:h-3" /> Reset
             </button>
 
             {onNavigateToSettingsTemplates && (
@@ -921,10 +872,10 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
                   onClose();
                   onNavigateToSettingsTemplates();
                 }}
-                className="px-2 py-1 text-[11px] font-medium text-[#2563EB] hover:bg-[#EFF6FF] rounded flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1.5 sm:px-2 sm:py-1 text-xs sm:text-[11px] font-medium text-[#2563EB] hover:bg-[#EFF6FF] rounded flex items-center gap-1 cursor-pointer min-h-[36px] sm:min-h-0"
                 title="Configure and customize all message templates in Settings"
               >
-                <Settings className="w-3 h-3" /> Customize Templates
+                <Settings className="w-3.5 h-3.5 sm:w-3 sm:h-3" /> Customize Templates
               </button>
             )}
           </div>
@@ -999,9 +950,6 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
 
             {/* Attached Invoice Document for WhatsApp (if applicable) */}
             {renderInvoiceAttachmentCard()}
-
-            {/* Company Profile Attachment for WhatsApp */}
-            {renderCompanyProfileCard()}
           </div>
         )}
 
@@ -1027,13 +975,13 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <div className="flex flex-wrap items-center gap-2">
                   <label className="font-semibold text-[#0F172A]">Email Body Text</label>
                   <button
                     type="button"
                     onClick={() => handleToggleBold('email')}
-                    className="px-2 py-0.5 text-xs font-bold text-[#1D4ED8] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                    className="px-2.5 py-1 sm:px-2 sm:py-0.5 text-xs font-bold text-[#1D4ED8] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
                     title="Make selected text bold in email (Ctrl+B)"
                   >
                     <Bold className="w-3.5 h-3.5" />
@@ -1042,18 +990,18 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowEmailPreview(!showEmailPreview)}
-                    className="px-2 py-0.5 text-xs font-medium text-[#475569] hover:text-[#0F172A] bg-[#F8FAFC] hover:bg-[#E2E8F0] border border-[#CBD5E1] rounded flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                    className="px-2.5 py-1 sm:px-2 sm:py-0.5 text-xs font-medium text-[#475569] hover:text-[#0F172A] bg-[#F8FAFC] hover:bg-[#E2E8F0] border border-[#CBD5E1] rounded flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>{showEmailPreview ? 'Edit Text' : 'Preview Bold Text'}</span>
                   </button>
                 </div>
-                <span className="text-[10px] text-[#64748B]">{draftEmailBody.length} characters</span>
+                <span className="text-xs sm:text-[10px] text-[#64748B]">{draftEmailBody.length} characters</span>
               </div>
 
               {showEmailPreview ? (
-                <div className="p-3 bg-[#F8FAFC] border border-[#BFDBFE] rounded-xl text-xs space-y-2 min-h-[160px]">
-                  <p className="text-[10px] font-bold text-[#2563EB] uppercase tracking-wider">
+                <div className="p-3 bg-[#F8FAFC] border border-[#BFDBFE] rounded-xl text-sm sm:text-xs space-y-2 min-h-[160px]">
+                  <p className="text-xs sm:text-[10px] font-bold text-[#2563EB] uppercase tracking-wider">
                     Formatted Rich Preview:
                   </p>
                   <div className="text-[#1E293B] leading-relaxed">
@@ -1063,17 +1011,17 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
               ) : (
                 <textarea
                   ref={emailBodyRef}
-                  rows={9}
+                  rows={8}
                   value={draftEmailBody}
                   onChange={(e) => setDraftEmailBody(e.target.value)}
                   onKeyDown={(e) => handleEditorKeyDown(e, 'email')}
-                  className="w-full p-3 bg-white border border-[#E2E8F0] rounded-xl text-xs font-mono text-[#0F172A] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-y shadow-2xs"
+                  className="w-full p-3 bg-white border border-[#E2E8F0] rounded-xl text-base sm:text-xs font-mono text-[#0F172A] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-y shadow-2xs"
                   placeholder="Type Email body..."
                 />
               )}
 
-              <p className="text-[11px] text-[#64748B] mt-1 flex items-center gap-1.5">
-                <Info className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
+              <p className="text-xs sm:text-[11px] text-[#64748B] mt-1 flex items-start gap-1.5">
+                <Info className="w-3.5 h-3.5 text-[#2563EB] shrink-0 mt-0.5" />
                 <span>
                   Tip: Highlight text and click <strong className="font-bold text-[#0F172A]">Bold</strong> or press <strong className="font-bold text-[#0F172A]">Ctrl+B</strong> (or type <code className="text-[#0F172A] font-bold bg-[#F1F5F9] px-1 py-0.5 rounded">**bold text**</code>). When copying, real bold formatting is copied to your clipboard so pressing Ctrl+V in Gmail pastes formatted bold text!
                 </span>
@@ -1082,9 +1030,6 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
 
             {/* Attached Invoice Document for Email */}
             {renderInvoiceAttachmentCard()}
-
-            {/* Company Profile Attachment for Email */}
-            {renderCompanyProfileCard()}
           </div>
         )}
 
@@ -1098,23 +1043,23 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
         />
 
         {/* Bottom Actions Bar */}
-        <div className="pt-3 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
+        <div className="pt-3 border-t border-[#E2E8F0] flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5">
           <Button
             variant="outline"
             size="sm"
             icon={copied ? <Check className="w-3.5 h-3.5 text-[#059669]" /> : <Copy className="w-3.5 h-3.5 text-[#64748B]" />}
             onClick={handleCopy}
-            className="font-semibold shadow-2xs"
+            className="w-full sm:w-auto font-semibold shadow-2xs"
           >
             {copied
               ? 'Copied to Clipboard!'
               : effectiveChannel === 'whatsapp'
-              ? 'Copy WhatsApp Text (Bold & Emojis)'
-              : 'Copy Formatted Email (Rich Bold)'}
+              ? 'Copy WhatsApp Text'
+              : 'Copy Formatted Email'}
           </Button>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <Button variant="secondary" size="sm" onClick={onClose}>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-wrap">
+            <Button variant="secondary" size="sm" onClick={onClose} className="w-full sm:w-auto">
               Close
             </Button>
 
@@ -1125,6 +1070,7 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
                 icon={<Share2 className="w-3.5 h-3.5 text-[#2563EB]" />}
                 onClick={handleNativeShare}
                 title="Share directly via native OS share sheet with PDF attached"
+                className="w-full sm:w-auto"
               >
                 Share with PDF
               </Button>
@@ -1134,7 +1080,7 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
               <Button
                 variant="primary"
                 size="sm"
-                className="bg-[#25D366] hover:bg-[#20ba5a] text-white border-transparent font-semibold shadow-xs"
+                className="w-full sm:w-auto bg-[#25D366] hover:bg-[#20ba5a] text-white border-transparent font-semibold shadow-xs"
                 icon={<WhatsAppIcon className="w-3.5 h-3.5" />}
                 onClick={handleSendWhatsApp}
                 title="Send message via WhatsApp (auto-copies text and downloads PDF)"
@@ -1148,7 +1094,7 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
                 type="button"
                 variant="primary"
                 size="sm"
-                className="bg-[#EA4335] hover:bg-[#d93025] text-white border-transparent shadow-xs font-semibold"
+                className="w-full sm:w-auto bg-[#EA4335] hover:bg-[#d93025] text-white border-transparent shadow-xs font-semibold"
                 icon={<GmailIcon className="w-3.5 h-3.5" />}
                 onClick={handleOpenGmail}
                 title="Open and compose message in Gmail web (auto-copies rich bold text and downloads PDF)"

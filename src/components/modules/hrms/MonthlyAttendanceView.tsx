@@ -33,7 +33,7 @@ interface MonthlyAttendanceViewProps {
   employees: HRMSEmployee[];
   policy: HRMSPolicy;
   holidays: Holiday[];
-  onRefresh: () => void;
+  onRefresh: () => void | Promise<void>;
   initialSubSection?: string;
 }
 
@@ -71,7 +71,7 @@ const STATUS_CONFIG: Record<
     bg: 'bg-purple-100 dark:bg-purple-950/70',
     text: 'text-purple-800 dark:text-purple-300 font-bold',
     border: 'border-purple-300 dark:border-purple-800',
-    desc: 'Present with 1.0x hourly compensation',
+    desc: 'Present with 1.5x hourly compensation',
   },
   PL: {
     label: 'PL',
@@ -152,6 +152,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
   const [correctionStatus, setCorrectionStatus] = useState<AttendanceStatus>('P');
   const [correctionReason, setCorrectionReason] = useState('');
   const [correctionOvertime, setCorrectionOvertime] = useState(0);
+  const [correctionDeductedHours, setCorrectionDeductedHours] = useState(0);
 
   // Load attendance data for selected month
   const loadMonthData = async () => {
@@ -159,17 +160,24 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
     setAttendanceList(records);
   };
 
-  // Reconcile automatic daily attendance on mount and when month changes
+  // Reconcile automatic daily attendance on mount and when month/holidays/policy change
   useEffect(() => {
+    let cancelled = false;
     const runAutomaticSync = async () => {
       try {
         await hrmsRepo.reconcileAutomaticDailyAttendance(employees, policy, holidays);
-        await loadMonthData();
+        const records = await hrmsRepo.getAttendanceByMonth(selectedMonthYear);
+        if (!cancelled) {
+          setAttendanceList(records);
+        }
       } catch (err) {
         console.error('Error during automatic attendance reconciliation:', err);
       }
     };
     runAutomaticSync();
+    return () => {
+      cancelled = true;
+    };
   }, [employees, policy, holidays, selectedMonthYear]);
 
   // Calendar calculations
@@ -230,6 +238,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
     let absentDays = 0;
     let halfDays = 0;
     let overtimeHours = 0;
+    let deductedHours = 0;
 
     attendanceList.forEach((r) => {
       if (r.date <= todayKolkata) {
@@ -249,6 +258,14 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
         if (r.overtimeHours && r.overtimeHours > 0) {
           overtimeHours += r.overtimeHours;
         }
+
+        if (
+          (r.status === 'P' || r.status === 'OT' || r.status === 'WFH' || r.status === 'OD') &&
+          r.deductedHours &&
+          r.deductedHours > 0
+        ) {
+          deductedHours += r.deductedHours;
+        }
       }
     });
 
@@ -258,6 +275,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
       absentDays,
       halfDays,
       overtimeHours,
+      deductedHours: Math.round(deductedHours * 100) / 100,
     };
   }, [attendanceList, activeEmployees, todayKolkata]);
 
@@ -305,20 +323,39 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
     setCorrectionStatus(currentStatus);
     setCorrectionReason(rec?.correctionReason || rec?.notes || '');
     setCorrectionOvertime(rec?.overtimeHours || 0);
+    setCorrectionDeductedHours(rec?.deductedHours || 0);
   };
 
-  // Calculate live hourly salary and estimated overtime pay at 1.0x rate
-  const { hourlySalary, estimatedOtPay } = useMemo(() => {
-    if (!editingCell) return { hourlySalary: 0, estimatedOtPay: 0 };
+  // Calculate live hourly salary, overtime pay, and short-hours deduction preview
+  const { standardDailyHours, hourlySalary, estimatedOtPay, estimatedDeductedPay, workedHoursPreview } = useMemo(() => {
+    const defaultDaily = policy.standardDailyHours || 9;
+    if (!editingCell) {
+      return {
+        standardDailyHours: defaultDaily,
+        hourlySalary: 0,
+        estimatedOtPay: 0,
+        estimatedDeductedPay: 0,
+        workedHoursPreview: defaultDaily,
+      };
+    }
     const emp = editingCell.employee;
     const standardDays = emp.standardWorkingDays || policy.standardMonthlyWorkingDays || 26;
     const dailyHours = emp.standardDailyHours || policy.standardDailyHours || 9;
     const monthlyHours = standardDays * dailyHours;
     const hourly = monthlyHours > 0 ? emp.monthlyBaseSalary / monthlyHours : 0;
-    // Overtime multiplier is strictly 1.0x
-    const pay = Math.round(correctionOvertime * hourly * 1.0 * 100) / 100;
-    return { hourlySalary: Math.round(hourly * 100) / 100, estimatedOtPay: pay };
-  }, [editingCell, correctionOvertime, policy]);
+    // Overtime multiplier is 1.5x of base hourly rate
+    const pay = Math.round(correctionOvertime * hourly * 1.5 * 100) / 100;
+    const clampedDeducted = Math.min(Math.max(0, correctionDeductedHours), dailyHours);
+    const deductedPay = Math.round(clampedDeducted * hourly * 100) / 100;
+    const worked = Math.max(0, Math.round((dailyHours - clampedDeducted) * 100) / 100);
+    return {
+      standardDailyHours: dailyHours,
+      hourlySalary: Math.round(hourly * 100) / 100,
+      estimatedOtPay: pay,
+      estimatedDeductedPay: deductedPay,
+      workedHoursPreview: worked,
+    };
+  }, [editingCell, correctionOvertime, correctionDeductedHours, policy]);
 
   // Save cell correction
   const handleSaveCorrection = async (e: React.FormEvent) => {
@@ -327,27 +364,43 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
 
     const { employee, dateStr, existingRecord } = editingCell;
     const prevStatus = existingRecord ? existingRecord.status : 'P';
+    const empDailyHours = employee.standardDailyHours || policy.standardDailyHours || 9;
+    const isWorkingPresentStatus =
+      correctionStatus === 'P' || correctionStatus === 'WFH' || correctionStatus === 'OD';
+    const finalDeductedHours = isWorkingPresentStatus
+      ? Math.min(Math.max(0, Math.round(correctionDeductedHours * 100) / 100), empDailyHours)
+      : 0;
+
+    const workedHours = isWorkingPresentStatus
+      ? Math.max(0, Math.round((empDailyHours - finalDeductedHours) * 100) / 100)
+      : correctionStatus === 'OT'
+      ? empDailyHours
+      : correctionStatus === 'HD'
+      ? Math.round((empDailyHours / 2) * 100) / 100
+      : 0;
+
+    const defaultNote =
+      finalDeductedHours > 0
+        ? `Reduced hours: -${finalDeductedHours}h (worked ${workedHours}h/${empDailyHours}h)`
+        : `Marked ${correctionStatus} by Admin`;
 
     const auditItem: AttendanceAuditItem = {
       editedAt: new Date().toISOString(),
       editedBy: 'Administrator',
       previousStatus: prevStatus,
       newStatus: correctionStatus,
-      reason: correctionReason || 'Manual update by administrator',
+      reason: correctionReason || (finalDeductedHours > 0 ? defaultNote : 'Manual update by administrator'),
     };
 
     const newHistory = existingRecord?.auditHistory
       ? [...existingRecord.auditHistory, auditItem]
       : [auditItem];
 
-    const workedHours =
-      correctionStatus === 'P' ||
-      correctionStatus === 'OT' ||
-      correctionStatus === 'WFH' ||
-      correctionStatus === 'OD'
-        ? (employee.standardDailyHours || policy.standardDailyHours || 9)
-        : correctionStatus === 'HD'
-        ? 4.5
+    const effectiveOt =
+      finalDeductedHours > 0
+        ? 0
+        : correctionStatus === 'OT' || correctionOvertime > 0
+        ? correctionOvertime
         : 0;
 
     const updatedRecord: AttendanceRecord = {
@@ -356,17 +409,18 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
       date: dateStr,
       status: correctionStatus,
       workedHours,
-      overtimeHours: correctionStatus === 'OT' || correctionOvertime > 0 ? correctionOvertime : 0,
-      correctionReason: correctionReason || `Marked ${correctionStatus} by Admin`,
+      overtimeHours: effectiveOt,
+      deductedHours: finalDeductedHours,
+      correctionReason: correctionReason || defaultNote,
       auditHistory: newHistory,
-      notes: correctionReason || `Admin manual mark: ${correctionStatus}`,
+      notes: correctionReason || (finalDeductedHours > 0 ? defaultNote : `Admin manual mark: ${correctionStatus}`),
       updatedAt: new Date().toISOString(),
     };
 
     // 1. Save attendance record
     await hrmsRepo.saveAttendanceRecord(updatedRecord);
 
-    // 2. Synchronize overtime record (1.0x multiplier)
+    // 2. Synchronize overtime record (1.5x multiplier)
     const otRecordId = `ot_${employee.id}_${dateStr.replace(/-/g, '')}`;
     if (correctionOvertime > 0 || correctionStatus === 'OT') {
       const otHours = correctionOvertime > 0 ? correctionOvertime : 2; // Default 2h if marked OT
@@ -374,7 +428,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
       const dailyHours = employee.standardDailyHours || policy.standardDailyHours || 9;
       const monthlyHours = standardDays * dailyHours;
       const hourly = monthlyHours > 0 ? employee.monthlyBaseSalary / monthlyHours : 0;
-      const calculatedPay = Math.round(otHours * hourly * 1.0 * 100) / 100;
+      const calculatedPay = Math.round(otHours * hourly * 1.5 * 100) / 100;
 
       await hrmsRepo.saveOvertimeRecord({
         id: otRecordId,
@@ -385,7 +439,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
         endTime: '20:30',
         breakDurationMinutes: 0,
         totalHours: otHours,
-        multiplier: 1.0, // Strictly 1.0x multiplier
+        multiplier: 1.5, // 1.5x multiplier
         compensationType: 'pay',
         calculatedPay,
         reason: correctionReason || `Overtime on ${dateStr} (${otHours}h)`,
@@ -472,7 +526,11 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
           <div className="text-xl font-bold text-emerald-700 dark:text-emerald-300 mt-1">
             {attendanceSummary.presentDays}
           </div>
-          <span className="text-[10px] text-slate-400">Recorded through today</span>
+          <span className="text-[10px] text-slate-400">
+            {attendanceSummary.deductedHours > 0
+              ? `Recorded through today · -${attendanceSummary.deductedHours}h short`
+              : 'Recorded through today'}
+          </span>
         </div>
 
         <div className="bg-white dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
@@ -502,23 +560,23 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
           <div className="text-xl font-bold text-purple-700 dark:text-purple-300 mt-1">
             {attendanceSummary.overtimeHours} hrs
           </div>
-          <span className="text-[10px] text-slate-400">1.0x hourly pay</span>
+          <span className="text-[10px] text-slate-400">1.5x hourly pay</span>
         </div>
       </div>
 
       {/* Main Controls: Month Navigation & Manage Holidays */}
       <div className="bg-white dark:bg-[#1E293B] p-3 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         {/* Month Selector */}
-        <div className="flex items-center gap-2">
-          <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg p-1 border border-slate-200 dark:border-slate-700">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg p-1 border border-slate-200 dark:border-slate-700 flex-1 sm:flex-initial justify-between">
             <button
               onClick={handlePrevMonth}
-              className="p-1.5 rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              className="min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 sm:p-1.5 flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer"
               title="Previous Month"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="px-3 text-xs font-bold text-slate-900 dark:text-white min-w-[130px] text-center">
+            <span className="px-2 sm:px-3 text-xs font-bold text-slate-900 dark:text-white min-w-[120px] sm:min-w-[130px] text-center">
               {new Date(`${selectedMonthYear}-01T12:00:00+05:30`).toLocaleString('en-US', {
                 month: 'long',
                 year: 'numeric',
@@ -526,7 +584,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
             </span>
             <button
               onClick={handleNextMonth}
-              className="p-1.5 rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              className="min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 sm:p-1.5 flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer"
               title="Next Month"
             >
               <ChevronRight className="w-4 h-4" />
@@ -536,14 +594,14 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
           <button
             type="button"
             onClick={handleCurrentMonth}
-            className="px-2.5 py-1.5 text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 cursor-pointer"
+            className="min-h-[40px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 cursor-pointer"
           >
             Current Month
           </button>
         </div>
 
         {/* Legend + Manage Holidays Button */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           {/* Quick Status Legend */}
           <div className="hidden lg:flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/50 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800">
             <span className="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500" title="Present"></span>
@@ -566,6 +624,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
             size="sm"
             icon={<Calendar className="w-4 h-4 text-blue-600" />}
             onClick={() => setIsHolidaysModalOpen(true)}
+            className="w-full sm:w-auto"
           >
             Manage Holidays
           </Button>
@@ -579,7 +638,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700">
                 {/* Frozen Left Column: Employee */}
-                <th className="py-2.5 px-3 text-left font-bold text-slate-800 dark:text-white sticky left-0 z-20 bg-slate-50 dark:bg-slate-800 border-r border-[#E2E8F0] dark:border-[#334155] min-w-[170px] shadow-2xs">
+                <th className="py-2.5 px-2.5 sm:px-3 text-left font-bold text-slate-800 dark:text-white sticky left-0 z-20 bg-slate-50 dark:bg-slate-800 border-r border-[#E2E8F0] dark:border-[#334155] min-w-[130px] sm:min-w-[170px] shadow-2xs">
                   Employee Name
                 </th>
 
@@ -587,7 +646,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                 {monthDates.map((d) => (
                   <th
                     key={d.dateStr}
-                    className={`py-2 px-1 font-semibold min-w-[34px] border-r border-slate-200 dark:border-slate-800 ${
+                    className={`py-2 px-1 font-semibold min-w-[38px] sm:min-w-[34px] border-r border-slate-200 dark:border-slate-800 ${
                       d.isToday
                         ? 'bg-blue-50/80 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 ring-1 ring-inset ring-blue-400 font-bold'
                         : d.dayOfWeek === 0
@@ -633,6 +692,12 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                   OT (h)
                 </th>
                 <th
+                  className="py-2.5 px-2 text-center font-bold text-rose-700 dark:text-rose-400 min-w-[44px]"
+                  title="Deducted / Short Hours"
+                >
+                  -Hrs
+                </th>
+                <th
                   className="py-2.5 px-2 text-center font-bold text-slate-600 dark:text-slate-400 min-w-[36px]"
                   title="Weekly Offs"
                 >
@@ -650,7 +715,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
               {activeEmployees.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={monthDates.length + 7}
+                    colSpan={monthDates.length + 8}
                     className="py-12 text-center text-xs text-slate-400"
                   >
                     No active employees found. Add employees in the Employee Directory tab.
@@ -662,6 +727,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                   let aTotal = 0;
                   let hdTotal = 0;
                   let otHoursTotal = 0;
+                  let deductedHoursTotal = 0;
                   let woTotal = 0;
                   let phTotal = 0;
 
@@ -688,8 +754,17 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                       if (rec.overtimeHours && rec.overtimeHours > 0) {
                         otHoursTotal += rec.overtimeHours;
                       }
+
+                      if (
+                        (rec.status === 'P' || rec.status === 'OT' || rec.status === 'WFH' || rec.status === 'OD') &&
+                        rec.deductedHours &&
+                        rec.deductedHours > 0
+                      ) {
+                        deductedHoursTotal += rec.deductedHours;
+                      }
                     }
                   });
+                  deductedHoursTotal = Math.round(deductedHoursTotal * 100) / 100;
 
                   return (
                     <tr
@@ -697,8 +772,8 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                       className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors"
                     >
                       {/* Frozen Employee Name Column */}
-                      <td className="py-2.5 px-3 text-left sticky left-0 z-10 bg-white dark:bg-[#1E293B] border-r border-[#E2E8F0] dark:border-[#334155] shadow-xs">
-                        <div className="font-bold text-[#0F172A] dark:text-white truncate max-w-[160px]">
+                      <td className="py-2.5 px-2.5 sm:px-3 text-left sticky left-0 z-10 bg-white dark:bg-[#1E293B] border-r border-[#E2E8F0] dark:border-[#334155] shadow-xs">
+                        <div className="font-bold text-[#0F172A] dark:text-white truncate max-w-[115px] sm:max-w-[160px]">
                           {emp.fullName}
                         </div>
                         <div className="text-[10px] text-slate-500 font-mono">
@@ -729,6 +804,12 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                         const cfg = STATUS_CONFIG[status] || STATUS_CONFIG.P;
                         const hasOt = (rec && rec.overtimeHours && rec.overtimeHours > 0) || status === 'OT';
                         const otHours = rec?.overtimeHours || 0;
+                        const deductedHours =
+                          (status === 'P' || status === 'WFH' || status === 'OD' || status === 'OT') &&
+                          rec?.deductedHours &&
+                          rec.deductedHours > 0
+                            ? rec.deductedHours
+                            : 0;
 
                         return (
                           <td
@@ -737,7 +818,11 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                             className={`p-1 border-r border-slate-100 dark:border-slate-800 cursor-pointer transition-transform active:scale-95 group relative ${
                               d.isToday ? 'bg-blue-50/30 dark:bg-blue-950/20' : ''
                             }`}
-                            title={`Click to edit attendance on ${d.dateStr}`}
+                            title={
+                              deductedHours > 0
+                                ? `${d.dateStr}: ${cfg.fullText} (${rec?.workedHours ?? ''}h worked, -${deductedHours}h deducted)`
+                                : `Click to edit attendance on ${d.dateStr}`
+                            }
                           >
                             <div
                               className={`w-full py-1 rounded text-center text-[11px] transition-all flex flex-col items-center justify-center ${cfg.bg} ${cfg.text} border ${cfg.border} hover:shadow-xs`}
@@ -746,6 +831,11 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                               {hasOt && otHours > 0 && (
                                 <span className="text-[9px] font-black text-purple-700 dark:text-purple-300 leading-none">
                                   +{otHours}h
+                                </span>
+                              )}
+                              {deductedHours > 0 && (
+                                <span className="text-[9px] font-black text-rose-700 dark:text-rose-300 leading-none">
+                                  -{deductedHours}h
                                 </span>
                               )}
                             </div>
@@ -766,6 +856,9 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                       <td className="py-2 px-1 text-center font-bold text-purple-700 dark:text-purple-400 bg-purple-50/30 dark:bg-purple-950/20">
                         {otHoursTotal > 0 ? `${otHoursTotal}h` : '0'}
                       </td>
+                      <td className="py-2 px-1 text-center font-bold text-rose-700 dark:text-rose-400 bg-rose-50/30 dark:bg-rose-950/20">
+                        {deductedHoursTotal > 0 ? `-${deductedHoursTotal}h` : '0'}
+                      </td>
                       <td className="py-2 px-1 text-center font-bold text-slate-600 dark:text-slate-400">
                         {woTotal}
                       </td>
@@ -783,10 +876,10 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
 
       {/* 2.3 Inline Attendance Editing Modal / Popover */}
       {editingCell && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-2xs overflow-y-auto">
-          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-2xl shadow-xl w-full max-w-lg overflow-hidden animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-2xs overflow-y-auto">
+          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-2xl shadow-xl w-full max-w-lg my-4 overflow-hidden animate-in fade-in duration-200">
             {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between bg-slate-50 dark:bg-slate-800/50">
+            <div className="px-4 sm:px-6 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/50">
               <div>
                 <h3 className="font-bold text-sm text-[#0F172A] dark:text-white">
                   Update Attendance · {editingCell.employee.fullName}
@@ -803,13 +896,13 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
               <button
                 type="button"
                 onClick={() => setEditingCell(null)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveCorrection} className="p-6 space-y-4 text-xs">
+            <form onSubmit={handleSaveCorrection} className="p-4 sm:p-6 space-y-4 text-sm sm:text-xs max-h-[80dvh] overflow-y-auto">
               {/* Primary Status Cards */}
               <div>
                 <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-2">
@@ -842,6 +935,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                     onClick={() => {
                       setCorrectionStatus('A');
                       setCorrectionOvertime(0);
+                      setCorrectionDeductedHours(0);
                     }}
                     className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
                       correctionStatus === 'A'
@@ -865,6 +959,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                     onClick={() => {
                       setCorrectionStatus('HD');
                       setCorrectionOvertime(0);
+                      setCorrectionDeductedHours(0);
                     }}
                     className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
                       correctionStatus === 'HD'
@@ -887,6 +982,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                     type="button"
                     onClick={() => {
                       setCorrectionStatus('OT');
+                      setCorrectionDeductedHours(0);
                       if (correctionOvertime === 0) setCorrectionOvertime(2);
                     }}
                     className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
@@ -902,7 +998,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                       {correctionStatus === 'OT' && <Check className="w-4 h-4 text-purple-600" />}
                     </div>
                     <span className="font-bold text-xs mt-1">Overtime</span>
-                    <span className="text-[10px] text-slate-500">Present + 1.0x OT Pay</span>
+                    <span className="text-[10px] text-slate-500">Present + 1.5x OT Pay</span>
                   </button>
 
                   {/* Weekly Off (WO) */}
@@ -911,6 +1007,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                     onClick={() => {
                       setCorrectionStatus('WO');
                       setCorrectionOvertime(0);
+                      setCorrectionDeductedHours(0);
                     }}
                     className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
                       correctionStatus === 'WO'
@@ -934,6 +1031,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                     onClick={() => {
                       setCorrectionStatus('PH');
                       setCorrectionOvertime(0);
+                      setCorrectionDeductedHours(0);
                     }}
                     className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
                       correctionStatus === 'PH'
@@ -953,13 +1051,85 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                 </div>
               </div>
 
+              {/* Optional Reduce Working Hours / Deduct Hours (Shown for Present / WFH / OD) */}
+              {(correctionStatus === 'P' || correctionStatus === 'WFH' || correctionStatus === 'OD') && (
+                <div className="p-4 bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/80 rounded-xl space-y-2.5 animate-in fade-in">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-bold text-rose-950 dark:text-rose-200 text-xs">
+                      <Clock className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                      <span>Deduct Hours (Optional Short Day)</span>
+                    </div>
+                    <div className="text-right">
+                      {correctionDeductedHours > 0 ? (
+                        <span className="text-xs font-bold text-rose-700 dark:text-rose-300 bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-rose-200 dark:border-rose-700">
+                          Worked {workedHoursPreview}h · -₹{estimatedDeductedPay.toFixed(2)}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
+                          Full Day ({standardDailyHours}h · ₹0 deduction)
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    Standard shift: <strong>{standardDailyHours} hrs/day</strong> · Hourly rate:{' '}
+                    <strong>₹{hourlySalary.toFixed(2)}/hr</strong>. Optionally enter hours to deduct if the employee worked fewer hours.
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    {[0, 1, 2, 3, 4]
+                      .filter((h) => h < standardDailyHours)
+                      .map((h) => (
+                        <button
+                          key={h}
+                          type="button"
+                          onClick={() => {
+                            setCorrectionDeductedHours(h);
+                            if (h > 0) setCorrectionOvertime(0);
+                          }}
+                          className={`min-h-[38px] sm:min-h-0 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                            correctionDeductedHours === h
+                              ? h === 0
+                                ? 'bg-slate-700 text-white shadow-2xs font-bold'
+                                : 'bg-rose-600 text-white shadow-2xs font-bold'
+                              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {h === 0 ? '0h (Full)' : `-${h}h`}
+                        </button>
+                      ))}
+
+                    <div className="flex items-center gap-1 ml-auto">
+                      <span className="text-[11px] text-slate-500 font-medium">Deduct:</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max={standardDailyHours}
+                        step="0.5"
+                        value={correctionDeductedHours || ''}
+                        placeholder="0"
+                        onChange={(e) => {
+                          const raw = parseFloat(e.target.value);
+                          const next = Number.isNaN(raw) ? 0 : Math.min(Math.max(0, raw), standardDailyHours);
+                          setCorrectionDeductedHours(next);
+                          if (next > 0) setCorrectionOvertime(0);
+                        }}
+                        className="w-16 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg px-2 py-1 text-sm sm:text-xs text-center font-bold text-[#0F172A] dark:text-white"
+                      />
+                      <span className="text-[11px] text-slate-500">hrs</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Overtime Section (Shown if Overtime status is selected or hours > 0) */}
               {(correctionStatus === 'OT' || correctionOvertime > 0) && (
                 <div className="p-4 bg-purple-50/80 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 rounded-xl space-y-2.5 animate-in fade-in">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 font-bold text-purple-950 dark:text-purple-200 text-xs">
                       <Hourglass className="w-4 h-4 text-purple-600" />
-                      <span>Overtime Hours (1.0x Rate)</span>
+                      <span>Overtime Hours (1.5x Rate)</span>
                     </div>
                     <div className="text-right">
                       <span className="text-xs font-bold text-purple-700 dark:text-purple-300 bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-purple-200 dark:border-purple-700">
@@ -969,7 +1139,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                   </div>
 
                   <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                    Hourly rate: <strong>₹{hourlySalary.toFixed(2)}/hr</strong> (Monthly Base Salary ÷ Monthly Standard Working Hours). Overtime adds additional 1.0x pay.
+                    Hourly rate: <strong>₹{hourlySalary.toFixed(2)}/hr</strong> (Monthly Base Salary ÷ Monthly Standard Working Hours). Overtime adds 1.5x hourly pay.
                   </p>
 
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
@@ -978,7 +1148,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                         key={h}
                         type="button"
                         onClick={() => setCorrectionOvertime(h)}
-                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        className={`min-h-[38px] sm:min-h-0 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                           correctionOvertime === h
                             ? 'bg-purple-600 text-white shadow-2xs font-bold'
                             : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100'
@@ -997,7 +1167,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                         step="0.5"
                         value={correctionOvertime}
                         onChange={(e) => setCorrectionOvertime(parseFloat(e.target.value) || 0)}
-                        className="w-16 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg px-2 py-1 text-xs text-center font-bold text-[#0F172A] dark:text-white"
+                        className="w-16 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg px-2 py-1 text-sm sm:text-xs text-center font-bold text-[#0F172A] dark:text-white"
                       />
                       <span className="text-[11px] text-slate-500">hrs</span>
                     </div>
@@ -1015,22 +1185,22 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                   value={correctionReason}
                   onChange={(e) => setCorrectionReason(e.target.value)}
                   placeholder="e.g. Approved leave, Evening release support, On duty"
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-[#0F172A] dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm sm:text-xs text-[#0F172A] dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
 
               {/* Modal Actions */}
-              <div className="flex items-center justify-between pt-3 border-t border-slate-200 dark:border-slate-700">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-700">
                 <button
                   type="button"
                   onClick={handleResetToDefault}
-                  className="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-1 cursor-pointer"
+                  className="min-h-[38px] sm:min-h-0 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-1 cursor-pointer self-start sm:self-auto"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Reset to Default</span>
                 </button>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-col-reverse sm:flex-row items-center gap-2 w-full sm:w-auto [&>button]:w-full sm:[&>button]:w-auto">
                   <Button
                     variant="outline"
                     size="sm"
@@ -1051,13 +1221,14 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
 
       {/* 3. Holiday Management Modal */}
       {isHolidaysModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-2xs overflow-y-auto">
-          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-2xl shadow-xl w-full max-w-4xl max-h-[90vh] overflow-y-auto p-6 animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-2xs overflow-y-auto">
+          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-2xl shadow-xl w-full max-w-4xl max-h-[90dvh] overflow-y-auto p-3.5 sm:p-6 animate-in fade-in duration-200">
             <HolidayCalendarView
               holidays={holidays}
               policy={policy}
               onRefresh={async () => {
-                onRefresh();
+                await onRefresh();
+                await hrmsRepo.reconcileAutomaticDailyAttendance();
                 await loadMonthData();
               }}
               onClose={() => setIsHolidaysModalOpen(false)}

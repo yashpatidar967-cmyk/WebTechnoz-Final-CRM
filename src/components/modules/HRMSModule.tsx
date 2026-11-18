@@ -42,9 +42,9 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
     }
   }, [initialSubTab]);
 
-  const loadAllHRMSData = async () => {
+  const loadAllHRMSData = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const [empList, pol, holList] = await Promise.all([
         hrmsRepo.getEmployees(),
         hrmsRepo.getPolicy(),
@@ -56,7 +56,7 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
     } catch (err) {
       console.error('Failed to load HRMS data:', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -81,14 +81,14 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
   return (
     <div className="space-y-6">
       {/* Module Header */}
-      <div className="bg-white dark:bg-[#1E293B] p-5 rounded-2xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-[#1E293B] p-4 sm:p-5 rounded-2xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-xs">
+            <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-xs shrink-0">
               <Building2 className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-[#0F172A] dark:text-white tracking-tight">
+              <h1 className="text-lg sm:text-xl font-bold text-[#0F172A] dark:text-white tracking-tight">
                 HRMS & Payroll Management
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -99,8 +99,8 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
         </div>
 
         {/* Global Persistence Badge */}
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
-          <ShieldCheck className="w-4 h-4 text-emerald-500" />
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 self-start md:self-auto">
+          <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
           <span>Standalone Mode (IndexedDB Persistent)</span>
         </div>
       </div>
@@ -109,7 +109,7 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
       <div
         role="tablist"
         aria-label="HRMS Modules"
-        className="bg-white dark:bg-[#1E293B] p-1.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs overflow-x-auto flex items-center gap-1.5 relative z-10"
+        className="bg-white dark:bg-[#1E293B] p-1.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs overflow-x-auto no-scrollbar flex items-center gap-1.5 relative z-10"
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;
@@ -128,13 +128,13 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
               role="tab"
               aria-selected={isActive}
               onClick={() => handleTabChange(tab.id)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer select-none outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              className={`min-h-[44px] flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg text-sm sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer select-none outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                 isActive
                   ? 'bg-blue-600 text-white shadow-2xs font-bold'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
-              <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-slate-500 dark:text-slate-400'}`} />
+              <Icon className={`w-4 h-4 sm:w-3.5 sm:h-3.5 ${isActive ? 'text-white' : 'text-slate-500 dark:text-slate-400'}`} />
               <span>{tab.label}</span>
             </button>
           );
@@ -147,7 +147,7 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
       ) : (
         <>
           {activeTab === 'directory' && (
-            <EmployeeDirectoryView employees={employees} onRefresh={loadAllHRMSData} />
+            <EmployeeDirectoryView employees={employees} onRefresh={() => loadAllHRMSData(true)} />
           )}
 
           {(activeTab === 'attendance' ||
@@ -159,7 +159,7 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
               employees={employees}
               policy={policy}
               holidays={holidays}
-              onRefresh={loadAllHRMSData}
+              onRefresh={() => loadAllHRMSData(true)}
             />
           )}
 
@@ -168,7 +168,7 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
               employees={employees}
               policy={policy}
               companySettings={companySettings}
-              onRefresh={loadAllHRMSData}
+              onRefresh={() => loadAllHRMSData(true)}
             />
           )}
         </>

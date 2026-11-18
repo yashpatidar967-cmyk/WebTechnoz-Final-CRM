@@ -89,22 +89,22 @@ export const SecurityLoginSettings: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-4xl text-xs">
+    <div className="space-y-6 max-w-4xl text-sm sm:text-xs">
       {/* 1. Administrator Identity Status */}
       <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-4 sm:p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-[#2563EB] flex items-center justify-center font-bold text-sm">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-[#2563EB] flex items-center justify-center font-bold text-sm shrink-0">
               <ShieldCheck className="w-5 h-5 text-[#2563EB]" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-sm font-bold text-[#0F172A]">Administrator Authentication Status</h3>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                   Active Session
                 </span>
               </div>
-              <p className="text-[#64748B] text-[11px] mt-0.5">
+              <p className="text-[#64748B] text-xs sm:text-[11px] mt-0.5 break-all">
                 Authorized identity: <strong className="text-[#0F172A]">{activeAdminEmail}</strong>
               </p>
             </div>
@@ -113,7 +113,7 @@ export const SecurityLoginSettings: React.FC = () => {
             type="button"
             variant="outline"
             onClick={logout}
-            className="text-xs text-[#DC2626] border-[#FECACA] hover:bg-[#FEF2F2] flex items-center gap-1.5 self-start sm:self-auto"
+            className="w-full sm:w-auto text-xs text-[#DC2626] border-[#FECACA] hover:bg-[#FEF2F2] flex items-center justify-center gap-1.5"
           >
             <LogOut className="w-3.5 h-3.5" />
             Sign Out
@@ -190,7 +190,7 @@ export const SecurityLoginSettings: React.FC = () => {
               type="button"
               disabled={sendingReset || resetCooldown > 0}
               onClick={handleSendResetEmail}
-              className="bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-4 py-2.5 rounded-lg font-semibold flex items-center gap-2 cursor-pointer shadow-xs transition-all text-xs"
+              className="w-full sm:w-auto bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-4 py-2.5 rounded-lg font-semibold flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-all text-xs"
             >
               {sendingReset ? (
                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -215,20 +215,20 @@ export const SecurityLoginSettings: React.FC = () => {
               <Clock className="w-4 h-4 text-[#2563EB]" />
               Session Inactivity Policy
             </h3>
-            <p className="text-[11px] text-[#64748B] mt-0.5">
+            <p className="text-xs sm:text-[11px] text-[#64748B] mt-0.5">
               Automatically locks the CRM session when no mouse or keyboard interactions are detected.
             </p>
           </div>
         </div>
 
-        <div className="max-w-xs">
+        <div className="max-w-full sm:max-w-xs">
           <label className="block font-semibold text-[#0F172A] mb-1">
             Auto-Lock Inactivity Timeout
           </label>
           <select
             value={inactivityMinutes}
             onChange={(e) => setInactivityMinutes(parseInt(e.target.value, 10))}
-            className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg text-xs font-medium focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+            className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg text-sm sm:text-xs font-medium focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
           >
             <option value={15}>15 Minutes of Inactivity</option>
             <option value={30}>30 Minutes (Recommended)</option>
@@ -248,14 +248,51 @@ export const SecurityLoginSettings: React.FC = () => {
           <button
             onClick={loadLogs}
             disabled={loadingLogs}
-            className="text-[11px] text-[#2563EB] hover:underline flex items-center gap-1 cursor-pointer font-medium"
+            className="min-h-[36px] sm:min-h-0 px-2 sm:px-0 text-xs sm:text-[11px] text-[#2563EB] hover:underline flex items-center gap-1 cursor-pointer font-medium"
           >
-            <RefreshCw className={`w-3 h-3 ${loadingLogs ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 sm:w-3 sm:h-3 ${loadingLogs ? 'animate-spin' : ''}`} />
             Refresh
           </button>
         </div>
 
-        <div className="overflow-x-auto no-scrollbar">
+        {/* Mobile Audit Cards */}
+        <div className="md:hidden space-y-2.5">
+          {auditLogs.length === 0 ? (
+            <div className="py-6 text-center text-xs text-[#64748B]">
+              No security events recorded in the current session.
+            </div>
+          ) : (
+            auditLogs.map((log) => (
+              <div key={log.id} className="p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-bold text-xs text-[#0F172A] break-words">
+                    {log.eventType.replace(/_/g, ' ').toUpperCase()}
+                  </span>
+                  <span
+                    className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                      log.status === 'success'
+                        ? 'bg-[#ECFDF5] text-[#059669]'
+                        : log.status === 'warning'
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-[#FEF2F2] text-[#DC2626]'
+                    }`}
+                  >
+                    {log.status.toUpperCase()}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#475569] font-mono">
+                  {new Date(log.timestamp).toLocaleString()}
+                </p>
+                {log.details && (
+                  <p className="text-xs text-[#64748B] break-words">{log.details}</p>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Audit Table */}
+        <div className="hidden md:block overflow-x-auto no-scrollbar">
           <table className="w-full text-left text-[11px] min-w-[500px]">
             <thead>
               <tr className="border-b border-[#E2E8F0] text-[#64748B] font-semibold">

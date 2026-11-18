@@ -331,7 +331,7 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
           <Button
             size="sm"
             onClick={() => {
@@ -341,9 +341,9 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
               setServiceCategory(defaultService || '');
               setIsUploadOpen(true);
             }}
-            className="flex items-center gap-1.5 shadow-2xs bg-blue-600 hover:bg-blue-700 text-white"
+            className="w-full sm:w-auto flex items-center justify-center gap-1.5 shadow-2xs bg-blue-600 hover:bg-blue-700 text-white"
           >
-            <Upload className="w-3.5 h-3.5" />
+            <Upload className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
             <span>Upload Document</span>
           </Button>
         </div>
@@ -351,23 +351,23 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
 
       {/* Filter / Search Bar */}
       {resources.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative flex-1 min-w-[200px]">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
+          <div className="relative flex-1 min-w-0 sm:min-w-[200px]">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Search documents by title, name, or service..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full pl-9 pr-3 py-2 sm:py-1.5 text-sm sm:text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full sm:w-auto px-3 py-2 sm:px-2.5 sm:py-1.5 text-sm sm:text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-500"
             >
               <option value="all">All Document Types</option>
               {Object.entries(CATEGORY_CONFIG).map(([key, config]) => (
@@ -381,7 +381,7 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
               <select
                 value={serviceFilter}
                 onChange={(e) => setServiceFilter(e.target.value)}
-                className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="w-full sm:w-auto px-3 py-2 sm:px-2.5 sm:py-1.5 text-sm sm:text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-500"
               >
                 <option value="all">All Services</option>
                 <option value="general">General / Account Level</option>
@@ -400,19 +400,19 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
       {loading ? (
         <div className="py-8 flex flex-col items-center justify-center text-slate-400">
           <div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mb-2" />
-          <p className="text-xs">Loading documents...</p>
+          <p className="text-sm sm:text-xs">Loading documents...</p>
         </div>
       ) : resources.length === 0 ? (
         <div className="border border-dashed border-slate-200 dark:border-slate-700 rounded-xl px-4 py-5 text-center bg-slate-50/50 dark:bg-slate-900/30">
-          <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+          <p className="text-sm sm:text-xs font-medium text-slate-600 dark:text-slate-300">
             No documents uploaded yet
           </p>
-          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+          <p className="text-xs sm:text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
             Click "Upload Document" above to attach files.
           </p>
         </div>
       ) : filteredResources.length === 0 ? (
-        <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-6 text-center bg-white dark:bg-slate-900 text-slate-500 text-xs">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-6 text-center bg-white dark:bg-slate-900 text-slate-500 text-sm sm:text-xs">
           No documents match your search or filter criteria.
         </div>
       ) : (
@@ -434,12 +434,12 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
                       </div>
                       <div className="min-w-0">
                         <h4
-                          className="text-xs font-semibold text-slate-900 dark:text-white truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors"
+                          className="text-sm sm:text-xs font-semibold text-slate-900 dark:text-white truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors"
                           title={resource.title}
                         >
                           {resource.title}
                         </h4>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                        <p className="text-xs sm:text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
                           {resource.name}
                         </p>
                       </div>
@@ -450,7 +450,7 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
                         type="button"
                         onClick={() => handleDownload(resource)}
                         title="Download File"
-                        className="p-1.5 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                        className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-2 sm:p-1.5 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                       >
                         <Download className="w-4 h-4" />
                       </button>
@@ -463,7 +463,7 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
                         }}
                         disabled={deletingId === resource.id}
                         title="Delete Document"
-                        className="p-1.5 text-slate-400 hover:text-red-600 dark:hover:text-red-400 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
+                        className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-2 sm:p-1.5 text-slate-400 hover:text-red-600 dark:hover:text-red-400 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50 cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -513,18 +513,18 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
 
       {/* Upload Modal */}
       {isUploadOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-fadeIn">
-          <div className="w-full max-w-lg bg-white dark:bg-[#1E293B] rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-                  <Upload className="w-3.5 h-3.5" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/50 backdrop-blur-xs animate-fadeIn">
+          <div className="w-full max-w-lg bg-white dark:bg-[#1E293B] rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh]">
+            <div className="flex items-center justify-between px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                  <Upload className="w-4 h-4" />
                 </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                <div className="min-w-0">
+                  <h3 className="text-base sm:text-sm font-bold text-slate-900 dark:text-white truncate">
                     Upload Resource Document
                   </h3>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs sm:text-[11px] text-slate-500 truncate">
                     Attaching to: <strong className="text-slate-700 dark:text-slate-300">{ownerName}</strong>
                   </p>
                 </div>
@@ -532,13 +532,14 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
               <button
                 type="button"
                 onClick={() => setIsUploadOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+                aria-label="Close upload modal"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveResource} className="p-5 overflow-y-auto space-y-4 text-xs">
+            <form onSubmit={handleSaveResource} className="p-4 sm:p-5 overflow-y-auto space-y-4 text-sm sm:text-xs">
               {uploadError && (
                 <div className="p-2.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800 flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
@@ -548,7 +549,7 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
 
               {/* Drag & Drop File Zone */}
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block text-sm sm:text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   File Attachment <span className="text-red-500">*</span>
                 </label>
                 <div
@@ -578,11 +579,11 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
                   {uploadFile ? (
                     <div className="flex items-center justify-center gap-2 text-emerald-700 dark:text-emerald-400">
                       <CheckCircle2 className="w-5 h-5 shrink-0" />
-                      <div className="text-left">
-                        <p className="font-semibold text-xs truncate max-w-xs">{uploadFile.name}</p>
-                        <p className="text-[10px] text-slate-500">{formatBytes(uploadFile.size)}</p>
+                      <div className="text-left min-w-0">
+                        <p className="font-semibold text-sm sm:text-xs truncate max-w-[200px] sm:max-w-xs">{uploadFile.name}</p>
+                        <p className="text-xs sm:text-[10px] text-slate-500">{formatBytes(uploadFile.size)}</p>
                       </div>
-                      <span className="text-[10px] underline ml-2 text-slate-500 hover:text-slate-700">Change</span>
+                      <span className="text-xs sm:text-[10px] underline ml-2 text-slate-500 hover:text-slate-700 shrink-0">Change</span>
                     </div>
                   ) : (
                     <div>
@@ -590,7 +591,7 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
                       <p className="font-medium text-slate-700 dark:text-slate-300">
                         Click or drag file here to upload
                       </p>
-                      <p className="text-[10px] text-slate-400 mt-0.5">
+                      <p className="text-xs sm:text-[10px] text-slate-400 mt-0.5">
                         PDF, DOCX, XLSX, Images, ZIP, Scans, etc. (Up to 10 MB)
                       </p>
                     </div>
@@ -600,7 +601,7 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
 
               {/* Document Title */}
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block text-sm sm:text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   Document Title <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -609,20 +610,20 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
                   placeholder="e.g. Website Redesign Quotation v1, SEO Audit Report"
                   value={docTitle}
                   onChange={(e) => setDocTitle(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* Category */}
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block text-sm sm:text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                     Document Category <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value as DocumentCategory)}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
                   >
                     {Object.entries(CATEGORY_CONFIG).map(([key, config]) => (
                       <option key={key} value={key}>
@@ -634,14 +635,14 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
 
                 {/* Service Tagging */}
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block text-sm sm:text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                     Associated Service
                   </label>
                   {servicesList.length > 0 ? (
                     <select
                       value={serviceCategory}
                       onChange={(e) => setServiceCategory(e.target.value)}
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
                     >
                       <option value="">General / Account Level</option>
                       {servicesList.map((s, idx) => (
@@ -656,7 +657,7 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
                       placeholder="e.g. Website Development, SEO"
                       value={serviceCategory}
                       onChange={(e) => setServiceCategory(e.target.value)}
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
                     />
                   )}
                 </div>
@@ -664,7 +665,7 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
 
               {/* Notes */}
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block text-sm sm:text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   Notes / Brief Description (Optional)
                 </label>
                 <textarea
@@ -672,17 +673,18 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
                   placeholder="e.g. Approved proposal document sent on WhatsApp, includes SEO audit breakdown."
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   onClick={() => setIsUploadOpen(false)}
                   disabled={isSubmitting}
+                  className="w-full sm:w-auto"
                 >
                   Cancel
                 </Button>
@@ -690,7 +692,7 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
                   type="submit"
                   size="sm"
                   disabled={isSubmitting || !uploadFile}
-                  className="bg-blue-600 hover:bg-blue-700 text-white min-w-[100px]"
+                  className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white min-w-[100px]"
                 >
                   {isSubmitting ? 'Uploading...' : 'Save Document'}
                 </Button>

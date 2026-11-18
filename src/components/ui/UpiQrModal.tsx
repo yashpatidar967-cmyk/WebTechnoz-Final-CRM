@@ -137,7 +137,7 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
       description={`Instant scan-to-pay collection for ${invoice.clientName}`}
       maxWidth="md"
     >
-      <div className="space-y-4 text-xs">
+      <div className="space-y-4 text-sm sm:text-xs">
         {!hasValidUpi ? (
           <div className="p-4 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] flex items-start gap-3">
             <AlertTriangle className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" />
@@ -153,7 +153,7 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
           <>
             {/* Invoice & Amount Control */}
             <div className="p-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] space-y-3">
-              <div className="flex items-center justify-between gap-2 text-[11px] text-[#64748B]">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-[11px] text-[#64748B]">
                 <span>
                   Invoice Total: <strong className="text-[#0F172A] tabular-nums">{formatCurrency(invoice.total)}</strong>
                 </span>
@@ -163,13 +163,13 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="font-semibold text-[#0F172A]">Payable QR Amount (₹ INR)</label>
+                <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
+                  <label className="font-semibold text-[#0F172A] text-sm sm:text-xs">Payable QR Amount (₹ INR)</label>
                   {defaultAmount > 0 && Number(amountInput) !== defaultAmount && (
                     <button
                       type="button"
                       onClick={() => setAmountInput(String(defaultAmount))}
-                      className="text-[11px] font-medium text-[#2563EB] hover:underline flex items-center gap-1 cursor-pointer"
+                      className="text-xs sm:text-[11px] font-medium text-[#2563EB] hover:underline flex items-center gap-1 cursor-pointer min-h-[32px]"
                     >
                       <RotateCcw className="w-3 h-3" /> Reset to balance ({formatCurrency(defaultAmount)})
                     </button>
@@ -182,10 +182,10 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
                   value={amountInput}
                   onChange={(e) => setAmountInput(e.target.value)}
                   placeholder="Enter amount in INR"
-                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg font-bold text-sm text-[#0F172A] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                  className="w-full px-3 py-2.5 sm:py-2 bg-white border border-[#E2E8F0] rounded-lg font-bold text-base sm:text-sm text-[#0F172A] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                 />
                 {!isValidAmount && (
-                  <p className="mt-1 text-[11px] font-medium text-[#DC2626]">
+                  <p className="mt-1 text-xs sm:text-[11px] font-medium text-[#DC2626]">
                     Enter an amount greater than ₹0 to generate a valid UPI payment QR.
                   </p>
                 )}
@@ -204,12 +204,12 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
                       <img
                         src={qrDataUrl}
                         alt={`UPI QR code for ${invoice.invoiceNumber}`}
-                        className="w-52 h-52 block select-none"
+                        className="w-48 h-48 sm:w-52 sm:h-52 block select-none"
                       />
                     ) : (
-                      <div className="w-52 h-52 flex flex-col items-center justify-center text-[#94A3B8] gap-2">
+                      <div className="w-48 h-48 sm:w-52 sm:h-52 flex flex-col items-center justify-center text-[#94A3B8] gap-2">
                         <QrCode className="w-8 h-8 animate-pulse" />
-                        <span className="text-[11px]">Generating QR...</span>
+                        <span className="text-xs sm:text-[11px]">Generating QR...</span>
                       </div>
                     )}
                   </div>
@@ -218,17 +218,17 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
                     <p className="text-lg font-extrabold text-[#0F172A] tabular-nums">
                       {formatCurrency(numericAmount)}
                     </p>
-                    <p className="text-xs font-medium text-[#475569]">
+                    <p className="text-sm sm:text-xs font-medium text-[#475569] break-all">
                       Paying <strong className="text-[#0F172A]">{payeeName}</strong> ·{' '}
                       <span className="font-mono text-[#0F172A]">{upiId}</span>
                     </p>
-                    <p className="text-[11px] text-[#64748B]">
+                    <p className="text-xs sm:text-[11px] text-[#64748B]">
                       Scan with GPay · PhonePe · Paytm · BHIM · Any UPI App
                     </p>
                   </div>
                 </>
               ) : (
-                <div className="w-full py-10 rounded-xl border border-dashed border-[#CBD5E1] text-[#64748B] flex flex-col items-center gap-2">
+                <div className="w-full py-10 rounded-xl border border-dashed border-[#CBD5E1] text-[#64748B] flex flex-col items-center gap-2 px-4">
                   <QrCode className="w-8 h-8 text-[#94A3B8]" />
                   <span>Enter a valid payable amount above to preview the QR code.</span>
                 </div>
@@ -236,11 +236,11 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
             </div>
 
             {copyError && (
-              <p className="text-[11px] text-center text-[#DC2626] font-medium">{copyError}</p>
+              <p className="text-xs sm:text-[11px] text-center text-[#DC2626] font-medium">{copyError}</p>
             )}
 
             {/* Quick Action Controls */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-[#E2E8F0]">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-[#E2E8F0]">
               <Button
                 type="button"
                 variant="outline"
@@ -270,25 +270,27 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
                 loading={downloading}
                 icon={<Download className="w-3.5 h-3.5" />}
                 onClick={() => void handleDownloadPng()}
-                className="col-span-2 sm:col-span-1"
               >
                 Download QR PNG
               </Button>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0]">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2 border-t border-[#E2E8F0]">
               {upiUri ? (
                 <a
                   href={upiUri}
-                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#2563EB] hover:underline"
+                  className="inline-flex items-center justify-center sm:justify-start gap-1.5 text-sm sm:text-[11px] font-semibold text-[#2563EB] hover:underline min-h-[40px] sm:min-h-0"
                 >
-                  <ExternalLink className="w-3.5 h-3.5" /> Open in UPI App
+                  <ExternalLink className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> Open in UPI App
                 </a>
               ) : (
                 <span />
               )}
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+                <Button type="button" variant="secondary" size="sm" onClick={onClose} className="w-full sm:w-auto">
+                  Close
+                </Button>
                 {onRecordPayment && invoice.status !== 'paid' && invoice.status !== 'cancelled' && isValidAmount && (
                   <Button
                     type="button"
@@ -299,13 +301,11 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
                       onClose();
                       onRecordPayment(invoice, numericAmount);
                     }}
+                    className="w-full sm:w-auto"
                   >
                     Record Payment
                   </Button>
                 )}
-                <Button type="button" variant="secondary" size="sm" onClick={onClose}>
-                  Close
-                </Button>
               </div>
             </div>
           </>

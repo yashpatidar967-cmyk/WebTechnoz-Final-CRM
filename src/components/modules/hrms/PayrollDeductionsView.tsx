@@ -388,6 +388,7 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
           <span style="color:#be123c;">Unpaid / Absent: <strong>${entry.unpaidLeaveDays + entry.absentDays}d</strong></span>
           <span>·</span>
           <span>Overtime: <strong>${entry.totalOvertimeHours}h</strong></span>
+          ${(entry.totalDeductedHours || 0) > 0 ? `<span>·</span><span style="color:#be123c;">Short Hrs: <strong>-${entry.totalDeductedHours}h</strong></span>` : ''}
         </div>
 
         <div style="margin-top:20px; display:grid; grid-template-columns:1fr 1fr; gap:16px;">
@@ -416,6 +417,11 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
             <div style="padding:12px; display:flex; flex-direction:column; gap:8px; font-size:11px;">
               <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Unpaid / LOP Deduction</span><span style="font-family:monospace; font-weight:500; color:#e11d48;">${formatINR(entry.unpaidDeduction)}</span></div>
               <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Half Day Deduction</span><span style="font-family:monospace; font-weight:500; color:#e11d48;">${formatINR(entry.halfDayDeduction)}</span></div>
+              ${
+                (entry.shortHoursDeduction || 0) > 0 || (entry.totalDeductedHours || 0) > 0
+                  ? `<div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Short Hours (${entry.totalDeductedHours || 0} hrs)</span><span style="font-family:monospace; font-weight:500; color:#e11d48;">${formatINR(entry.shortHoursDeduction || 0)}</span></div>`
+                  : ''
+              }
               ${manualDeds}
               <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Provident Fund & PT</span><span style="font-family:monospace; font-weight:500; color:#e11d48;">${formatINR(statDeds)}</span></div>
               <div style="padding-top:8px; border-top:1px solid #e2e8f0; display:flex; justify-content:space-between; font-weight:700; color:#0f172a;">
@@ -641,8 +647,8 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
       {/* Outdated Payroll Banner (If attendance/overtime changed after save) */}
       {hasOutdatedEntries && (
         <div className="p-4 bg-amber-50 border-2 border-amber-300 dark:bg-amber-950/60 dark:border-amber-700 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-900 dark:text-amber-200">
-          <div className="flex items-center gap-3">
-            <AlertTriangle className="w-6 h-6 text-amber-600 shrink-0" />
+          <div className="flex items-start sm:items-center gap-3">
+            <AlertTriangle className="w-6 h-6 text-amber-600 shrink-0 mt-0.5 sm:mt-0" />
             <div>
               <h4 className="font-bold text-xs uppercase tracking-wide">
                 Saved Payroll Outdated By Recent Attendance or Overtime Changes
@@ -656,6 +662,7 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
           <Button
             variant="primary"
             size="sm"
+            className="w-full sm:w-auto shrink-0"
             icon={<RotateCcw className="w-3.5 h-3.5" />}
             onClick={handleCalculateOrRecalculatePayroll}
           >
@@ -666,12 +673,16 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
 
       {/* Status Alert Banner */}
       {statusMessage && (
-        <div className="p-3 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/60 dark:border-emerald-800 dark:text-emerald-300 flex items-center justify-between text-xs font-medium animate-in fade-in duration-200">
-          <div className="flex items-center gap-2">
+        <div className="p-3 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/60 dark:border-emerald-800 dark:text-emerald-300 flex items-center justify-between gap-2 text-xs font-medium animate-in fade-in duration-200">
+          <div className="flex items-center gap-2 min-w-0">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>{statusMessage}</span>
           </div>
-          <button onClick={() => setStatusMessage(null)} className="text-slate-400 hover:text-slate-600">
+          <button
+            onClick={() => setStatusMessage(null)}
+            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 shrink-0"
+            aria-label="Dismiss notification"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -680,13 +691,13 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
       {/* Main Container */}
       <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs overflow-hidden">
         {/* Navigation & Toolbar */}
-        <div className="p-4 border-b border-[#E2E8F0] dark:border-[#334155] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <div className="p-4 border-b border-[#E2E8F0] dark:border-[#334155] flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center flex-wrap gap-3 min-w-0">
             {/* View switcher */}
-            <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
+            <div className="flex overflow-x-auto no-scrollbar bg-slate-100 dark:bg-slate-800 p-1 rounded-lg max-w-full">
               <button
                 onClick={() => setActiveTab('payroll')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                className={`px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
                   activeTab === 'payroll'
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -696,7 +707,7 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
               </button>
               <button
                 onClick={() => setActiveTab('history')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                className={`px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
                   activeTab === 'history'
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -707,12 +718,13 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
             </div>
 
             {/* Month Navigator */}
-            <div className="flex items-center gap-2">
-              <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg p-1 border border-slate-200 dark:border-slate-700">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center justify-between sm:justify-start bg-slate-100 dark:bg-slate-800 rounded-lg p-1 border border-slate-200 dark:border-slate-700 w-full sm:w-auto">
                 <button
                   onClick={handlePrevMonth}
-                  className="p-1 rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition-colors"
+                  className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition-colors"
                   title="Previous Month"
+                  aria-label="Previous Month"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -724,8 +736,9 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
                 </span>
                 <button
                   onClick={handleNextMonth}
-                  className="p-1 rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition-colors"
+                  className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition-colors"
                   title="Next Month"
+                  aria-label="Next Month"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -744,7 +757,7 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
           </div>
 
           {/* Action Buttons */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 [&>button]:w-full sm:[&>button]:w-auto">
             <Button
               variant="outline"
               size="sm"
@@ -783,8 +796,93 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
         {/* Tab 1: Monthly Payroll Processing */}
         {activeTab === 'payroll' && (
           <div>
-            {/* Table */}
-            <div className="overflow-x-auto">
+            {/* Mobile Cards */}
+            <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+              {payrollEntries.length === 0 ? (
+                <div className="p-8 text-center text-slate-400">
+                  <p className="font-semibold text-sm">No payroll compiled for {selectedMonthYear}.</p>
+                  <p className="text-xs mt-1">Click "Calculate Salary" to compile from monthly attendance records.</p>
+                </div>
+              ) : (
+                payrollEntries.map((entry) => {
+                  const totalDeductions =
+                    entry.unpaidDeduction +
+                    entry.halfDayDeduction +
+                    (entry.shortHoursDeduction || 0) +
+                    entry.totalManualDeductions;
+                  return (
+                    <div key={entry.employeeId} className="p-4 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-bold text-sm text-slate-900 dark:text-white truncate">{entry.employeeName}</div>
+                          <div className="text-xs text-slate-400 font-mono">
+                            {entry.employeeId} · {entry.department}
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className="text-[10px] text-slate-400 uppercase block">Net Payable</span>
+                          <span className="font-mono font-black text-emerald-600 dark:text-emerald-400 text-base">
+                            {formatINR(entry.netPayable)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-lg text-xs">
+                        <div>
+                          <span className="text-[11px] text-slate-400 block">Base Salary</span>
+                          <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                            {formatINR(entry.monthlyBaseSalary)}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[11px] text-slate-400 block">Attendance (P / A / HD)</span>
+                          <span className="font-mono font-semibold">
+                            <span className="text-emerald-600">{entry.presentDays}</span> /{' '}
+                            <span className="text-rose-600">{entry.absentDays + entry.unpaidLeaveDays}</span> /{' '}
+                            <span className="text-amber-600">{entry.halfDays}</span>
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[11px] text-slate-400 block">Overtime ({entry.totalOvertimeHours}h)</span>
+                          <span className="font-mono font-semibold text-purple-600 dark:text-purple-400">
+                            +{formatINR(entry.overtimePay)}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[11px] text-slate-400 block">
+                            Deductions{(entry.totalDeductedHours || 0) > 0 ? ` (-${entry.totalDeductedHours}h)` : ''}
+                          </span>
+                          <span className="font-mono font-semibold text-rose-600 dark:text-rose-400">
+                            {totalDeductions > 0 ? `-${formatINR(totalDeductions)}` : '₹0'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 [&>button]:flex-1">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setBreakdownEntry(entry)}
+                        >
+                          Breakdown
+                        </Button>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          icon={<FileText className="w-3.5 h-3.5" />}
+                          onClick={() => handleOpenSalarySlip(entry)}
+                        >
+                          Generate Slip
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 font-semibold">
                   <tr>
@@ -811,7 +909,11 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
                     </tr>
                   ) : (
                     payrollEntries.map((entry) => {
-                      const totalDeductions = entry.unpaidDeduction + entry.halfDayDeduction + entry.totalManualDeductions;
+                      const totalDeductions =
+                        entry.unpaidDeduction +
+                        entry.halfDayDeduction +
+                        (entry.shortHoursDeduction || 0) +
+                        entry.totalManualDeductions;
 
                       return (
                         <tr
@@ -851,7 +953,7 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
                             {entry.totalOvertimeHours > 0 ? `${entry.totalOvertimeHours}h` : '0h'}
                           </td>
 
-                          {/* 7. Overtime Pay (1.0x rate) */}
+                          {/* 7. Overtime Pay (1.5x rate) */}
                           <td className="py-3 px-3 text-right font-mono font-semibold text-purple-700 dark:text-purple-400">
                             +{formatINR(entry.overtimePay)}
                           </td>
@@ -863,7 +965,12 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
 
                           {/* 9. Deductions */}
                           <td className="py-3 px-3 text-right font-mono text-rose-600 dark:text-rose-400 font-semibold">
-                            {totalDeductions > 0 ? `-${formatINR(totalDeductions)}` : '₹0'}
+                            <div>{totalDeductions > 0 ? `-${formatINR(totalDeductions)}` : '₹0'}</div>
+                            {(entry.totalDeductedHours || 0) > 0 && (
+                              <div className="text-[10px] font-medium text-rose-500 dark:text-rose-400">
+                                incl. -{entry.totalDeductedHours}h short
+                              </div>
+                            )}
                           </td>
 
                           {/* 10. Net Payable */}
@@ -931,10 +1038,11 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
                           <span className="font-mono font-bold text-rose-600">-{formatINR(d.amount)}</span>
                           <button
                             onClick={() => handleDeleteDeduction(d.id)}
-                            className="text-slate-400 hover:text-rose-600 p-1"
+                            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 shrink-0"
                             title="Remove deduction"
+                            aria-label="Remove deduction"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
                       </div>
@@ -950,19 +1058,19 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
         {activeTab === 'history' && (
           <div>
             {/* Top Toolbar in History */}
-            <div className="p-3 bg-slate-50 dark:bg-slate-900/50 border-b border-[#E2E8F0] dark:border-[#334155] flex flex-wrap items-center justify-between gap-3">
-              <div className="relative flex-1 min-w-[220px] max-w-sm">
+            <div className="p-3 bg-slate-50 dark:bg-slate-900/50 border-b border-[#E2E8F0] dark:border-[#334155] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="relative w-full sm:flex-1 sm:max-w-sm">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   placeholder="Search by slip number, name, or EMP ID..."
                   value={historySearch}
                   onChange={(e) => setHistorySearch(e.target.value)}
-                  className="w-full pl-8 pr-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs"
+                  className="w-full pl-8 pr-3 py-2 sm:py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm sm:text-xs"
                 />
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="w-full sm:w-auto [&>button]:w-full sm:[&>button]:w-auto">
                 <Button
                   variant="outline"
                   size="sm"
@@ -978,8 +1086,73 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
               </div>
             </div>
 
-            {/* History Table */}
-            <div className="overflow-x-auto">
+            {/* Mobile History Cards */}
+            <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+              {filteredSlips.length === 0 ? (
+                <div className="p-8 text-center text-sm text-slate-400">
+                  No salary slips generated yet for {selectedMonthYear}.
+                </div>
+              ) : (
+                filteredSlips.map((slip) => (
+                  <div key={slip.id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-xs text-blue-600 dark:text-blue-400">
+                            {slip.payslipNumber}
+                          </span>
+                          <span className="font-mono font-bold bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-[10px]">
+                            v{slip.version}
+                          </span>
+                        </div>
+                        <div className="font-semibold text-sm text-slate-900 dark:text-white mt-0.5 truncate">
+                          {slip.employeeName}
+                        </div>
+                        <div className="text-xs text-slate-400 font-mono">
+                          {slip.employeeId} · {slip.monthYear}
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[11px] font-bold shrink-0 ${
+                          slip.status === 'Active'
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                            : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                        }`}
+                      >
+                        {slip.status}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <div>
+                        <span className="font-mono font-bold text-base text-emerald-600 dark:text-emerald-400 block">
+                          {formatINR(slip.snapshot.netPayable)}
+                        </span>
+                        <span className="text-[11px] text-slate-400 font-mono">
+                          Generated: {slip.generatedAt.slice(0, 10)}
+                        </span>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setActivePayslipEntry(slip.snapshot);
+                          setActiveSlipRecord(slip);
+                          setAllVersionsForActive(
+                            salarySlips.filter((s) => s.employeeId === slip.employeeId && s.monthYear === slip.monthYear)
+                          );
+                        }}
+                      >
+                        View Slip
+                      </Button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Desktop History Table */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 font-semibold">
                   <tr>
@@ -1062,22 +1235,23 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
 
       {/* Manual Deduction Modal */}
       {isDeductionModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs">
-          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-xl w-full max-w-md overflow-hidden animate-in fade-in duration-200">
-            <div className="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between">
-              <div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-2xs overflow-y-auto">
+          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-xl w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden animate-in fade-in duration-200">
+            <div className="px-4 sm:px-6 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
                 <h3 className="font-bold text-sm text-[#0F172A] dark:text-white">Add Salary Deduction / Advance Recovery</h3>
                 <p className="text-[11px] text-slate-500">Applicable for month: {selectedMonthYear}</p>
               </div>
               <button
                 onClick={() => setIsDeductionModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white shrink-0"
+                aria-label="Close modal"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveDeduction} className="p-6 space-y-4 text-xs">
+            <form onSubmit={handleSaveDeduction} className="p-4 sm:p-6 space-y-4 overflow-y-auto text-sm sm:text-xs">
               <div>
                 <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
                   Employee *
@@ -1085,7 +1259,7 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
                 <select
                   value={deductionEmpId}
                   onChange={(e) => setDeductionEmpId(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm sm:text-xs"
                   required
                 >
                   {activeEmployees.map((e) => (
@@ -1103,7 +1277,7 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
                 <select
                   value={deductionCategory}
                   onChange={(e) => setDeductionCategory(e.target.value as ManualDeductionCategory)}
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm sm:text-xs"
                 >
                   <option value="advance_salary">Advance Salary Recovery</option>
                   <option value="loan_recovery">Company Loan Repayment</option>
@@ -1113,7 +1287,7 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
                     Title / Head *
@@ -1123,7 +1297,7 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
                     value={deductionTitle}
                     onChange={(e) => setDeductionTitle(e.target.value)}
                     placeholder="e.g. Advance recovery 1/2"
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs"
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm sm:text-xs"
                     required
                   />
                 </div>
@@ -1138,7 +1312,7 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
                     value={deductionAmount || ''}
                     onChange={(e) => setDeductionAmount(parseFloat(e.target.value) || 0)}
                     placeholder="5000"
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-mono font-bold"
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm sm:text-xs font-mono font-bold"
                     required
                   />
                 </div>
@@ -1153,11 +1327,11 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
                   value={deductionReason}
                   onChange={(e) => setDeductionReason(e.target.value)}
                   placeholder="e.g. As agreed in employee advance requisition form"
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2.5 text-xs"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2.5 text-sm sm:text-xs"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-700">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-700 [&>button]:w-full sm:[&>button]:w-auto">
                 <Button variant="outline" size="sm" type="button" onClick={() => setIsDeductionModalOpen(false)}>
                   Cancel
                 </Button>
@@ -1172,10 +1346,10 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
 
       {/* Bulk Salary Slip Generation Modal */}
       {isBulkModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs">
-          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-xl w-full max-w-lg overflow-hidden animate-in fade-in duration-200">
-            <div className="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between">
-              <div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-2xs overflow-y-auto">
+          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-xl w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden animate-in fade-in duration-200">
+            <div className="px-4 sm:px-6 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
                 <h3 className="font-bold text-sm text-[#0F172A] dark:text-white">
                   Bulk Salary Slip Generation ({selectedMonthYear})
                 </h3>
@@ -1185,14 +1359,15 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
               </div>
               <button
                 onClick={() => setIsBulkModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white shrink-0"
+                aria-label="Close modal"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-6 space-y-4 text-xs">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-700">
+            <div className="p-4 sm:p-6 space-y-4 overflow-y-auto text-sm sm:text-xs">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700">
                 <span className="font-semibold text-slate-700 dark:text-slate-300">
                   Select Employees ({selectedBulkEmpIds.size} of {activeEmployees.length})
                 </span>
@@ -1205,7 +1380,7 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
                       setSelectedBulkEmpIds(new Set(activeEmployees.map((e) => e.id)));
                     }
                   }}
-                  className="text-blue-600 dark:text-blue-400 text-[11px] hover:underline"
+                  className="text-blue-600 dark:text-blue-400 text-xs sm:text-[11px] hover:underline py-1 shrink-0"
                 >
                   {selectedBulkEmpIds.size === activeEmployees.length ? 'Deselect All' : 'Select All'}
                 </button>
@@ -1221,13 +1396,13 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
                   return (
                     <label
                       key={emp.id}
-                      className={`flex items-center justify-between p-2.5 rounded-lg border cursor-pointer transition-colors ${
+                      className={`min-h-[44px] flex items-center justify-between gap-2 p-2.5 rounded-lg border cursor-pointer transition-colors ${
                         isChecked
                           ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800'
                           : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 opacity-70'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
                         <input
                           type="checkbox"
                           checked={isChecked}
@@ -1237,18 +1412,18 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
                             else newSet.delete(emp.id);
                             setSelectedBulkEmpIds(newSet);
                           }}
-                          className="rounded text-blue-600"
+                          className="w-4 h-4 rounded text-blue-600 shrink-0"
                         />
-                        <div>
-                          <span className="font-bold text-slate-900 dark:text-white">{emp.fullName}</span>
-                          <span className="text-[10px] text-slate-400 block font-mono">
+                        <div className="min-w-0">
+                          <span className="font-bold text-slate-900 dark:text-white block truncate">{emp.fullName}</span>
+                          <span className="text-[11px] sm:text-[10px] text-slate-400 block font-mono truncate">
                             {emp.id} · {emp.designation}
                           </span>
                         </div>
                       </div>
 
-                      <div className="text-right">
-                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                      <div className="text-right shrink-0">
+                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs">
                           {entry ? formatINR(entry.netPayable) : 'Not calculated'}
                         </span>
                         {isMissingAttendance && (
@@ -1263,7 +1438,7 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
               </div>
 
               {/* Footer Actions */}
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-700">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-700 [&>button]:w-full sm:[&>button]:w-auto">
                 <Button variant="outline" size="sm" onClick={() => setIsBulkModalOpen(false)}>
                   Cancel
                 </Button>
@@ -1285,33 +1460,34 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
 
       {/* Calculation Formula Breakdown Modal */}
       {breakdownEntry && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-2xs">
-          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-2xs">
+          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-2xl shadow-2xl w-full max-w-xl max-h-[92dvh] flex flex-col overflow-hidden animate-in fade-in duration-200">
             {/* Header */}
-            <div className="px-6 py-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-white/10 rounded-lg">
+            <div className="px-4 sm:px-6 py-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-2 bg-white/10 rounded-lg shrink-0">
                   <Calculator className="w-5 h-5 text-white" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h3 className="font-bold text-sm">Salary Calculation Breakdown</h3>
-                  <p className="text-[11px] text-blue-100">
+                  <p className="text-[11px] text-blue-100 truncate">
                     {breakdownEntry.employeeName} ({breakdownEntry.employeeId}) · {new Date(`${breakdownEntry.monthYear}-01`).toLocaleString('en-US', { month: 'long', year: 'numeric' })}
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setBreakdownEntry(null)}
-                className="text-white/80 hover:text-white p-1 rounded-lg hover:bg-white/10 transition-colors"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-white/80 hover:text-white rounded-lg hover:bg-white/10 transition-colors shrink-0"
+                aria-label="Close modal"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Scrollable Body */}
-            <div className="p-6 overflow-y-auto space-y-4 text-xs text-slate-700 dark:text-slate-300">
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-4 text-sm sm:text-xs text-slate-700 dark:text-slate-300">
               {/* Top Base Info */}
-              <div className="grid grid-cols-2 gap-3 p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700">
                 <div>
                   <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block">Monthly Base Salary</span>
                   <span className="text-base font-black font-mono text-slate-900 dark:text-white">{formatINR(breakdownEntry.monthlyBaseSalary)}</span>
@@ -1325,66 +1501,93 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
               {/* Step 1: Base Rates */}
               <div className="p-3.5 rounded-xl border border-blue-100 dark:border-blue-900/40 bg-blue-50/40 dark:bg-blue-950/20 space-y-2">
                 <h4 className="font-bold text-xs text-blue-900 dark:text-blue-300 flex items-center gap-1.5">
-                  <span className="w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] flex items-center justify-center font-bold">1</span>
+                  <span className="w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] flex items-center justify-center font-bold shrink-0">1</span>
                   Daily & Hourly Salary Rates
                 </h4>
-                <div className="space-y-1.5 text-[11px]">
-                  <div className="flex items-center justify-between p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/60">
+                <div className="space-y-1.5 text-xs sm:text-[11px]">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 p-2.5 sm:p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/60">
                     <div>
                       <span className="font-medium text-slate-700 dark:text-slate-200">Daily Salary</span>
-                      <span className="text-[10px] text-slate-400 block font-mono">Formula: Base Salary ({formatINR(breakdownEntry.monthlyBaseSalary)}) ÷ {breakdownEntry.calendarDays} Calendar Days</span>
+                      <span className="text-[11px] sm:text-[10px] text-slate-400 block font-mono">Formula: Base Salary ({formatINR(breakdownEntry.monthlyBaseSalary)}) ÷ {breakdownEntry.calendarDays} Calendar Days</span>
                     </div>
-                    <span className="font-mono font-bold text-slate-900 dark:text-white">
+                    <span className="font-mono font-bold text-slate-900 dark:text-white shrink-0">
                       {formatINR(Math.round((breakdownEntry.monthlyBaseSalary / Math.max(1, breakdownEntry.calendarDays)) * 100) / 100)} / day
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/60">
-                    <div>
-                      <span className="font-medium text-slate-700 dark:text-slate-200">Standard Hourly Rate</span>
-                      <span className="text-[10px] text-slate-400 block font-mono">Formula: Base Salary ÷ Standard Monthly Hours (26d × 9h = 234h)</span>
-                    </div>
-                    <span className="font-mono font-bold text-slate-900 dark:text-white">
-                      {formatINR(Math.round((breakdownEntry.monthlyBaseSalary / 234) * 100) / 100)} / hr
-                    </span>
-                  </div>
+                  {(() => {
+                    const empObj = employees.find((e) => e.id === breakdownEntry.employeeId);
+                    const stdDays = empObj?.standardWorkingDays || policy.standardMonthlyWorkingDays || 26;
+                    const stdDaily = empObj?.standardDailyHours || policy.standardDailyHours || 9;
+                    const stdMonthly = stdDays * stdDaily;
+                    const hourlyRate = stdMonthly > 0 ? breakdownEntry.monthlyBaseSalary / stdMonthly : 0;
+                    return (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 p-2.5 sm:p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/60">
+                        <div>
+                          <span className="font-medium text-slate-700 dark:text-slate-200">Standard Hourly Rate</span>
+                          <span className="text-[11px] sm:text-[10px] text-slate-400 block font-mono">
+                            Formula: Base Salary ÷ Standard Monthly Hours ({stdDays}d × {stdDaily}h = {stdMonthly}h)
+                          </span>
+                        </div>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white shrink-0">
+                          {formatINR(Math.round(hourlyRate * 100) / 100)} / hr
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 
               {/* Step 2: Attendance & Deductions */}
               <div className="p-3.5 rounded-xl border border-rose-100 dark:border-rose-900/40 bg-rose-50/40 dark:bg-rose-950/20 space-y-2">
                 <h4 className="font-bold text-xs text-rose-900 dark:text-rose-300 flex items-center gap-1.5">
-                  <span className="w-4 h-4 rounded-full bg-rose-600 text-white text-[10px] flex items-center justify-center font-bold">2</span>
+                  <span className="w-4 h-4 rounded-full bg-rose-600 text-white text-[10px] flex items-center justify-center font-bold shrink-0">2</span>
                   Attendance Deductions
                 </h4>
-                <div className="space-y-1.5 text-[11px]">
-                  <div className="flex items-center justify-between p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/60">
+                <div className="space-y-1.5 text-xs sm:text-[11px]">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 p-2.5 sm:p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/60">
                     <div>
                       <span className="font-medium text-slate-700 dark:text-slate-200">Absent Days ({breakdownEntry.absentDays + breakdownEntry.unpaidLeaveDays} days)</span>
-                      <span className="text-[10px] text-slate-400 block font-mono">Formula: {breakdownEntry.absentDays + breakdownEntry.unpaidLeaveDays} days × Daily Rate</span>
+                      <span className="text-[11px] sm:text-[10px] text-slate-400 block font-mono">Formula: {breakdownEntry.absentDays + breakdownEntry.unpaidLeaveDays} days × Daily Rate</span>
                     </div>
-                    <span className="font-mono font-bold text-rose-600">
+                    <span className="font-mono font-bold text-rose-600 shrink-0">
                       -{formatINR(breakdownEntry.unpaidDeduction)}
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/60">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 p-2.5 sm:p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/60">
                     <div>
                       <span className="font-medium text-slate-700 dark:text-slate-200">Half-Days ({breakdownEntry.halfDays} days)</span>
-                      <span className="text-[10px] text-slate-400 block font-mono">Formula: {breakdownEntry.halfDays} days × Daily Rate × 0.5</span>
+                      <span className="text-[11px] sm:text-[10px] text-slate-400 block font-mono">Formula: {breakdownEntry.halfDays} days × Daily Rate × 0.5</span>
                     </div>
-                    <span className="font-mono font-bold text-rose-600">
+                    <span className="font-mono font-bold text-rose-600 shrink-0">
                       -{formatINR(breakdownEntry.halfDayDeduction)}
                     </span>
                   </div>
 
+                  {((breakdownEntry.totalDeductedHours || 0) > 0 || (breakdownEntry.shortHoursDeduction || 0) > 0) && (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 p-2.5 sm:p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/60">
+                      <div>
+                        <span className="font-medium text-slate-700 dark:text-slate-200">
+                          Short Working Hours ({breakdownEntry.totalDeductedHours || 0} hrs deducted)
+                        </span>
+                        <span className="text-[11px] sm:text-[10px] text-slate-400 block font-mono">
+                          Formula: {breakdownEntry.totalDeductedHours || 0}h × Hourly Rate
+                        </span>
+                      </div>
+                      <span className="font-mono font-bold text-rose-600 shrink-0">
+                        -{formatINR(breakdownEntry.shortHoursDeduction || 0)}
+                      </span>
+                    </div>
+                  )}
+
                   {breakdownEntry.totalManualDeductions > 0 && (
-                    <div className="flex items-center justify-between p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/60">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 p-2.5 sm:p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/60">
                       <div>
                         <span className="font-medium text-slate-700 dark:text-slate-200">Manual / Advance Deductions</span>
-                        <span className="text-[10px] text-slate-400 block font-mono">Recorded advance recoveries / penalties</span>
+                        <span className="text-[11px] sm:text-[10px] text-slate-400 block font-mono">Recorded advance recoveries / penalties</span>
                       </div>
-                      <span className="font-mono font-bold text-rose-600">
+                      <span className="font-mono font-bold text-rose-600 shrink-0">
                         -{formatINR(breakdownEntry.totalManualDeductions)}
                       </span>
                     </div>
@@ -1395,26 +1598,28 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
               {/* Step 3: Additions & Overtime */}
               <div className="p-3.5 rounded-xl border border-purple-100 dark:border-purple-900/40 bg-purple-50/40 dark:bg-purple-950/20 space-y-2">
                 <h4 className="font-bold text-xs text-purple-900 dark:text-purple-300 flex items-center gap-1.5">
-                  <span className="w-4 h-4 rounded-full bg-purple-600 text-white text-[10px] flex items-center justify-center font-bold">3</span>
-                  Overtime & Additions (Strict 1.0x Rate)
+                  <span className="w-4 h-4 rounded-full bg-purple-600 text-white text-[10px] flex items-center justify-center font-bold shrink-0">3</span>
+                  Overtime & Additions (1.5x Rate)
                 </h4>
-                <div className="space-y-1.5 text-[11px]">
-                  <div className="flex items-center justify-between p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/60">
+                <div className="space-y-1.5 text-xs sm:text-[11px]">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 p-2.5 sm:p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/60">
                     <div>
                       <span className="font-medium text-slate-700 dark:text-slate-200">Overtime Pay ({breakdownEntry.totalOvertimeHours} hrs)</span>
-                      <span className="text-[10px] text-slate-400 block font-mono">Formula: {breakdownEntry.totalOvertimeHours}h × Hourly Rate × 1.0</span>
+                      <span className="text-[11px] sm:text-[10px] text-slate-400 block font-mono">
+                        Formula: {breakdownEntry.totalOvertimeHours}h × Hourly Rate × {employees.find((e) => e.id === breakdownEntry.employeeId)?.overtimeMultiplier || policy.defaultOvertimeMultiplier || 1.5}
+                      </span>
                     </div>
-                    <span className="font-mono font-bold text-purple-700 dark:text-purple-400">
+                    <span className="font-mono font-bold text-purple-700 dark:text-purple-400 shrink-0">
                       +{formatINR(breakdownEntry.overtimePay)}
                     </span>
                   </div>
 
                   {breakdownEntry.totalAllowances > 0 && (
-                    <div className="flex items-center justify-between p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/60">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 p-2.5 sm:p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/60">
                       <div>
                         <span className="font-medium text-slate-700 dark:text-slate-200">Explicit Allowances</span>
                       </div>
-                      <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
+                      <span className="font-mono font-bold text-slate-800 dark:text-slate-200 shrink-0">
                         +{formatINR(breakdownEntry.totalAllowances)}
                       </span>
                     </div>
@@ -1423,16 +1628,16 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
               </div>
 
               {/* Net Payable Result */}
-              <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border-2 border-emerald-300 dark:border-emerald-700 flex items-center justify-between">
+              <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border-2 border-emerald-300 dark:border-emerald-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <span className="text-[10px] font-bold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider block">
                     Final Net Payable Salary
                   </span>
-                  <span className="text-[11px] text-slate-600 dark:text-slate-400 italic">
+                  <span className="text-xs sm:text-[11px] text-slate-600 dark:text-slate-400 italic">
                     {breakdownEntry.netPayableInWords}
                   </span>
                 </div>
-                <div className="text-right">
+                <div className="sm:text-right">
                   <span className="text-2xl font-black font-mono text-emerald-700 dark:text-emerald-400">
                     {formatINR(breakdownEntry.netPayable)}
                   </span>
@@ -1441,7 +1646,7 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
             </div>
 
             {/* Modal Footer */}
-            <div className="px-6 py-3 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between shrink-0">
+            <div className="px-4 sm:px-6 py-3 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2 shrink-0 [&>button]:w-full sm:[&>button]:w-auto">
               <Button
                 variant="outline"
                 size="sm"

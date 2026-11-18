@@ -52,19 +52,19 @@ export const Modal: React.FC<ModalProps> = ({
         aria-hidden="true"
       />
       <div
-        className={`relative w-full ${maxWidthClasses[maxWidth]} bg-white dark:bg-[#1E293B] rounded-xl sm:rounded-2xl shadow-xl border border-[#E2E8F0] dark:border-[#334155] overflow-hidden z-10 flex flex-col max-h-[96vh] sm:max-h-[90vh] animate-in fade-in zoom-in-95 duration-150`}
+        className={`relative w-full ${maxWidthClasses[maxWidth]} bg-white dark:bg-[#1E293B] rounded-xl sm:rounded-2xl shadow-xl border border-[#E2E8F0] dark:border-[#334155] overflow-hidden z-10 flex flex-col max-h-[92dvh] sm:max-h-[90vh] animate-in fade-in zoom-in-95 duration-150`}
       >
         {/* Header */}
         <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between bg-white dark:bg-[#1E293B] shrink-0">
-          <div className="pr-2">
-            <h3 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-[#F8FAFC] tracking-tight">{title}</h3>
+          <div className="pr-2 min-w-0">
+            <h3 className="text-lg font-bold text-[#0F172A] dark:text-[#F8FAFC] tracking-tight leading-snug">{title}</h3>
             {description && (
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5 line-clamp-2">{description}</p>
+              <p className="text-sm sm:text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5 line-clamp-2">{description}</p>
             )}
           </div>
           <button
             onClick={onClose}
-            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] hover:bg-[#F1F5F9] dark:hover:bg-[#253247] transition-colors cursor-pointer shrink-0"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] hover:bg-[#F1F5F9] dark:hover:bg-[#253247] transition-colors cursor-pointer shrink-0"
             aria-label="Close modal"
           >
             <X className="w-5 h-5" />
@@ -72,7 +72,7 @@ export const Modal: React.FC<ModalProps> = ({
         </div>
 
         {/* Content */}
-        <div className="p-3.5 sm:p-6 overflow-y-auto space-y-4 text-[#0F172A] dark:text-[#F8FAFC]">
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-4 text-sm sm:text-base text-[#0F172A] dark:text-[#F8FAFC]">
           {children}
         </div>
       </div>

@@ -40,7 +40,7 @@ export const DEFAULT_HRMS_POLICY: HRMSPolicy = {
   standardMonthlyWorkingDays: 26,
   halfDayMultiplier: 0.5,
   holidayPayable: true,
-  defaultOvertimeMultiplier: 1.0, // 1.0x standard multiplier
+  defaultOvertimeMultiplier: 1.5, // 1.5x standard multiplier
   defaultCurrency: 'INR',
   currencySymbol: '₹',
   timezone: 'Asia/Kolkata',
@@ -114,6 +114,7 @@ class HRMSStorage {
       request.onsuccess = async () => {
         const db = request.result;
         await this.checkAndSeed(db);
+        await this.ensureOvertimeMultiplier15(db);
         resolve(db);
       };
 
@@ -152,6 +153,106 @@ class HRMSStorage {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
+  }
+
+  /**
+   * One-time migration applying 1.5x overtime multiplier across existing policies,
+   * employees, and overtime records, flagging affected saved payroll entries for recalculation.
+   */
+  private async ensureOvertimeMultiplier15(db: IDBDatabase): Promise<void> {
+    const MIGRATION_KEY = 'webtechnoz_hrms_ot_1_5_applied';
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage.getItem(MIGRATION_KEY) === '1') {
+        return;
+      }
+
+      await new Promise<void>((resolve) => {
+        const tx = db.transaction(['policies', 'employees', 'overtime', 'payroll'], 'readwrite');
+        const policyStore = tx.objectStore('policies');
+        const empStore = tx.objectStore('employees');
+        const otStore = tx.objectStore('overtime');
+        const payrollStore = tx.objectStore('payroll');
+
+        const polReq = policyStore.get('policy_default');
+        const empReq = empStore.getAll();
+        const otReq = otStore.getAll();
+        const payReq = payrollStore.getAll();
+
+        tx.oncomplete = () => {
+          try {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.setItem(MIGRATION_KEY, '1');
+            }
+          } catch {}
+          resolve();
+        };
+        tx.onerror = () => resolve();
+
+        polReq.onsuccess = () => {
+          const pol = polReq.result as HRMSPolicy | undefined;
+          if (pol && pol.defaultOvertimeMultiplier !== 1.5) {
+            policyStore.put({
+              ...pol,
+              defaultOvertimeMultiplier: 1.5,
+              updatedAt: new Date().toISOString(),
+            });
+          }
+        };
+
+        empReq.onsuccess = () => {
+          const emps = (empReq.result || []) as HRMSEmployee[];
+          const empMap = new Map<string, HRMSEmployee>();
+          emps.forEach((emp) => {
+            const updatedEmp =
+              emp.overtimeMultiplier !== 1.5
+                ? { ...emp, overtimeMultiplier: 1.5, updatedAt: new Date().toISOString() }
+                : emp;
+            empMap.set(emp.id, updatedEmp);
+            if (emp.overtimeMultiplier !== 1.5) {
+              empStore.put(updatedEmp);
+            }
+          });
+
+          otReq.onsuccess = () => {
+            const ots = (otReq.result || []) as OvertimeRecord[];
+            const pol = (polReq.result as HRMSPolicy | undefined) || DEFAULT_HRMS_POLICY;
+            ots.forEach((ot) => {
+              if (ot.multiplier !== 1.5) {
+                const emp = empMap.get(ot.employeeId);
+                const stdDays = emp?.standardWorkingDays || pol.standardMonthlyWorkingDays || 26;
+                const stdHours = emp?.standardDailyHours || pol.standardDailyHours || 9;
+                const hourly = emp && stdDays * stdHours > 0 ? emp.monthlyBaseSalary / (stdDays * stdHours) : 0;
+                const recalculatedPay =
+                  ot.compensationType === 'pay' && hourly > 0
+                    ? Math.round(ot.totalHours * hourly * 1.5 * 100) / 100
+                    : ot.calculatedPay;
+                otStore.put({
+                  ...ot,
+                  multiplier: 1.5,
+                  calculatedPay: recalculatedPay,
+                  updatedAt: new Date().toISOString(),
+                });
+              }
+            });
+          };
+        };
+
+        payReq.onsuccess = () => {
+          const entries = (payReq.result || []) as PayrollEntry[];
+          entries.forEach((entry) => {
+            if (entry.isSaved && entry.totalOvertimeHours > 0) {
+              payrollStore.put({
+                ...entry,
+                isOutdated: true,
+                updatedAt: new Date().toISOString(),
+              });
+            }
+          });
+        };
+      });
+    } catch (err) {
+      console.warn('Overtime 1.5x migration skipped:', err);
+    }
   }
 
   async clearAllOperationalData(): Promise<void> {
@@ -285,11 +386,10 @@ class HRMSStorage {
    * Automatic daily attendance reconciliation up to and including today in Asia/Kolkata.
    * Default rule: Present (P) for eligible working days.
    * Never marks future dates.
-   * Never overwrites existing/manually modified attendance records.
-   * Never marks configured weekly offs as Present (marks WO).
-   * Never marks declared company holidays as Present (marks PH).
+   * Never overwrites manually modified attendance records (auditHistory / overtimeHours / deductedHours / manual statuses).
+   * Keeps unmodified automatic records (P / WO / PH) synchronized with the latest holiday calendar and weekly off rules.
    * Only active employees receive automatic attendance.
-   * Does not mark dates before employee's joining date.
+   * Does not mark dates before employee's joining date or after relieving date.
    */
   async reconcileAutomaticDailyAttendance(
     employees?: HRMSEmployee[],
@@ -308,10 +408,18 @@ class HRMSStorage {
     const currentYear = parseInt(currentYearStr, 10);
 
     const allAttendance = await this.getAll<AttendanceRecord>('attendance');
-    const existingKeys = new Set(allAttendance.map((a) => `${a.employeeId}_${a.date}`));
+    const existingMap = new Map<string, AttendanceRecord>();
+    allAttendance.forEach((a) => {
+      existingMap.set(`${a.employeeId}_${a.date}`, a);
+    });
 
-    const paidHolidayDates = new Set(hols.filter((h) => h.paid).map((h) => h.date));
-    const missingRecords: AttendanceRecord[] = [];
+    const activePaidHolidays =
+      pol.holidayPayable === false
+        ? []
+        : hols.filter((h) => h.paid && h.enabled !== false);
+
+    const recordsToSave: AttendanceRecord[] = [];
+    const outdatedPairs = new Set<string>();
 
     for (const emp of activeEmps) {
       // Start date: employee's date of joining or Jan 1 of current year
@@ -331,50 +439,94 @@ class HRMSStorage {
           ? pol.weeklyOffDays
           : [0];
 
+      const standardDailyHours = emp.standardDailyHours || pol.standardDailyHours || 9;
+
       let curr = new Date(`${startDateStr}T12:00:00+05:30`);
       const end = new Date(`${todayKolkata}T12:00:00+05:30`);
 
       while (curr <= end) {
         const dStr = getKolkataDateString(curr);
+        if (emp.relievingDate && dStr > emp.relievingDate) {
+          curr.setDate(curr.getDate() + 1);
+          continue;
+        }
+
         const key = `${emp.id}_${dStr}`;
+        const existing = existingMap.get(key);
 
-        if (!existingKeys.has(key)) {
-          const dayOfWeek = curr.getDay(); // 0 = Sun, 1 = Mon, ..., 6 = Sat
-          const isHoliday = paidHolidayDates.has(dStr);
-          const isWeeklyOff = weeklyOffs.includes(dayOfWeek);
+        const dayOfWeek = curr.getDay(); // 0 = Sun, 1 = Mon, ..., 6 = Sat
+        const matchingHoliday = activePaidHolidays.find(
+          (h) =>
+            h.date === dStr &&
+            (!h.applicableEmployeeIds ||
+              h.applicableEmployeeIds.length === 0 ||
+              h.applicableEmployeeIds.includes(emp.id))
+        );
+        const isHoliday = Boolean(matchingHoliday);
+        const isWeeklyOff = weeklyOffs.includes(dayOfWeek);
 
-          let status: AttendanceStatus = 'P';
-          let notes = 'Automatic daily attendance';
+        let expectedStatus: AttendanceStatus = 'P';
+        let expectedNotes = 'Automatic daily attendance';
+        let expectedWorkedHours = standardDailyHours;
 
-          if (isHoliday) {
-            status = 'PH';
-            notes = 'Public/Festival Holiday';
-          } else if (isWeeklyOff) {
-            status = 'WO';
-            notes = 'Weekly Off';
-          }
+        if (isHoliday) {
+          expectedStatus = 'PH';
+          expectedNotes = matchingHoliday?.name || 'Public/Festival Holiday';
+          expectedWorkedHours = 0;
+        } else if (isWeeklyOff) {
+          expectedStatus = 'WO';
+          expectedNotes = 'Weekly Off';
+          expectedWorkedHours = 0;
+        }
 
-          missingRecords.push({
+        if (!existing) {
+          const newRec: AttendanceRecord = {
             id: key,
             employeeId: emp.id,
             date: dStr,
-            status,
-            workedHours: status === 'P' ? (emp.standardDailyHours || pol.standardDailyHours || 9) : 0,
-            notes,
+            status: expectedStatus,
+            workedHours: expectedWorkedHours,
+            notes: expectedNotes,
             updatedAt: new Date().toISOString(),
-          });
-          existingKeys.add(key);
+          };
+          recordsToSave.push(newRec);
+          existingMap.set(key, newRec);
+        } else {
+          // Only sync unmodified auto-managed default statuses (P, WO, PH)
+          const isAutoManaged =
+            (!existing.auditHistory || existing.auditHistory.length === 0) &&
+            !(existing.overtimeHours && existing.overtimeHours > 0) &&
+            !(existing.deductedHours && existing.deductedHours > 0) &&
+            (existing.status === 'P' || existing.status === 'WO' || existing.status === 'PH');
+
+          if (isAutoManaged && existing.status !== expectedStatus) {
+            const updatedRec: AttendanceRecord = {
+              ...existing,
+              status: expectedStatus,
+              workedHours: expectedWorkedHours,
+              notes: expectedNotes,
+              updatedAt: new Date().toISOString(),
+            };
+            recordsToSave.push(updatedRec);
+            existingMap.set(key, updatedRec);
+            outdatedPairs.add(`${dStr.slice(0, 7)}|${emp.id}`);
+          }
         }
 
         curr.setDate(curr.getDate() + 1);
       }
     }
 
-    if (missingRecords.length > 0) {
-      await this.saveAttendanceBatch(missingRecords);
+    if (recordsToSave.length > 0) {
+      await this.saveAttendanceBatch(recordsToSave);
     }
 
-    return missingRecords.length;
+    for (const pair of outdatedPairs) {
+      const [monthYear, employeeId] = pair.split('|');
+      await this.markPayrollOutdated(monthYear, employeeId);
+    }
+
+    return recordsToSave.length;
   }
 
   /**
@@ -521,14 +673,57 @@ class HRMSStorage {
   }
 
   async saveHoliday(holiday: Holiday): Promise<Holiday> {
+    const existing = holiday.id ? await this.getById<Holiday>('holidays', holiday.id) : null;
     if (!holiday.id) {
       holiday.id = `hol-${Date.now()}`;
     }
-    return this.putItem<Holiday>('holidays', holiday);
+    const saved = await this.putItem<Holiday>('holidays', holiday);
+
+    try {
+      await this.reconcileAutomaticDailyAttendance();
+      const monthsToOutdate = new Set<string>([saved.date.slice(0, 7)]);
+      if (existing?.date) {
+        monthsToOutdate.add(existing.date.slice(0, 7));
+      }
+      for (const monthYear of monthsToOutdate) {
+        await this.markPayrollOutdated(monthYear);
+      }
+    } catch (err) {
+      console.warn('Holiday attendance sync warning:', err);
+    }
+
+    return saved;
   }
 
   async deleteHoliday(id: string): Promise<boolean> {
-    return this.deleteItem('holidays', id);
+    const holiday = await this.getById<Holiday>('holidays', id);
+    const deleted = await this.deleteItem('holidays', id);
+
+    try {
+      if (holiday) {
+        const monthYear = holiday.date.slice(0, 7);
+        const monthAttendance = await this.getAttendanceByMonth(monthYear);
+        const autoHolidayRecords = monthAttendance.filter(
+          (rec) =>
+            rec.date === holiday.date &&
+            rec.status === 'PH' &&
+            (!rec.auditHistory || rec.auditHistory.length === 0)
+        );
+
+        for (const rec of autoHolidayRecords) {
+          await this.deleteAttendanceRecord(rec.id);
+        }
+
+        await this.reconcileAutomaticDailyAttendance();
+        await this.markPayrollOutdated(monthYear);
+      } else {
+        await this.reconcileAutomaticDailyAttendance();
+      }
+    } catch (err) {
+      console.warn('Holiday attendance cleanup warning:', err);
+    }
+
+    return deleted;
   }
 
   /* --- OVERTIME --- */
@@ -713,7 +908,13 @@ class HRMSStorage {
   async savePolicy(policy: HRMSPolicy): Promise<HRMSPolicy> {
     policy.id = 'policy_default';
     policy.updatedAt = new Date().toISOString();
-    return this.putItem<HRMSPolicy>('policies', policy);
+    const saved = await this.putItem<HRMSPolicy>('policies', policy);
+    try {
+      await this.reconcileAutomaticDailyAttendance();
+    } catch (err) {
+      console.warn('Policy attendance sync warning:', err);
+    }
+    return saved;
   }
 
   async resetHRMSDemoData(): Promise<void> {

@@ -62,7 +62,7 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
     standardDailyHours: 9,
     weeklyOffDays: [0] as number[], // Default: Sunday [0]
     overtimeEligible: true,
-    overtimeMultiplier: 1.0, // 1.0x standard
+    overtimeMultiplier: 1.5, // 1.5x standard
     paidLeaveEntitlement: 18,
     bankName: '',
     accountNumber: '',
@@ -117,7 +117,7 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
       standardDailyHours: 9,
       weeklyOffDays: [0], // Default: Sunday
       overtimeEligible: true,
-      overtimeMultiplier: 1.0,
+      overtimeMultiplier: 1.5,
       paidLeaveEntitlement: 18,
       bankName: '',
       accountNumber: '',
@@ -147,7 +147,7 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
       standardDailyHours: emp.standardDailyHours,
       weeklyOffDays: emp.weeklyOffDays && emp.weeklyOffDays.length > 0 ? emp.weeklyOffDays : [0],
       overtimeEligible: emp.overtimeEligible,
-      overtimeMultiplier: emp.overtimeMultiplier || 1.0,
+      overtimeMultiplier: emp.overtimeMultiplier || 1.5,
       paidLeaveEntitlement: emp.paidLeaveEntitlement,
       bankName: emp.bankDetails?.bankName || '',
       accountNumber: emp.bankDetails?.accountNumber || '',
@@ -179,7 +179,7 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
       standardDailyHours: Number(formData.standardDailyHours),
       weeklyOffDays: formData.weeklyOffDays && formData.weeklyOffDays.length > 0 ? formData.weeklyOffDays : [0],
       overtimeEligible: formData.overtimeEligible,
-      overtimeMultiplier: 1.0,
+      overtimeMultiplier: Number(formData.overtimeMultiplier) || 1.5,
       paidLeaveEntitlement: Number(formData.paidLeaveEntitlement),
       bankDetails: {
         bankName: formData.bankName,
@@ -268,44 +268,46 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
       </div>
 
       {/* Action and Filter Toolbar */}
-      <div className="bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3 flex-1">
+      <div className="bg-white dark:bg-[#1E293B] p-3.5 sm:p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3 flex-1">
           {/* Search */}
-          <div className="relative min-w-[220px] flex-1 max-w-sm">
+          <div className="relative min-w-0 sm:min-w-[220px] flex-1 sm:max-w-sm">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Search by ID, name, email, designation..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-[#0F172A] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full pl-9 pr-3 py-2 sm:py-1.5 text-sm sm:text-xs rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-[#0F172A] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
 
-          {/* Department Filter */}
-          <select
-            value={departmentFilter}
-            onChange={(e) => setDepartmentFilter(e.target.value)}
-            className="px-2.5 py-1.5 text-xs rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-[#0F172A] dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            {departments.map((d) => (
-              <option key={d} value={d}>
-                Dept: {d === 'ALL' ? 'All Departments' : d}
-              </option>
-            ))}
-          </select>
+          <div className="grid grid-cols-2 sm:flex items-center gap-2">
+            {/* Department Filter */}
+            <select
+              value={departmentFilter}
+              onChange={(e) => setDepartmentFilter(e.target.value)}
+              className="w-full sm:w-auto px-2.5 py-2 sm:py-1.5 text-sm sm:text-xs rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-[#0F172A] dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              {departments.map((d) => (
+                <option key={d} value={d}>
+                  Dept: {d === 'ALL' ? 'All' : d}
+                </option>
+              ))}
+            </select>
 
-          {/* Status Filter */}
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as any)}
-            className="px-2.5 py-1.5 text-xs rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-[#0F172A] dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="ALL">Status: All Statuses</option>
-            <option value="Active">Active Only</option>
-            <option value="Inactive">Inactive</option>
-            <option value="Resigned">Resigned</option>
-          </select>
+            {/* Status Filter */}
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as any)}
+              className="w-full sm:w-auto px-2.5 py-2 sm:py-1.5 text-sm sm:text-xs rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-[#0F172A] dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="ALL">Status: All</option>
+              <option value="Active">Active Only</option>
+              <option value="Inactive">Inactive</option>
+              <option value="Resigned">Resigned</option>
+            </select>
+          </div>
         </div>
 
         <Button
@@ -313,14 +315,87 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
           size="sm"
           icon={<UserPlus className="w-4 h-4" />}
           onClick={handleOpenAdd}
+          className="w-full md:w-auto"
         >
           Onboard Employee
         </Button>
       </div>
 
-      {/* Directory Table */}
+      {/* Directory Container */}
       <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile Employee Cards */}
+        <div className="md:hidden divide-y divide-[#E2E8F0] dark:divide-[#334155]">
+          {filteredEmployees.length === 0 ? (
+            <div className="text-center py-10 px-4 text-sm text-slate-400">
+              No employees matching the current filters.
+            </div>
+          ) : (
+            filteredEmployees.map((emp) => (
+              <div key={emp.id} className="p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-blue-600 dark:text-blue-400">{emp.id}</span>
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${
+                          emp.employmentStatus === 'Active'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                            : emp.employmentStatus === 'Inactive'
+                            ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                            : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                        }`}
+                      >
+                        {emp.employmentStatus}
+                      </span>
+                    </div>
+                    <h4 className="font-bold text-base text-[#0F172A] dark:text-white mt-0.5 truncate">{emp.fullName}</h4>
+                    <p className="text-xs text-slate-600 dark:text-slate-300">{emp.designation} · {emp.department}</p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="font-bold text-sm text-[#0F172A] dark:text-white">{formatINR(emp.monthlyBaseSalary)}</div>
+                    <div className="text-[11px] text-slate-500">{emp.employmentType}</div>
+                  </div>
+                </div>
+
+                <div className="text-xs text-slate-500 dark:text-slate-400 space-y-0.5 break-all">
+                  <div>{emp.email}</div>
+                  <div>{emp.phone} · Joined {emp.dateOfJoining}</div>
+                </div>
+
+                <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <button
+                    onClick={() => setViewingEmployee(emp)}
+                    className="flex-1 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>View</span>
+                  </button>
+                  <button
+                    onClick={() => handleOpenEdit(emp)}
+                    className="flex-1 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-xs font-semibold flex items-center justify-center gap-1.5"
+                  >
+                    <Edit className="w-3.5 h-3.5" />
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    onClick={() => handleToggleStatus(emp)}
+                    className={`min-w-[40px] min-h-[38px] px-2.5 rounded-lg flex items-center justify-center ${
+                      emp.employmentStatus === 'Active'
+                        ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'
+                        : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+                    }`}
+                    title={emp.employmentStatus === 'Active' ? 'Deactivate' : 'Reactivate'}
+                  >
+                    {emp.employmentStatus === 'Active' ? <UserX className="w-4 h-4" /> : <UserCheck className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-[#F8FAFC] dark:bg-[#0F172A] border-b border-[#E2E8F0] dark:border-[#334155] text-[#64748B] dark:text-slate-400 uppercase tracking-wider font-semibold">
@@ -437,9 +512,9 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
 
       {/* Onboard / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-2xs overflow-y-auto">
-          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-xl w-full max-w-2xl my-8 overflow-hidden animate-in fade-in duration-200">
-            <div className="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-2xs overflow-y-auto">
+          <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-xl w-full max-w-2xl my-4 sm:my-8 overflow-hidden animate-in fade-in duration-200">
+            <div className="px-4 sm:px-6 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between gap-2">
               <div>
                 <h3 className="font-bold text-base text-[#0F172A] dark:text-white">
                   {editingEmployee ? `Edit Employee (${editingEmployee.id})` : 'Onboard New Employee'}
@@ -450,13 +525,13 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
               </div>
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="p-6 space-y-6 max-h-[75vh] overflow-y-auto text-xs">
+            <form onSubmit={handleSave} className="p-4 sm:p-6 space-y-6 max-h-[78dvh] overflow-y-auto text-sm sm:text-xs">
               {/* Section 1: Basic Information */}
               <div>
                 <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider mb-3">
@@ -657,8 +732,8 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
                       }
                       className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-white"
                     >
-                      <option value={1.0}>1.0x (Standard rate)</option>
-                      <option value={1.5}>1.5x (Time and half)</option>
+                      <option value={1.5}>1.5x (Standard rate)</option>
+                      <option value={1.0}>1.0x (Regular hourly)</option>
                       <option value={2.0}>2.0x (Double rate)</option>
                     </select>
                   </div>
@@ -673,7 +748,7 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
                         className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4"
                       />
                       <span className="text-slate-700 dark:text-slate-300 font-medium">
-                        Eligible for Overtime Pay (1.0x rate)
+                        Eligible for Overtime Pay ({formData.overtimeMultiplier || 1.5}x rate)
                       </span>
                     </label>
                   </div>
@@ -713,7 +788,7 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
                                 weeklyOffDays: next.length > 0 ? next : [0],
                               });
                             }}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                            className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
                               isSelected
                                 ? 'bg-blue-600 text-white border-blue-600 shadow-2xs font-bold'
                                 : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-blue-400'
@@ -813,7 +888,7 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
               </div>
 
               {/* Action Buttons */}
-              <div className="pt-4 border-t border-slate-200 dark:border-slate-700 flex items-center justify-end gap-3">
+              <div className="pt-4 border-t border-slate-200 dark:border-slate-700 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 [&>button]:w-full sm:[&>button]:w-auto">
                 <Button variant="ghost" size="sm" onClick={() => setIsModalOpen(false)}>
                   Cancel
                 </Button>
@@ -828,9 +903,9 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
 
       {/* View Detail Modal */}
       {viewingEmployee && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-2xs overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-2xs overflow-y-auto">
           <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-xl w-full max-w-lg overflow-hidden animate-in fade-in duration-200">
-            <div className="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between">
+            <div className="px-4 sm:px-6 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between gap-2">
               <div>
                 <h3 className="font-bold text-base text-[#0F172A] dark:text-white">
                   {viewingEmployee.fullName}
@@ -839,14 +914,14 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
               </div>
               <button
                 onClick={() => setViewingEmployee(null)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-6 space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3 bg-slate-50 dark:bg-slate-900/50 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800">
+            <div className="p-4 sm:p-6 space-y-4 text-sm sm:text-xs max-h-[80dvh] overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 dark:bg-slate-900/50 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800">
                 <div>
                   <span className="text-slate-500 block">Department</span>
                   <span className="font-semibold text-slate-900 dark:text-white">
@@ -875,9 +950,9 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
 
               <div>
                 <h4 className="font-bold text-slate-900 dark:text-white mb-2">Compensation & Work</h4>
-                <div className="grid grid-cols-2 gap-2 text-slate-600 dark:text-slate-300">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-600 dark:text-slate-300">
                   <div>Base Salary: <strong className="text-slate-900 dark:text-white">{formatINR(viewingEmployee.monthlyBaseSalary)}</strong></div>
-                  <div>Overtime: <strong>{viewingEmployee.overtimeEligible ? `${viewingEmployee.overtimeMultiplier || 1.0}x rate` : 'Not eligible'}</strong></div>
+                  <div>Overtime: <strong>{viewingEmployee.overtimeEligible ? `${viewingEmployee.overtimeMultiplier || 1.5}x rate` : 'Not eligible'}</strong></div>
                   <div>Weekly Offs: <strong className="text-blue-600 dark:text-blue-400">{(viewingEmployee.weeklyOffDays || [0]).map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ')}</strong></div>
                   <div>Leave Entitlement: <strong>{viewingEmployee.paidLeaveEntitlement} PL/year</strong></div>
                 </div>
@@ -885,7 +960,7 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
 
               <div className="pt-2 border-t border-slate-200 dark:border-slate-700">
                 <h4 className="font-bold text-slate-900 dark:text-white mb-2">Banking Details</h4>
-                <div className="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg border border-slate-200 dark:border-slate-800 font-mono text-[11px] space-y-1">
+                <div className="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg border border-slate-200 dark:border-slate-800 font-mono text-xs sm:text-[11px] space-y-1 break-all">
                   <div>Bank: <span className="font-bold">{viewingEmployee.bankDetails?.bankName || 'Not configured'}</span></div>
                   <div>Account: <span className="font-bold">{viewingEmployee.bankDetails?.accountNumber || 'N/A'}</span></div>
                   <div>IFSC: <span className="font-bold">{viewingEmployee.bankDetails?.ifscCode || 'N/A'}</span></div>
@@ -899,7 +974,7 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
               </div>
 
               <div className="pt-4 flex justify-end">
-                <Button variant="primary" size="sm" onClick={() => setViewingEmployee(null)}>
+                <Button variant="primary" size="sm" onClick={() => setViewingEmployee(null)} className="w-full sm:w-auto">
                   Close
                 </Button>
               </div>

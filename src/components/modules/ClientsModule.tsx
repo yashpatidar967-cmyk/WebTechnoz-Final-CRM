@@ -686,9 +686,10 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
             Centralized client directory, subscribed services, invoices, and activity logs.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
           <Button
             variant="outline"
+            className="flex-1 sm:flex-none"
             icon={<RefreshCw className="w-4 h-4" />}
             onClick={onRefresh}
           >
@@ -696,6 +697,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
           </Button>
           <Button
             variant="primary"
+            className="flex-1 sm:flex-none"
             icon={<Plus className="w-4 h-4" />}
             onClick={handleOpenOnboarding}
           >
@@ -705,8 +707,8 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className={`${selectedClient ? 'lg:col-span-5' : 'lg:col-span-12'} bg-white rounded-xl border border-[#E2E8F0] shadow-2xs overflow-hidden`}>
-          <div className="p-3.5 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-col sm:flex-row gap-2.5 items-center justify-between">
+        <div className={`${selectedClient ? 'hidden lg:block lg:col-span-5' : 'lg:col-span-12'} bg-white rounded-xl border border-[#E2E8F0] shadow-2xs overflow-hidden`}>
+          <div className="p-3.5 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
             <div className="relative w-full sm:w-64">
               <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -714,16 +716,16 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                 placeholder="Search clients..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                className="w-full pl-8 pr-3 py-2 sm:py-1.5 text-base sm:text-xs bg-white border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
               />
             </div>
 
-            <div className="flex items-center gap-1.5 w-full sm:w-auto">
+            <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto no-scrollbar">
               {(['all', 'active', 'inactive'] as const).map((st) => (
                 <button
                   key={st}
                   onClick={() => setStatusFilter(st)}
-                  className={`px-2.5 py-1 text-xs rounded-lg font-medium capitalize transition-colors cursor-pointer ${
+                  className={`flex-1 sm:flex-none px-3 sm:px-2.5 py-2 sm:py-1 min-h-[38px] sm:min-h-0 text-xs rounded-lg font-medium capitalize transition-colors cursor-pointer whitespace-nowrap ${
                     statusFilter === st
                       ? 'bg-[#2563EB] text-white shadow-2xs'
                       : 'bg-white text-[#64748B] hover:text-[#0F172A] border border-[#E2E8F0]'
@@ -735,7 +737,155 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="md:hidden">
+            {filteredClients.length === 0 ? (
+              <div className="p-8 text-center text-sm text-[#64748B]">
+                {clients.length === 0 ? (
+                  <div className="space-y-3">
+                    <p>No clients found in Firestore.</p>
+                    <div className="flex flex-col sm:flex-row justify-center gap-2">
+                      <Button variant="outline" size="sm" icon={<RefreshCw className="w-3.5 h-3.5" />} onClick={onRefresh}>
+                        Sync with Firestore
+                      </Button>
+                      <Button variant="primary" size="sm" icon={<Plus className="w-3.5 h-3.5" />} onClick={handleOpenOnboarding}>
+                        Add New Client
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <p>No clients match "{searchQuery || statusFilter}".</p>
+                    <button
+                      onClick={() => { setSearchQuery(''); setStatusFilter('all'); }}
+                      className="mt-2 text-[#2563EB] hover:underline cursor-pointer font-semibold"
+                    >
+                      Clear search filters
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="divide-y divide-[#F1F5F9]">
+                {filteredClients.map((client) => {
+                  const isSelected = selectedClient?.id === client.id;
+                  const clientSrvs = services.filter(s => s.clientId === client.id && s.status === 'active');
+                  const { totalBusinessValue, totalServicesCount } = getClientFinancials(client.id);
+
+                  return (
+                    <div
+                      key={client.id}
+                      onClick={() => onSelectClient(client.id)}
+                      className={`p-4 space-y-2.5 transition-colors cursor-pointer ${
+                        isSelected ? 'bg-[#EFF6FF]' : 'bg-white hover:bg-[#F8FAFC]'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="font-bold text-[#0F172A] text-sm">{client.companyName}</p>
+                            {totalBusinessValue > 0 ? (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0]">
+                                {formatCurrency(totalBusinessValue)}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium bg-[#F1F5F9] text-[#64748B] border border-[#E2E8F0]">
+                                ₹0
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-[#64748B] mt-0.5">
+                            {client.contactPerson}
+                            {totalServicesCount > 0 && (
+                              <span className="text-[#2563EB] font-semibold"> · {totalServicesCount} {totalServicesCount === 1 ? 'service' : 'services'}</span>
+                            )}
+                          </p>
+                        </div>
+                        <Badge variant={client.status === 'active' ? 'success' : 'warning'} size="sm">
+                          {client.status}
+                        </Badge>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#64748B]">
+                        {client.phone && (
+                          <a
+                            href={`tel:${client.phone.replace(/[^0-9+]/g, '')}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="font-medium text-[#0F172A] hover:text-[#2563EB] inline-flex items-center gap-1"
+                          >
+                            <Phone className="w-3 h-3 text-[#2563EB]" />
+                            {client.phone}
+                          </a>
+                        )}
+                        {client.email && <span className="truncate max-w-[200px]">{client.email}</span>}
+                        <span>{clientSrvs.length} Active</span>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-1" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-1.5">
+                          {client.phone && (
+                            <a
+                              href={`tel:${client.phone.replace(/[^0-9+]/g, '')}`}
+                              className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg bg-[#EFF6FF] text-[#2563EB]"
+                              title={`Call ${client.companyName}`}
+                            >
+                              <Phone className="w-4 h-4" />
+                            </a>
+                          )}
+                          {client.phone && (
+                            <button
+                              onClick={(e) => handleDirectWhatsApp(client, e)}
+                              className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg bg-[#ECFDF5]"
+                              title={`WhatsApp ${client.companyName}`}
+                            >
+                              <WhatsAppIcon className="w-4 h-4" />
+                            </button>
+                          )}
+                          {client.email && (
+                            <button
+                              onClick={(e) => handleDirectGmail(client, e)}
+                              className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg bg-[#FEF2F2]"
+                              title={`Email ${client.companyName}`}
+                            >
+                              <GmailIcon className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => onSelectClient(client.id)}
+                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-[#2563EB] hover:bg-[#EFF6FF]"
+                            title="View Client Details"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => {
+                              setEditingClient(client);
+                              setIsEditOpen(true);
+                            }}
+                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-[#64748B] hover:bg-[#F1F5F9]"
+                            title="Edit Client"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={(e) => handleOpenDelete(client, e)}
+                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-[#DC2626] hover:bg-[#FEF2F2]"
+                            title="Delete Client"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             {filteredClients.length === 0 ? (
               <div className="p-8 text-center text-xs text-[#64748B]">
                 {clients.length === 0 ? (
@@ -938,6 +1088,19 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
 
         {selectedClient && (
           <div className="lg:col-span-7 bg-white rounded-xl border border-[#E2E8F0] shadow-2xs overflow-hidden flex flex-col">
+            <div className="lg:hidden px-3.5 py-2.5 border-b border-[#E2E8F0] bg-[#EFF6FF]/60 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => onSelectClient(null)}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2563EB] hover:bg-white cursor-pointer"
+              >
+                ← Back to All Clients
+              </button>
+              <span className="text-[11px] font-semibold text-[#64748B] truncate max-w-[160px]">
+                {selectedClient.companyName}
+              </span>
+            </div>
+
             <div className="p-3.5 sm:p-5 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-col sm:flex-row sm:items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -977,17 +1140,16 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                 </p>
               </div>
 
-              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-start sm:justify-end">
                 {/* Direct Phone Call */}
                 {selectedClient.phone && (
                   <a
                     href={`tel:${selectedClient.phone.replace(/[^0-9+]/g, '')}`}
-                    className="inline-flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg border border-[#BFDBFE] bg-white text-[#2563EB] hover:bg-[#EFF6FF] text-xs font-semibold transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 rounded-lg border border-[#BFDBFE] bg-white text-[#2563EB] hover:bg-[#EFF6FF] text-xs font-semibold transition-colors cursor-pointer"
                     title={`Call ${selectedClient.contactPerson} (${selectedClient.phone})`}
                   >
                     <Phone className="w-3.5 h-3.5 text-[#2563EB]" />
-                    <span className="hidden sm:inline">Call</span>
-                    <span className="sm:hidden">Call</span>
+                    <span>Call</span>
                   </a>
                 )}
 
@@ -996,7 +1158,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => handleDirectWhatsApp(selectedClient)}
-                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46] hover:bg-[#D1FAE5] text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
+                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46] hover:bg-[#D1FAE5] text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
                     title={`Send WhatsApp message to ${selectedClient.companyName} (choose template)`}
                   >
                     <WhatsAppIcon className="w-3.5 h-3.5" />
@@ -1010,7 +1172,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => handleDirectGmail(selectedClient)}
-                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
+                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
                     title={`Send Email to ${selectedClient.email} via Gmail (choose template)`}
                   >
                     <GmailIcon className="w-3.5 h-3.5" />
@@ -1022,7 +1184,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                 <Button
                   variant="outline"
                   size="sm"
-                  className="text-[#DC2626] border-[#FECACA] hover:bg-[#FEF2F2] hover:border-[#DC2626] text-xs px-2 sm:px-3"
+                  className="text-[#DC2626] border-[#FECACA] hover:bg-[#FEF2F2] hover:border-[#DC2626] text-xs px-2.5 sm:px-3"
                   icon={<Trash2 className="w-3.5 h-3.5 text-[#DC2626]" />}
                   onClick={() => handleOpenDelete(selectedClient)}
                 >
@@ -1034,14 +1196,14 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   size="sm"
                   icon={<IndianRupee className="w-3.5 h-3.5" />}
                   onClick={() => onOpenCreateInvoiceForClient(selectedClient)}
-                  className="text-xs px-2 sm:px-3"
+                  className="text-xs px-2.5 sm:px-3"
                 >
                   <span className="hidden sm:inline">Create Invoice</span>
                   <span className="sm:hidden">Invoice</span>
                 </Button>
                 <button
                   onClick={() => onSelectClient(null)}
-                  className="p-1.5 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer"
+                  className="hidden lg:flex p-1.5 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer"
                   title="Close Profile"
                 >
                   <X className="w-4 h-4" />
@@ -1065,7 +1227,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   <button
                     key={tab.id}
                     onClick={() => setActiveProfileTab(tab.id)}
-                    className={`py-3 px-3 sm:px-4 text-xs font-semibold flex items-center gap-1.5 sm:gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`py-3 px-3 sm:px-4 min-h-[44px] text-xs font-semibold flex items-center gap-1.5 sm:gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                       isActive
                         ? 'border-[#2563EB] text-[#2563EB] bg-[#EFF6FF]/40'
                         : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
@@ -1078,7 +1240,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
               })}
             </div>
 
-            <div className="p-5 flex-1">
+            <div className="p-3.5 sm:p-5 flex-1">
               {activeProfileTab === 'overview' && (() => {
                 const clientSrvs = services.filter(s => s.clientId === selectedClient.id);
                 const nextRenewal = clientSrvs
@@ -1213,7 +1375,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                       </div>
                     )}
 
-                    <div className="p-3.5 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/10 dark:to-indigo-900/10 rounded-xl border border-blue-100 dark:border-blue-900/30 flex items-center justify-between gap-3 text-xs">
+                    <div className="p-3.5 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/10 dark:to-indigo-900/10 rounded-xl border border-blue-100 dark:border-blue-900/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                       <div className="flex items-center gap-2.5">
                         <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
                           <FileText className="w-4 h-4" />
@@ -1230,7 +1392,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                       <button
                         type="button"
                         onClick={() => setActiveProfileTab('documents')}
-                        className="px-3 py-1.5 bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 font-semibold rounded-lg border border-blue-200 dark:border-blue-700 hover:bg-blue-50 transition-colors shrink-0 cursor-pointer shadow-2xs"
+                        className="w-full sm:w-auto px-3 py-2 sm:py-1.5 bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 font-semibold rounded-lg border border-blue-200 dark:border-blue-700 hover:bg-blue-50 transition-colors shrink-0 cursor-pointer shadow-2xs"
                       >
                         Manage Documents
                       </button>
@@ -1271,9 +1433,9 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                         {clientSrvs.map((srv) => (
                           <div
                             key={srv.id}
-                            className="p-3.5 rounded-lg border border-[#E2E8F0] hover:border-[#BFDBFE] transition-colors flex items-center justify-between text-xs"
+                            className="p-3.5 rounded-lg border border-[#E2E8F0] hover:border-[#BFDBFE] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                           >
-                            <div className="space-y-1">
+                            <div className="space-y-1 min-w-0">
                               <div className="flex items-center gap-2 flex-wrap">
                                 <span className="font-bold text-[#0F172A]">{srv.serviceName}</span>
                                 {srv.quantity && srv.quantity > 1 && (
@@ -1299,28 +1461,28 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                                 )}
                               </p>
                               {srv.domainName && (
-                                <p className="text-[11px] text-[#2563EB]">Domain Credentials: {srv.domainName}</p>
+                                <p className="text-[11px] text-[#2563EB] break-all">Domain Credentials: {srv.domainName}</p>
                               )}
                               {srv.hostingProvider && (
-                                <p className="text-[11px] text-[#64748B]">Hosting Credentials: {srv.hostingProvider}</p>
+                                <p className="text-[11px] text-[#64748B] break-all">Hosting Credentials: {srv.hostingProvider}</p>
                               )}
                             </div>
 
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 flex-wrap shrink-0">
                               <button
                                 type="button"
                                 onClick={() => handleOpenEditService(srv)}
-                                className="px-2.5 py-1 text-xs font-medium rounded-lg text-[#2563EB] hover:bg-[#EFF6FF] border border-[#BFDBFE] flex items-center gap-1 cursor-pointer transition-colors"
+                                className="px-2.5 py-2 sm:py-1 min-h-[38px] sm:min-h-0 text-xs font-medium rounded-lg text-[#2563EB] hover:bg-[#EFF6FF] border border-[#BFDBFE] flex items-center gap-1 cursor-pointer transition-colors"
                                 title="Edit Service"
                               >
-                                <Edit2 className="w-3 h-3" /> Edit
+                                <Edit2 className="w-3.5 h-3.5 sm:w-3 sm:h-3" /> Edit
                               </button>
                               {srv.billingFrequency !== 'one-time' ? (
                                 <button
                                   onClick={() => onMarkRenewService(srv)}
-                                  className="px-2.5 py-1 text-xs font-medium rounded-lg text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1 cursor-pointer transition-colors"
+                                  className="px-2.5 py-2 sm:py-1 min-h-[38px] sm:min-h-0 text-xs font-medium rounded-lg text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1 cursor-pointer transition-colors"
                                 >
-                                  <RefreshCw className="w-3 h-3" /> Renew
+                                  <RefreshCw className="w-3.5 h-3.5 sm:w-3 sm:h-3" /> Renew
                                 </button>
                               ) : (
                                 !hasLinkedInvoice(srv) &&
@@ -1330,10 +1492,10 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                                     type="button"
                                     disabled={collectingServiceId === srv.id}
                                     onClick={() => handleCollectOneTimeService(srv)}
-                                    className="px-2.5 py-1 text-xs font-medium rounded-lg text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
+                                    className="px-2.5 py-2 sm:py-1 min-h-[38px] sm:min-h-0 text-xs font-medium rounded-lg text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
                                     title="Create invoice & record payment in Business Analytics"
                                   >
-                                    <IndianRupee className="w-3 h-3" />{' '}
+                                    <IndianRupee className="w-3.5 h-3.5 sm:w-3 sm:h-3" />{' '}
                                     {collectingServiceId === srv.id ? 'Recording...' : 'Collect'}
                                   </button>
                                 )
@@ -1341,10 +1503,10 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setServiceToDelete(srv)}
-                                className="p-1 rounded text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer"
+                                className="p-2 sm:p-1 min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 flex items-center justify-center rounded-lg text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer"
                                 title="Delete Service"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                               </button>
                             </div>
                           </div>
@@ -1378,78 +1540,137 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                         No invoices created for this client yet.
                       </div>
                     ) : (
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left text-xs border-collapse">
-                          <thead>
-                            <tr className="border-b border-[#E2E8F0] text-[#64748B]">
-                              <th className="py-2 px-2 font-semibold">Invoice #</th>
-                              <th className="py-2 px-2 font-semibold">Date / Due</th>
-                              <th className="py-2 px-2 font-semibold text-right">Total</th>
-                              <th className="py-2 px-2 font-semibold text-right">Paid</th>
-                              <th className="py-2 px-2 font-semibold text-right">Balance</th>
-                              <th className="py-2 px-2 font-semibold">Status</th>
-                              <th className="py-2 px-2 font-semibold text-right">Actions</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-[#F1F5F9]">
-                            {clientInvoices.map((inv) => (
-                              <tr key={inv.id} className="hover:bg-[#F8FAFC]">
-                                <td className="py-2.5 px-2 font-mono font-semibold text-[#2563EB]">
-                                  {inv.invoiceNumber}
-                                </td>
-                                <td className="py-2.5 px-2 text-[#64748B]">
-                                  {formatDate(inv.issueDate)}
-                                </td>
-                                <td className="py-2.5 px-2 text-right font-medium text-[#0F172A]">
-                                  {formatCurrency(inv.total)}
-                                </td>
-                                <td className="py-2.5 px-2 text-right font-medium text-[#059669]">
-                                  {formatCurrency(inv.amountPaid || 0)}
-                                </td>
-                                <td className="py-2.5 px-2 text-right font-medium text-[#DC2626]">
-                                  {formatCurrency(inv.balanceDue || 0)}
-                                </td>
-                                <td className="py-2.5 px-2">
-                                  <Badge
-                                    variant={
-                                      inv.status === 'paid'
-                                        ? 'success'
-                                        : inv.status === 'partially_paid'
-                                        ? 'warning'
-                                        : inv.status === 'overdue'
-                                        ? 'danger'
-                                        : 'neutral'
-                                    }
-                                    size="sm"
+                      <>
+                        <div className="md:hidden space-y-2.5">
+                          {clientInvoices.map((inv) => (
+                            <div key={inv.id} className="p-3.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] space-y-2 text-xs">
+                              <div className="flex items-center justify-between gap-2">
+                                <div>
+                                  <span className="font-mono font-bold text-[#2563EB] text-sm">{inv.invoiceNumber}</span>
+                                  <span className="text-[#64748B] ml-2">{formatDate(inv.issueDate)}</span>
+                                </div>
+                                <Badge
+                                  variant={
+                                    inv.status === 'paid'
+                                      ? 'success'
+                                      : inv.status === 'partially_paid' || inv.status === 'due' || inv.status === 'sent'
+                                      ? 'warning'
+                                      : inv.status === 'overdue'
+                                      ? 'danger'
+                                      : 'neutral'
+                                  }
+                                  size="sm"
+                                >
+                                  {inv.status === 'sent' ? 'due' : inv.status.replace('_', ' ')}
+                                </Badge>
+                              </div>
+                              <div className="grid grid-cols-3 gap-2 pt-1">
+                                <div>
+                                  <span className="text-[10px] text-[#64748B] block">Total</span>
+                                  <span className="font-bold text-[#0F172A]">{formatCurrency(inv.total)}</span>
+                                </div>
+                                <div>
+                                  <span className="text-[10px] text-[#059669] block">Paid</span>
+                                  <span className="font-bold text-[#059669]">{formatCurrency(inv.amountPaid || 0)}</span>
+                                </div>
+                                <div>
+                                  <span className="text-[10px] text-[#DC2626] block">Balance</span>
+                                  <span className="font-bold text-[#DC2626]">{formatCurrency(inv.balanceDue || 0)}</span>
+                                </div>
+                              </div>
+                              <div className="flex items-center justify-end gap-2 pt-1 border-t border-[#E2E8F0]">
+                                <button
+                                  onClick={() => onDownloadInvoicePdf(inv)}
+                                  className="px-2.5 py-1.5 min-h-[36px] text-[#2563EB] bg-white border border-[#BFDBFE] rounded-lg flex items-center gap-1 font-medium cursor-pointer"
+                                >
+                                  <Download className="w-3.5 h-3.5" /> PDF
+                                </button>
+                                {inv.balanceDue > 0 && inv.status !== 'paid' && (
+                                  <button
+                                    onClick={() => onOpenRecordPaymentForInvoice(inv)}
+                                    className="px-2.5 py-1.5 min-h-[36px] text-[#059669] bg-white border border-[#A7F3D0] rounded-lg flex items-center gap-1 font-medium cursor-pointer"
                                   >
-                                    {inv.status}
-                                  </Badge>
-                                </td>
-                                <td className="py-2.5 px-2 text-right">
-                                  <div className="flex items-center justify-end gap-1">
-                                    <button
-                                      onClick={() => onDownloadInvoicePdf(inv)}
-                                      className="p-1 text-[#2563EB] hover:bg-[#EFF6FF] rounded cursor-pointer"
-                                      title="Download PDF"
-                                    >
-                                      <Download className="w-3.5 h-3.5" />
-                                    </button>
-                                    {inv.balanceDue > 0 && inv.status !== 'paid' && (
-                                      <button
-                                        onClick={() => onOpenRecordPaymentForInvoice(inv)}
-                                        className="p-1 text-[#059669] hover:bg-[#ECFDF5] rounded cursor-pointer"
-                                        title="Record Payment"
-                                      >
-                                        <CreditCard className="w-3.5 h-3.5" />
-                                      </button>
-                                    )}
-                                  </div>
-                                </td>
+                                    <CreditCard className="w-3.5 h-3.5" /> Pay
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="hidden md:block overflow-x-auto">
+                          <table className="w-full text-left text-xs border-collapse">
+                            <thead>
+                              <tr className="border-b border-[#E2E8F0] text-[#64748B]">
+                                <th className="py-2 px-2 font-semibold">Invoice #</th>
+                                <th className="py-2 px-2 font-semibold">Date / Due</th>
+                                <th className="py-2 px-2 font-semibold text-right">Total</th>
+                                <th className="py-2 px-2 font-semibold text-right">Paid</th>
+                                <th className="py-2 px-2 font-semibold text-right">Balance</th>
+                                <th className="py-2 px-2 font-semibold">Status</th>
+                                <th className="py-2 px-2 font-semibold text-right">Actions</th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
+                            </thead>
+                            <tbody className="divide-y divide-[#F1F5F9]">
+                              {clientInvoices.map((inv) => (
+                                <tr key={inv.id} className="hover:bg-[#F8FAFC]">
+                                  <td className="py-2.5 px-2 font-mono font-semibold text-[#2563EB]">
+                                    {inv.invoiceNumber}
+                                  </td>
+                                  <td className="py-2.5 px-2 text-[#64748B]">
+                                    {formatDate(inv.issueDate)}
+                                  </td>
+                                  <td className="py-2.5 px-2 text-right font-medium text-[#0F172A]">
+                                    {formatCurrency(inv.total)}
+                                  </td>
+                                  <td className="py-2.5 px-2 text-right font-medium text-[#059669]">
+                                    {formatCurrency(inv.amountPaid || 0)}
+                                  </td>
+                                  <td className="py-2.5 px-2 text-right font-medium text-[#DC2626]">
+                                    {formatCurrency(inv.balanceDue || 0)}
+                                  </td>
+                                  <td className="py-2.5 px-2">
+                                    <Badge
+                                      variant={
+                                        inv.status === 'paid'
+                                          ? 'success'
+                                          : inv.status === 'partially_paid' || inv.status === 'due' || inv.status === 'sent'
+                                          ? 'warning'
+                                          : inv.status === 'overdue'
+                                          ? 'danger'
+                                          : 'neutral'
+                                      }
+                                      size="sm"
+                                    >
+                                      {inv.status === 'sent' ? 'due' : inv.status.replace('_', ' ')}
+                                    </Badge>
+                                  </td>
+                                  <td className="py-2.5 px-2 text-right">
+                                    <div className="flex items-center justify-end gap-1">
+                                      <button
+                                        onClick={() => onDownloadInvoicePdf(inv)}
+                                        className="p-1 text-[#2563EB] hover:bg-[#EFF6FF] rounded cursor-pointer"
+                                        title="Download PDF"
+                                      >
+                                        <Download className="w-3.5 h-3.5" />
+                                      </button>
+                                      {inv.balanceDue > 0 && inv.status !== 'paid' && (
+                                        <button
+                                          onClick={() => onOpenRecordPaymentForInvoice(inv)}
+                                          className="p-1 text-[#059669] hover:bg-[#ECFDF5] rounded cursor-pointer"
+                                          title="Record Payment"
+                                        >
+                                          <CreditCard className="w-3.5 h-3.5" />
+                                        </button>
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </>
                     )}
                   </div>
                 );
@@ -1677,7 +1898,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
             />
           </div>
 
-          <div className="pt-4 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+          <div className="pt-4 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
             <Button
               type="button"
               variant="secondary"
@@ -1724,7 +1945,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                 className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-semibold text-[#0F172A] mb-1">Email</label>
                 <input
@@ -1746,7 +1967,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-semibold text-[#0F172A] mb-1">WhatsApp</label>
                 <input
@@ -1824,7 +2045,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
               />
             </div>
 
-            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+            <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
               <Button type="button" variant="secondary" onClick={() => setIsEditOpen(false)}>
                 Cancel
               </Button>
@@ -1942,7 +2163,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
             </div>
 
             {/* Pricing Auto-Calculation Card */}
-            <div className="p-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg flex items-center justify-between text-xs">
+            <div className="p-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
               <div className="space-y-0.5">
                 <span className="font-semibold text-[#1E40AF]">Calculated Total Price:</span>
                 <p className="text-[11px] text-[#2563EB]">
@@ -1950,7 +2171,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   {newServiceFreq !== 'one-time' ? ` / ${newServiceFreq}` : ''}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center justify-between sm:justify-end gap-2">
                 <span className="text-[11px] text-[#64748B]">Total (₹):</span>
                 <input
                   type="number"
@@ -1958,12 +2179,12 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   required
                   value={newServicePrice}
                   onChange={(e) => handleQuickTotalPriceChange(e.target.value)}
-                  className="w-28 px-2.5 py-1 bg-white border border-[#BFDBFE] rounded-md font-bold text-[#1E40AF] text-right focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                  className="w-32 sm:w-28 px-2.5 py-1.5 bg-white border border-[#BFDBFE] rounded-md font-bold text-[#1E40AF] text-right focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-semibold text-[#0F172A] mb-1">
                   Onboarding Date (Service Availed) *
@@ -2013,7 +2234,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   <span className="text-[11px] text-[#047857] block">
                     {autoCollectOneTime
                       ? 'Adds this amount to Total Invoiced, Total Collected, and Profit & Loss immediately.'
-                      : 'Creates an unpaid invoice (Sent) in Total Invoiced only; record payment later.'}
+                      : 'Creates an unpaid invoice (Due) in Total Invoiced only; record payment later.'}
                   </span>
                 </div>
               </label>
@@ -2037,7 +2258,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
               </div>
             )}
 
-            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+            <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
               <Button type="button" variant="secondary" onClick={() => setIsAddServiceModalOpen(false)}>
                 Cancel
               </Button>
@@ -2064,7 +2285,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
           maxWidth="lg"
         >
           <form onSubmit={handleSaveEditService} className="space-y-4 text-xs">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-semibold text-[#0F172A] mb-1">Service Category</label>
                 <select
@@ -2158,7 +2379,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
             </div>
 
             {/* Pricing Auto-Calculation Card */}
-            <div className="p-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg flex items-center justify-between text-xs">
+            <div className="p-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
               <div className="space-y-0.5">
                 <span className="font-semibold text-[#1E40AF]">Total Service Price:</span>
                 <p className="text-[11px] text-[#2563EB]">
@@ -2166,7 +2387,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   {editingService.billingFrequency !== 'one-time' ? ` / ${editingService.billingFrequency}` : ''}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center justify-between sm:justify-end gap-2">
                 <span className="text-[11px] text-[#64748B]">Total (₹):</span>
                 <input
                   type="number"
@@ -2174,12 +2395,12 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   required
                   value={editingService.price}
                   onChange={(e) => handleEditTotalPriceChange(Number(e.target.value) || 0)}
-                  className="w-28 px-2.5 py-1 bg-white border border-[#BFDBFE] rounded-md font-bold text-[#1E40AF] text-right focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                  className="w-32 sm:w-28 px-2.5 py-1.5 bg-white border border-[#BFDBFE] rounded-md font-bold text-[#1E40AF] text-right focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-semibold text-[#0F172A] mb-1">
                   Onboarding Date (Service Availed) *
@@ -2238,7 +2459,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
               />
             </div>
 
-            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+            <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
               <Button
                 type="button"
                 variant="secondary"
@@ -2292,7 +2513,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
               </div>
             )}
 
-            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+            <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
               <Button
                 type="button"
                 variant="secondary"
@@ -2344,7 +2565,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
               </div>
             </div>
 
-            <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+            <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
               <Button
                 type="button"
                 variant="secondary"
