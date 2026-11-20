@@ -96,7 +96,7 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
     if (initialOpId) return initialOpId;
     if (entityType === 'prospect') return 'prospect_welcome';
     if (entityType === 'invoice') return 'invoice_new';
-    if (entityType === 'service') return 'service_renewal_reminder';
+    if (entityType === 'service') return 'service_renewal_7_days';
     return 'client_welcome';
   };
 
@@ -258,6 +258,7 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
       agency_phone: companySettings?.phone || '+91 98765 43210',
       agency_email: companySettings?.email || 'contact@webtechnoz.com',
       agency_upi: companySettings?.upiId || 'webtechnoz@hdfcbank',
+      upi_id: companySettings?.upiId || 'webtechnoz@hdfcbank',
       bank_name: companySettings?.bankName || 'HDFC Bank',
       account_number: companySettings?.accountNumber || '50200088991122',
       ifsc_code: companySettings?.ifscCode || 'HDFC0000123',

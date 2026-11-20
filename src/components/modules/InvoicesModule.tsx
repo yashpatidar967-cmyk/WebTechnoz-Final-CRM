@@ -98,7 +98,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
   // Send Message (WhatsApp or Email) modal state
   const [messagingInvoice, setMessagingInvoice] = useState<{
     invoice: Invoice;
-    operationId: 'invoice_new' | 'invoice_reminder' | 'invoice_overdue';
+    operationId: 'invoice_new';
     channel: 'whatsapp' | 'email';
   } | null>(null);
   const [receiptToMessage, setReceiptToMessage] = useState<{ payment: Payment; invoice: Invoice } | null>(null);
@@ -600,7 +600,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
     }
     setMessagingInvoice({
       invoice: inv,
-      operationId: inv.status === 'overdue' ? 'invoice_overdue' : 'invoice_new',
+      operationId: 'invoice_new',
       channel: 'whatsapp',
     });
   };
@@ -619,7 +619,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
     }
     setMessagingInvoice({
       invoice: inv,
-      operationId: inv.status === 'overdue' ? 'invoice_overdue' : 'invoice_new',
+      operationId: 'invoice_new',
       channel: 'email',
     });
   };
@@ -646,8 +646,8 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
         <div
           className={`p-3.5 rounded-xl border flex items-center justify-between text-xs font-semibold animate-in fade-in duration-200 ${
             actionFeedback.type === 'success'
-              ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
-              : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+              ? 'bg-[#ECFDF5] dark:bg-emerald-950/45 border-[#A7F3D0] dark:border-emerald-800/60 text-[#065F46] dark:text-emerald-300'
+              : 'bg-[#FEF2F2] dark:bg-red-950/45 border-[#FECACA] dark:border-red-800/60 text-[#991B1B] dark:text-red-300'
           }`}
         >
           <span>{actionFeedback.message}</span>
@@ -662,8 +662,8 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl md:text-2xl font-bold text-[#0F172A] tracking-tight">Invoice Management</h1>
-          <p className="text-xs md:text-sm text-[#64748B] mt-0.5">
+          <h1 className="text-xl md:text-2xl font-bold text-[#0F172A] dark:text-white tracking-tight">Invoice Management</h1>
+          <p className="text-xs md:text-sm text-[#64748B] dark:text-slate-400 mt-0.5">
             Non-GST professional invoices, automated sequential numbering, and PDF downloads.
           </p>
         </div>
@@ -692,16 +692,16 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xs overflow-hidden">
-        <div className="p-3.5 sm:p-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
+      <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs overflow-hidden">
+        <div className="p-3.5 sm:p-4 border-b border-[#E2E8F0] dark:border-[#334155] bg-slate-50 dark:bg-[#111827] flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
           <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#94A3B8] dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Search invoice # or client..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 sm:py-1.5 text-base sm:text-xs bg-white border border-[#E2E8F0] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              className="w-full pl-9 pr-3 py-2 sm:py-1.5 text-base sm:text-xs bg-[#FFFFFF] dark:bg-[#172235] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
             />
           </div>
 
@@ -710,10 +710,10 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
               <button
                 key={st}
                 onClick={() => setStatusFilter(st)}
-                className={`px-3 sm:px-2.5 py-2 sm:py-1 min-h-[38px] sm:min-h-0 rounded-lg font-medium capitalize transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`px-3 sm:px-2.5 py-2 sm:py-1 min-h-[38px] sm:min-h-0 rounded-lg font-medium capitalize transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
                   statusFilter === st
-                    ? 'bg-[#2563EB] text-white shadow-2xs'
-                    : 'bg-white text-[#64748B] hover:text-[#0F172A] border border-[#E2E8F0]'
+                    ? 'bg-[#2563EB] dark:bg-blue-600 text-white border-[#2563EB] dark:border-blue-500 shadow-2xs'
+                    : 'bg-[#FFFFFF] dark:bg-slate-800/90 text-[#64748B] dark:text-slate-300 hover:text-[#0F172A] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 border-[#E2E8F0] dark:border-slate-700'
                 }`}
               >
                 {st.replace('_', ' ')}
@@ -725,11 +725,11 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
         {/* Mobile Invoice Cards */}
         <div className="md:hidden">
           {filteredInvoices.length === 0 ? (
-            <div className="p-10 text-center text-sm text-[#64748B]">
+            <div className="p-10 text-center text-sm text-[#64748B] dark:text-slate-400">
               No invoices found. Click "Create Invoice" to generate an invoice.
             </div>
           ) : (
-            <div className="divide-y divide-[#E2E8F0]">
+            <div className="divide-y divide-[#E2E8F0] dark:divide-[#334155]">
               {filteredInvoices.map((inv) => {
                 const serviceNames = (inv.items || [])
                   .map((item) => item.description?.trim())
@@ -738,15 +738,15 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                 const extraCount = Math.max(0, serviceNames.length - 1);
 
                 return (
-                  <div key={inv.id} className="p-4 space-y-3 bg-white">
+                  <div key={inv.id} className="p-4 space-y-3 bg-white dark:bg-[#1E293B] hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <span className="font-mono font-bold text-sm text-[#2563EB] block">
+                        <span className="font-mono font-bold text-sm text-[#2563EB] dark:text-blue-400 block tabular-nums">
                           {inv.invoiceNumber}
                         </span>
                         <button
                           onClick={() => onNavigateToClient(inv.clientId)}
-                          className="font-semibold text-sm text-[#0F172A] hover:underline text-left cursor-pointer mt-0.5 block"
+                          className="font-semibold text-sm text-[#0F172A] dark:text-slate-100 hover:text-[#2563EB] dark:hover:text-blue-400 hover:underline text-left cursor-pointer mt-0.5 block"
                         >
                           {inv.clientName}
                         </button>
@@ -758,48 +758,48 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                         onChange={(e) => void handleQuickStatusChange(inv, e.target.value as InvoiceStatus)}
                         className={`px-2.5 py-1.5 min-h-[36px] rounded-full text-xs font-semibold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#2563EB] transition-colors disabled:opacity-50 shrink-0 ${
                           inv.status === 'paid'
-                            ? 'bg-[#ECFDF5] text-[#059669] border-[#A7F3D0]'
+                            ? 'bg-[#ECFDF5] dark:!bg-emerald-500/15 text-[#059669] dark:!text-emerald-300 border-[#A7F3D0] dark:!border-emerald-500/35'
                             : inv.status === 'partially_paid'
-                            ? 'bg-[#FFFBEB] text-[#D97706] border-[#FDE68A]'
+                            ? 'bg-[#FFFBEB] dark:!bg-amber-500/15 text-[#D97706] dark:!text-amber-300 border-[#FDE68A] dark:!border-amber-500/35'
                             : inv.status === 'overdue'
-                            ? 'bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]'
+                            ? 'bg-[#FEF2F2] dark:!bg-red-500/15 text-[#DC2626] dark:!text-red-300 border-[#FECACA] dark:!border-red-500/35'
                             : inv.status === 'cancelled' || inv.status === 'draft'
-                            ? 'bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]'
-                            : 'bg-[#FFF7ED] text-[#C2410C] border-[#FED7AA]'
+                            ? 'bg-slate-100 dark:!bg-slate-800 text-[#475569] dark:!text-slate-300 border-[#CBD5E1] dark:!border-slate-600'
+                            : 'bg-[#FFF7ED] dark:!bg-orange-500/15 text-[#C2410C] dark:!text-orange-300 border-[#FED7AA] dark:!border-orange-500/35'
                         }`}
                       >
-                        <option value="draft">Draft</option>
-                        <option value="due">Due</option>
+                        <option value="draft" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Draft</option>
+                        <option value="due" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Due</option>
                         {inv.status === 'partially_paid' && (
-                          <option value="partially_paid">Partially Paid</option>
+                          <option value="partially_paid" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Partially Paid</option>
                         )}
-                        <option value="paid">Paid</option>
-                        <option value="overdue">Overdue</option>
-                        <option value="cancelled">Cancelled</option>
+                        <option value="paid" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Paid</option>
+                        <option value="overdue" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Overdue</option>
+                        <option value="cancelled" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Cancelled</option>
                       </select>
                     </div>
 
-                    <p className="text-xs text-[#475569] leading-snug">
+                    <p className="text-xs text-[#475569] dark:text-slate-300 leading-snug">
                       {primaryService}
                       {extraCount > 0 && (
-                        <span className="ml-1.5 text-[11px] font-semibold text-[#64748B]">
+                        <span className="ml-1.5 text-[11px] font-semibold text-[#64748B] dark:text-slate-400">
                           +{extraCount} more
                         </span>
                       )}
                     </p>
 
-                    <div className="grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs">
+                    <div className="grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-slate-50 dark:bg-[#0F172A]/75 border border-[#E2E8F0] dark:border-[#334155] text-xs tabular-nums">
                       <div>
-                        <span className="text-[10px] uppercase font-semibold text-[#64748B] block">Total</span>
-                        <span className="font-bold text-[#0F172A]">{formatCurrency(inv.total)}</span>
+                        <span className="text-[10px] uppercase font-semibold text-[#64748B] dark:text-slate-400 block">Total</span>
+                        <span className="font-bold text-[#0F172A] dark:text-slate-100">{formatCurrency(inv.total)}</span>
                       </div>
                       <div>
-                        <span className="text-[10px] uppercase font-semibold text-[#059669] block">Paid</span>
-                        <span className="font-bold text-[#059669]">{formatCurrency(Math.min(inv.total, inv.amountPaid || 0))}</span>
+                        <span className="text-[10px] uppercase font-semibold text-[#059669] dark:text-emerald-400 block">Paid</span>
+                        <span className="font-bold text-[#059669] dark:text-emerald-400">{formatCurrency(Math.min(inv.total, inv.amountPaid || 0))}</span>
                       </div>
                       <div>
-                        <span className="text-[10px] uppercase font-semibold text-[#DC2626] block">Balance</span>
-                        <span className="font-bold text-[#DC2626]">{formatCurrency(inv.balanceDue || 0)}</span>
+                        <span className="text-[10px] uppercase font-semibold text-[#DC2626] dark:text-red-400 block">Balance</span>
+                        <span className="font-bold text-[#DC2626] dark:text-red-400">{formatCurrency(inv.balanceDue || 0)}</span>
                       </div>
                     </div>
 
@@ -812,21 +812,21 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                             clients.find((c) => c.id === inv.clientId)
                           )
                         }
-                        className="px-2.5 py-2 min-h-[38px] text-xs font-medium rounded-lg text-[#2563EB] hover:bg-[#EFF6FF] border border-[#BFDBFE] flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-2 min-h-[38px] text-xs font-semibold rounded-lg bg-[#EFF6FF]/70 dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 hover:bg-[#DBEAFE] dark:hover:bg-blue-500/25 border border-[#BFDBFE] dark:border-blue-500/30 flex items-center gap-1 transition-colors cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5" /> PDF
                       </button>
 
                       <button
                         onClick={(e) => handleDirectWhatsApp(inv, e)}
-                        className="px-2.5 py-2 min-h-[38px] text-xs font-semibold rounded-lg text-[#065F46] bg-[#ECFDF5] hover:bg-[#D1FAE5] border border-[#A7F3D0] flex items-center gap-1.5 cursor-pointer"
+                        className="px-2.5 py-2 min-h-[38px] text-xs font-semibold rounded-lg text-[#065F46] dark:text-emerald-300 bg-[#ECFDF5] dark:bg-emerald-500/15 hover:bg-[#D1FAE5] dark:hover:bg-emerald-500/25 border border-[#A7F3D0] dark:border-emerald-500/30 flex items-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <WhatsAppIcon className="w-3.5 h-3.5" /> WhatsApp
                       </button>
 
                       <button
                         onClick={(e) => handleDirectGmail(inv, e)}
-                        className="px-2.5 py-2 min-h-[38px] text-xs font-semibold rounded-lg text-[#991B1B] bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] flex items-center gap-1.5 cursor-pointer"
+                        className="px-2.5 py-2 min-h-[38px] text-xs font-semibold rounded-lg text-[#991B1B] dark:text-slate-200 bg-[#FEF2F2] dark:bg-slate-800/90 hover:bg-[#FEE2E2] dark:hover:bg-slate-700 border border-[#FECACA] dark:border-slate-700 flex items-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <GmailIcon className="w-3.5 h-3.5" /> Gmail
                       </button>
@@ -834,7 +834,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                       {inv.status !== 'paid' && inv.status !== 'cancelled' && (
                         <button
                           onClick={() => handleOpenRecordPayment(inv)}
-                          className="px-2.5 py-2 min-h-[38px] text-xs font-medium rounded-lg text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1 cursor-pointer"
+                          className="px-2.5 py-2 min-h-[38px] text-xs font-semibold rounded-lg bg-[#ECFDF5]/60 dark:bg-emerald-500/15 text-[#059669] dark:text-emerald-300 hover:bg-[#ECFDF5] dark:hover:bg-emerald-500/25 border border-[#A7F3D0] dark:border-emerald-500/30 flex items-center gap-1 transition-colors cursor-pointer"
                         >
                           <CreditCard className="w-3.5 h-3.5" /> Pay
                         </button>
@@ -843,7 +843,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                       <div className="ml-auto flex items-center gap-1">
                         <button
                           onClick={() => handleOpenEditInvoice(inv)}
-                          className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] rounded-lg cursor-pointer"
+                          className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-slate-50 dark:bg-slate-800/80 text-[#64748B] dark:text-slate-300 hover:text-[#0F172A] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 border border-transparent dark:border-slate-700/70 rounded-lg transition-colors cursor-pointer"
                           title="Edit Invoice"
                         >
                           <Edit2 className="w-4 h-4" />
@@ -853,14 +853,14 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                             setSelectedInvoice(inv);
                             setIsPreviewOpen(true);
                           }}
-                          className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] rounded-lg cursor-pointer"
+                          className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-slate-50 dark:bg-slate-800/80 text-[#64748B] dark:text-slate-300 hover:text-[#0F172A] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 border border-transparent dark:border-slate-700/70 rounded-lg transition-colors cursor-pointer"
                           title="Preview Details"
                         >
                           <Eye className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => setInvoiceToDelete(inv)}
-                          className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center text-[#DC2626] hover:bg-[#FEF2F2] rounded-lg cursor-pointer"
+                          className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-[#FEF2F2]/70 dark:bg-red-500/15 text-[#DC2626] dark:text-red-400 hover:bg-[#FEE2E2] dark:hover:bg-red-500/25 border border-transparent dark:border-red-500/25 rounded-lg transition-colors cursor-pointer"
                           title="Delete Invoice"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -876,13 +876,13 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
         <div className="hidden md:block overflow-x-auto">
           {filteredInvoices.length === 0 ? (
-            <div className="p-12 text-center text-xs text-[#64748B]">
+            <div className="p-12 text-center text-xs text-[#64748B] dark:text-slate-400">
               No invoices found. Click "Create Invoice" to generate an invoice.
             </div>
           ) : (
             <table className="w-full min-w-[780px] text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
+                <tr className="border-b border-[#E2E8F0] dark:border-[#334155] bg-slate-50 dark:bg-[#111827] text-[#64748B] dark:text-slate-400">
                   <th className="py-3 px-4 font-semibold">Invoice #</th>
                   <th className="py-3 px-4 font-semibold">Client Name</th>
                   <th className="py-3 px-4 font-semibold">Service</th>
@@ -893,7 +893,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                   <th className="py-3 px-4 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F1F5F9]">
+              <tbody className="divide-y divide-[#F1F5F9] dark:divide-[#334155]">
                 {filteredInvoices.map((inv) => {
                   const serviceNames = (inv.items || [])
                     .map((item) => item.description?.trim())
@@ -902,15 +902,15 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                   const extraCount = Math.max(0, serviceNames.length - 1);
 
                   return (
-                  <tr key={inv.id} className="hover:bg-[#F8FAFC] transition-colors">
-                    <td className="py-3.5 px-4 font-mono font-bold text-[#2563EB] whitespace-nowrap">
+                  <tr key={inv.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/45 transition-colors">
+                    <td className="py-3.5 px-4 font-mono font-bold text-[#2563EB] dark:text-blue-400 whitespace-nowrap tabular-nums">
                       {inv.invoiceNumber}
                     </td>
 
-                    <td className="py-3.5 px-4 font-medium text-[#0F172A]">
+                    <td className="py-3.5 px-4 font-medium text-[#0F172A] dark:text-slate-100">
                       <button
                         onClick={() => onNavigateToClient(inv.clientId)}
-                        className="hover:underline text-left cursor-pointer"
+                        className="hover:text-[#2563EB] dark:hover:text-blue-400 hover:underline text-left cursor-pointer transition-colors"
                       >
                         {inv.clientName}
                       </button>
@@ -920,25 +920,25 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                       className="py-3.5 px-4 max-w-[280px]"
                       title={serviceNames.join('\n') || undefined}
                     >
-                      <span className="text-[#334155] font-medium leading-snug">
+                      <span className="text-[#334155] dark:text-slate-300 font-medium leading-snug">
                         {primaryService}
                       </span>
                       {extraCount > 0 && (
-                        <span className="ml-1.5 text-[11px] font-semibold text-[#64748B]">
+                        <span className="ml-1.5 text-[11px] font-semibold text-[#64748B] dark:text-slate-400">
                           +{extraCount} more
                         </span>
                       )}
                     </td>
 
-                    <td className="py-3.5 px-3 text-right font-bold text-[#0F172A]">
+                    <td className="py-3.5 px-3 text-right font-bold text-[#0F172A] dark:text-slate-100 tabular-nums">
                       {formatCurrency(inv.total)}
                     </td>
 
-                    <td className="py-3.5 px-3 text-right font-medium text-[#059669]">
+                    <td className="py-3.5 px-3 text-right font-medium text-[#059669] dark:text-emerald-400 tabular-nums">
                       {formatCurrency(Math.min(inv.total, inv.amountPaid || 0))}
                     </td>
 
-                    <td className="py-3.5 px-3 text-right font-bold text-[#DC2626]">
+                    <td className="py-3.5 px-3 text-right font-bold text-[#DC2626] dark:text-red-400 tabular-nums">
                       {formatCurrency(inv.balanceDue || 0)}
                     </td>
 
@@ -950,24 +950,24 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                         onChange={(e) => void handleQuickStatusChange(inv, e.target.value as InvoiceStatus)}
                         className={`px-2 py-1 rounded-full text-[11px] font-semibold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#2563EB] transition-colors disabled:opacity-50 ${
                           inv.status === 'paid'
-                            ? 'bg-[#ECFDF5] text-[#059669] border-[#A7F3D0]'
+                            ? 'bg-[#ECFDF5] dark:!bg-emerald-500/15 text-[#059669] dark:!text-emerald-300 border-[#A7F3D0] dark:!border-emerald-500/35'
                             : inv.status === 'partially_paid'
-                            ? 'bg-[#FFFBEB] text-[#D97706] border-[#FDE68A]'
+                            ? 'bg-[#FFFBEB] dark:!bg-amber-500/15 text-[#D97706] dark:!text-amber-300 border-[#FDE68A] dark:!border-amber-500/35'
                             : inv.status === 'overdue'
-                            ? 'bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]'
+                            ? 'bg-[#FEF2F2] dark:!bg-red-500/15 text-[#DC2626] dark:!text-red-300 border-[#FECACA] dark:!border-red-500/35'
                             : inv.status === 'cancelled' || inv.status === 'draft'
-                            ? 'bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]'
-                            : 'bg-[#FFF7ED] text-[#C2410C] border-[#FED7AA]'
+                            ? 'bg-slate-100 dark:!bg-slate-800 text-[#475569] dark:!text-slate-300 border-[#CBD5E1] dark:!border-slate-600'
+                            : 'bg-[#FFF7ED] dark:!bg-orange-500/15 text-[#C2410C] dark:!text-orange-300 border-[#FED7AA] dark:!border-orange-500/35'
                         }`}
                       >
-                        <option value="draft">Draft</option>
-                        <option value="due">Due</option>
+                        <option value="draft" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Draft</option>
+                        <option value="due" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Due</option>
                         {inv.status === 'partially_paid' && (
-                          <option value="partially_paid">Partially Paid</option>
+                          <option value="partially_paid" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Partially Paid</option>
                         )}
-                        <option value="paid">Paid</option>
-                        <option value="overdue">Overdue</option>
-                        <option value="cancelled">Cancelled</option>
+                        <option value="paid" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Paid</option>
+                        <option value="overdue" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Overdue</option>
+                        <option value="cancelled" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Cancelled</option>
                       </select>
                     </td>
 
@@ -981,7 +981,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                               clients.find((c) => c.id === inv.clientId)
                             )
                           }
-                          className="px-2 py-1 text-[11px] font-medium rounded-lg text-[#2563EB] hover:bg-[#EFF6FF] border border-[#BFDBFE] flex items-center gap-1 cursor-pointer"
+                          className="px-2 py-1 text-[11px] font-semibold rounded-lg bg-[#EFF6FF]/70 dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 hover:bg-[#DBEAFE] dark:hover:bg-blue-500/25 border border-[#BFDBFE] dark:border-blue-500/30 flex items-center gap-1 transition-colors cursor-pointer"
                           title="Download PDF"
                         >
                           <Download className="w-3 h-3" /> PDF
@@ -990,7 +990,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                         {/* 1. Direct WhatsApp */}
                         <button
                           onClick={(e) => handleDirectWhatsApp(inv, e)}
-                          className="px-2 py-1 text-[11px] font-semibold rounded-lg text-[#065F46] bg-[#ECFDF5] hover:bg-[#D1FAE5] border border-[#A7F3D0] flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors"
+                          className="px-2 py-1 text-[11px] font-semibold rounded-lg text-[#065F46] dark:text-emerald-300 bg-[#ECFDF5] dark:bg-emerald-500/15 hover:bg-[#D1FAE5] dark:hover:bg-emerald-500/25 border border-[#A7F3D0] dark:border-emerald-500/30 flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors"
                           title={`Direct WhatsApp chat with ${inv.clientName} (autofilled invoice template)`}
                         >
                           <WhatsAppIcon className="w-3.5 h-3.5" /> WhatsApp
@@ -999,7 +999,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                         {/* 2. Direct Gmail */}
                         <button
                           onClick={(e) => handleDirectGmail(inv, e)}
-                          className="px-2 py-1 text-[11px] font-semibold rounded-lg text-[#991B1B] bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors"
+                          className="px-2 py-1 text-[11px] font-semibold rounded-lg text-[#991B1B] dark:text-slate-200 bg-[#FEF2F2] dark:bg-slate-800/90 hover:bg-[#FEE2E2] dark:hover:bg-slate-700 border border-[#FECACA] dark:border-slate-700 flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors"
                           title={`Direct Gmail compose to ${inv.clientName} (autofilled invoice template)`}
                         >
                           <GmailIcon className="w-3.5 h-3.5" /> Gmail
@@ -1008,7 +1008,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                         {inv.status !== 'paid' && inv.status !== 'cancelled' && (
                           <button
                             onClick={() => handleOpenRecordPayment(inv)}
-                            className="px-2 py-1 text-[11px] font-medium rounded-lg text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1 cursor-pointer"
+                            className="px-2 py-1 text-[11px] font-semibold rounded-lg bg-[#ECFDF5]/60 dark:bg-emerald-500/15 text-[#059669] dark:text-emerald-300 hover:bg-[#ECFDF5] dark:hover:bg-emerald-500/25 border border-[#A7F3D0] dark:border-emerald-500/30 flex items-center gap-1 transition-colors cursor-pointer"
                             title="Record Payment"
                           >
                             <CreditCard className="w-3 h-3" /> Pay
@@ -1017,7 +1017,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
                         <button
                           onClick={() => handleOpenEditInvoice(inv)}
-                          className="p-1 text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] rounded cursor-pointer"
+                          className="p-1.5 bg-slate-50 dark:bg-slate-800/80 text-[#64748B] dark:text-slate-300 hover:text-[#0F172A] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 border border-transparent dark:border-slate-700/70 rounded-lg transition-colors cursor-pointer"
                           title="Edit Invoice"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
@@ -1028,7 +1028,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                             setSelectedInvoice(inv);
                             setIsPreviewOpen(true);
                           }}
-                          className="p-1 text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] rounded cursor-pointer"
+                          className="p-1.5 bg-slate-50 dark:bg-slate-800/80 text-[#64748B] dark:text-slate-300 hover:text-[#0F172A] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 border border-transparent dark:border-slate-700/70 rounded-lg transition-colors cursor-pointer"
                           title="Preview Details"
                         >
                           <Eye className="w-3.5 h-3.5" />
@@ -1036,13 +1036,11 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
                         <button
                           onClick={() => setInvoiceToDelete(inv)}
-                          className="p-1 text-[#DC2626] hover:bg-[#FEF2F2] rounded cursor-pointer"
+                          className="p-1.5 bg-[#FEF2F2]/70 dark:bg-red-500/15 text-[#DC2626] dark:text-red-400 hover:bg-[#FEE2E2] dark:hover:bg-red-500/25 border border-transparent dark:border-red-500/25 rounded-lg transition-colors cursor-pointer"
                           title="Delete Invoice"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
-
-
                       </div>
                     </td>
                   </tr>
@@ -1134,7 +1132,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
             <div className="space-y-2">
               {lineItems.map((item, idx) => (
-                <div key={item.id} className="grid grid-cols-12 gap-2 items-center bg-[#F8FAFC] p-2.5 rounded-lg border border-[#E2E8F0]">
+                <div key={item.id} className="grid grid-cols-12 gap-2 items-center bg-slate-50 dark:bg-[#0F172A]/75 p-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#334155]">
                   <div className="col-span-12 sm:col-span-6">
                     <input
                       type="text"
@@ -1167,14 +1165,14 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                     />
                   </div>
                   <div className="col-span-4 sm:col-span-2 flex items-center justify-between pl-1 sm:pl-2">
-                    <span className="font-bold text-[#0F172A] font-mono text-xs">
+                    <span className="font-bold text-[#0F172A] dark:text-slate-100 font-mono text-xs tabular-nums">
                       ₹{item.total.toLocaleString('en-IN')}
                     </span>
                     {lineItems.length > 1 && (
                       <button
                         type="button"
                         onClick={() => handleRemoveItem(idx)}
-                        className="text-[#DC2626] hover:bg-[#FEF2F2] p-1.5 rounded cursor-pointer"
+                        className="text-[#DC2626] dark:text-red-400 hover:bg-[#FEF2F2] dark:hover:bg-red-500/15 p-1.5 rounded cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1185,10 +1183,10 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#E2E8F0]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#E2E8F0] dark:border-[#334155]">
             <div className="space-y-2">
               <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Discount Amount (₹)</label>
+                <label className="block font-semibold text-[#0F172A] dark:text-slate-200 mb-1">Discount Amount (₹)</label>
                 <input
                   type="number"
                   value={discount}
@@ -1198,7 +1196,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
               </div>
 
               <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Initial Status</label>
+                <label className="block font-semibold text-[#0F172A] dark:text-slate-200 mb-1">Initial Status</label>
                 <select
                   value={invoiceStatus}
                   onChange={(e) => setInvoiceStatus(e.target.value as InvoiceStatus)}
@@ -1210,23 +1208,23 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
               </div>
             </div>
 
-            <div className="bg-[#F8FAFC] p-3.5 rounded-lg border border-[#E2E8F0] space-y-2 text-xs flex flex-col justify-between">
+            <div className="bg-slate-50 dark:bg-[#0F172A]/75 p-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#334155] space-y-2 text-xs flex flex-col justify-between">
               <div className="space-y-1.5">
-                <div className="flex justify-between text-[#64748B]">
+                <div className="flex justify-between text-[#64748B] dark:text-slate-400">
                   <span>Subtotal:</span>
-                  <span className="font-medium text-[#0F172A] font-mono">₹{subtotal.toLocaleString('en-IN')}</span>
+                  <span className="font-medium text-[#0F172A] dark:text-slate-100 font-mono tabular-nums">₹{subtotal.toLocaleString('en-IN')}</span>
                 </div>
                 {discountVal > 0 && (
-                  <div className="flex justify-between text-[#059669]">
+                  <div className="flex justify-between text-[#059669] dark:text-emerald-400">
                     <span>Discount:</span>
-                    <span className="font-mono">-₹{discountVal.toLocaleString('en-IN')}</span>
+                    <span className="font-mono tabular-nums">-₹{discountVal.toLocaleString('en-IN')}</span>
                   </div>
                 )}
               </div>
 
-              <div className="pt-2 border-t border-[#E2E8F0] flex justify-between items-center text-sm font-bold text-[#2563EB]">
+              <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#334155] flex justify-between items-center text-sm font-bold text-[#2563EB] dark:text-blue-400">
                 <span>Grand Total:</span>
-                <span className="text-base font-mono">₹{grandTotal.toLocaleString('en-IN')}</span>
+                <span className="text-base font-mono tabular-nums">₹{grandTotal.toLocaleString('en-IN')}</span>
               </div>
             </div>
           </div>
@@ -1383,8 +1381,8 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
               </div>
 
               {!targetInvoiceForPayment.serviceRenewed && clientRecurringServices.length > 0 && (
-                <div className="p-3 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF]/60 space-y-2">
-                  <label className="block font-semibold text-[#0F172A]">
+                <div className="p-3 rounded-lg border border-[#BFDBFE] dark:border-blue-800/55 bg-[#EFF6FF]/60 dark:bg-blue-950/35 space-y-2">
+                  <label className="block font-semibold text-[#0F172A] dark:text-slate-100">
                     Auto-Renew Linked Service Schedule
                   </label>
                   <select
@@ -1403,12 +1401,12 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
                   {selectedRenewalService && previewNextDate && (
                     <div className="flex items-center justify-between text-[11px] pt-0.5">
-                      <span className="text-[#475569]">
+                      <span className="text-[#475569] dark:text-slate-300">
                         {willCompletePayment
                           ? 'Renewal date will advance automatically:'
                           : 'Will advance once full balance is paid:'}
                       </span>
-                      <span className="font-semibold text-[#059669]">
+                      <span className="font-semibold text-[#059669] dark:text-emerald-400 tabular-nums">
                         {formatDate(selectedRenewalService.nextRenewalDate)} → {formatDate(previewNextDate)}
                       </span>
                     </div>
@@ -1469,38 +1467,40 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
             title={`Invoice Preview: ${selectedInvoice.invoiceNumber}`}
             maxWidth="2xl"
           >
-            <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden text-xs">
+            <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl overflow-hidden text-xs">
               {/* Top WebTechnoz Accent Strip */}
-              <div className="h-1.5 w-full bg-[#111111] flex">
+              <div className="h-1.5 w-full bg-[#111111] dark:bg-slate-950 flex">
                 <div className="h-full w-1/3 bg-[#F59315]" />
               </div>
 
               <div className="p-4 sm:p-6 space-y-5">
-                <div className="flex flex-col sm:flex-row justify-between items-start gap-4 border-b border-[#E2E8F0] pb-4">
+                <div className="flex flex-col sm:flex-row justify-between items-start gap-4 border-b border-[#E2E8F0] dark:border-[#334155] pb-4">
                   <div className="space-y-1 max-w-sm">
-                    <img
-                      src={WEBTECHNOZ_LOGO_URL}
-                      alt={companySettings.companyName || 'WebTechnoz'}
-                      className="h-14 w-auto object-contain mb-2"
-                    />
+                    <div className="inline-flex bg-[#FFFFFF] p-1.5 rounded-lg mb-2">
+                      <img
+                        src={WEBTECHNOZ_LOGO_URL}
+                        alt={companySettings.companyName || 'WebTechnoz'}
+                        className="h-12 w-auto object-contain"
+                      />
+                    </div>
                     {formattedCompanyAddress && (
-                      <p className="text-[11.5px] text-[#334155] font-medium leading-relaxed whitespace-pre-line">
+                      <p className="text-[11.5px] text-[#334155] dark:text-slate-300 font-medium leading-relaxed whitespace-pre-line">
                         {formattedCompanyAddress}
                       </p>
                     )}
                     {companySettings.email && (
-                      <p className="text-[11.5px] text-[#334155] font-medium">{companySettings.email}</p>
+                      <p className="text-[11.5px] text-[#334155] dark:text-slate-300 font-medium">{companySettings.email}</p>
                     )}
                     {companySettings.phone && (
-                      <p className="text-[11.5px] text-[#334155] font-medium">{companySettings.phone}</p>
+                      <p className="text-[11.5px] text-[#334155] dark:text-slate-300 font-medium">{companySettings.phone}</p>
                     )}
                   </div>
 
                   <div className="text-left sm:text-right">
-                    <p className="text-2xl font-extrabold text-[#111111] tracking-tight">INVOICE</p>
-                    <p className="text-xs font-bold text-[#F59315] mt-0.5">#{selectedInvoice.invoiceNumber}</p>
-                    <p className="text-[11px] text-[#475569] font-medium mt-1.5">Date: <span className="text-[#111111] font-semibold">{formatDate(selectedInvoice.issueDate)}</span></p>
-                    <p className="text-[11px] text-[#475569] font-medium">Due: <span className="text-[#111111] font-semibold">{formatDate(selectedInvoice.dueDate)}</span></p>
+                    <p className="text-2xl font-extrabold text-[#111111] dark:text-white tracking-tight">INVOICE</p>
+                    <p className="text-xs font-bold text-[#F59315] mt-0.5 tabular-nums">#{selectedInvoice.invoiceNumber}</p>
+                    <p className="text-[11px] text-[#475569] dark:text-slate-400 font-medium mt-1.5 tabular-nums">Date: <span className="text-[#111111] dark:text-slate-100 font-semibold">{formatDate(selectedInvoice.issueDate)}</span></p>
+                    <p className="text-[11px] text-[#475569] dark:text-slate-400 font-medium tabular-nums">Due: <span className="text-[#111111] dark:text-slate-100 font-semibold">{formatDate(selectedInvoice.dueDate)}</span></p>
                     <div className="mt-2">
                       <Badge variant={selectedInvoice.status === 'paid' ? 'success' : selectedInvoice.status === 'overdue' ? 'danger' : 'warning'} size="sm">
                         {selectedInvoice.status === 'sent' ? 'DUE' : selectedInvoice.status.toUpperCase().replace('_', ' ')}
@@ -1511,23 +1511,23 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
                 <div className="max-w-sm">
                   <p className="font-bold text-[#F59315] uppercase tracking-wider text-[10px] mb-1">Bill To</p>
-                  <p className="font-bold text-[#111111] text-sm">{selectedInvoice.clientName}</p>
+                  <p className="font-bold text-[#111111] dark:text-white text-sm">{selectedInvoice.clientName}</p>
                   {resolvedAddress ? (
-                    <p className="text-[#334155] font-medium text-[11.5px] leading-relaxed whitespace-pre-line mt-1">{resolvedAddress}</p>
+                    <p className="text-[#334155] dark:text-slate-300 font-medium text-[11.5px] leading-relaxed whitespace-pre-line mt-1">{resolvedAddress}</p>
                   ) : (
-                    <p className="text-[#64748B] italic text-[11px] mt-1">Billing address not specified</p>
+                    <p className="text-[#64748B] dark:text-slate-400 italic text-[11px] mt-1">Billing address not specified</p>
                   )}
                   {resolvedEmail && (
-                    <p className="text-[#334155] font-medium text-[11.5px] mt-1">{resolvedEmail}</p>
+                    <p className="text-[#334155] dark:text-slate-300 font-medium text-[11.5px] mt-1">{resolvedEmail}</p>
                   )}
                   {previewClient?.phone && (
-                    <p className="text-[#334155] font-medium text-[11.5px]">{previewClient.phone}</p>
+                    <p className="text-[#334155] dark:text-slate-300 font-medium text-[11.5px]">{previewClient.phone}</p>
                   )}
                 </div>
 
-                <div className="border border-[#E2E8F0] rounded-lg overflow-x-auto">
+                <div className="border border-[#E2E8F0] dark:border-[#334155] rounded-lg overflow-x-auto">
                   <table className="w-full min-w-[460px] text-left">
-                    <thead className="bg-[#F8FAFC] border-b-2 border-[#F59315] text-[#1E293B]">
+                    <thead className="bg-slate-50 dark:bg-[#111827] border-b-2 border-[#F59315] text-[#1E293B] dark:text-slate-200">
                       <tr>
                         <th className="p-2.5 text-[10px] font-bold uppercase tracking-wider">Description / Service</th>
                         <th className="p-2.5 text-center text-[10px] font-bold uppercase tracking-wider">Qty</th>
@@ -1535,13 +1535,13 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                         <th className="p-2.5 text-right text-[10px] font-bold uppercase tracking-wider">Amount</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#E2E8F0]">
+                    <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#334155]">
                       {selectedInvoice.items?.map((item, idx) => (
                         <tr key={idx}>
-                          <td className="p-2.5 text-[#111111] font-semibold">{item.description}</td>
-                          <td className="p-2.5 text-center text-[#334155] font-medium tabular-nums">{item.quantity}</td>
-                          <td className="p-2.5 text-right text-[#334155] font-medium tabular-nums">₹{item.unitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                          <td className="p-2.5 text-right text-[#111111] font-bold tabular-nums">₹{item.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                          <td className="p-2.5 text-[#111111] dark:text-slate-100 font-semibold">{item.description}</td>
+                          <td className="p-2.5 text-center text-[#334155] dark:text-slate-300 font-medium tabular-nums">{item.quantity}</td>
+                          <td className="p-2.5 text-right text-[#334155] dark:text-slate-300 font-medium tabular-nums">₹{item.unitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                          <td className="p-2.5 text-right text-[#111111] dark:text-white font-bold tabular-nums">₹{item.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1550,28 +1550,28 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
                 <div className="flex justify-end">
                   <div className="w-full sm:w-64 space-y-1.5 text-right">
-                    <div className="flex justify-between text-[#475569] font-medium px-2">
+                    <div className="flex justify-between text-[#475569] dark:text-slate-400 font-medium px-2">
                       <span>Subtotal</span>
-                      <span className="tabular-nums font-semibold text-[#111111]">₹{selectedInvoice.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                      <span className="tabular-nums font-semibold text-[#111111] dark:text-slate-100">₹{selectedInvoice.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                     </div>
                     {selectedInvoice.discount > 0 && (
-                      <div className="flex justify-between text-[#059669] px-2">
+                      <div className="flex justify-between text-[#059669] dark:text-emerald-400 px-2">
                         <span>Discount</span>
                         <span className="tabular-nums font-semibold">-₹{selectedInvoice.discount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                       </div>
                     )}
-                    <div className="flex justify-between text-sm font-bold text-[#111111] px-3 py-2 bg-[#FFF7ED] border border-[#FED7AA] border-l-4 border-l-[#F59315] rounded-md">
+                    <div className="flex justify-between text-sm font-bold text-[#111111] dark:text-amber-200 px-3 py-2 bg-[#FFF7ED] dark:bg-amber-500/15 border border-[#FED7AA] dark:border-amber-500/35 border-l-4 border-l-[#F59315] rounded-md">
                       <span>Grand Total</span>
                       <span className="tabular-nums">₹{selectedInvoice.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                     </div>
                     {selectedInvoice.amountPaid > 0 && (
-                      <div className="flex justify-between text-xs text-[#047857] px-2">
+                      <div className="flex justify-between text-xs text-[#047857] dark:text-emerald-400 px-2">
                         <span className="font-semibold">Amount Paid</span>
                         <span className="tabular-nums font-bold">₹{selectedInvoice.amountPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                       </div>
                     )}
                     {selectedInvoice.balanceDue > 0 && (
-                      <div className="flex justify-between text-xs font-bold text-[#DC2626] px-2">
+                      <div className="flex justify-between text-xs font-bold text-[#DC2626] dark:text-red-400 px-2">
                         <span>Balance Due</span>
                         <span className="tabular-nums">₹{selectedInvoice.balanceDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                       </div>
@@ -1580,48 +1580,50 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                 </div>
 
                 {/* Bank Details & Authorized Signatory */}
-                <div className="p-4 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg flex flex-col sm:flex-row justify-between gap-4">
-                  <div className="text-[11px] text-[#334155] space-y-0.5">
+                <div className="p-4 bg-slate-50 dark:bg-[#0F172A]/75 border border-[#E2E8F0] dark:border-[#334155] rounded-lg flex flex-col sm:flex-row justify-between gap-4">
+                  <div className="text-[11px] text-[#334155] dark:text-slate-300 space-y-0.5">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-[#F59315] mb-1">
                       Payment Details &amp; Bank Transfer
                     </p>
-                    <p><span className="text-[#475569] font-medium">Account Name:</span> <strong className="text-[#111111]">{companySettings.companyName || 'WebTechnoz'}</strong></p>
-                    <p><span className="text-[#475569] font-medium">Account Number:</span> <strong className="text-[#111111]">{companySettings.accountNumber}</strong></p>
-                    <p><span className="text-[#475569] font-medium">IFSC Code:</span> <strong className="text-[#111111]">{companySettings.ifscCode}</strong></p>
-                    <p><span className="text-[#475569] font-medium">Bank Name:</span> <strong className="text-[#111111]">{companySettings.bankName}</strong></p>
-                    <p><span className="text-[#475569] font-medium">UPI ID:</span> <strong className="text-[#111111]">{companySettings.upiId}</strong></p>
+                    <p><span className="text-[#475569] dark:text-slate-400 font-medium">Account Name:</span> <strong className="text-[#111111] dark:text-white">{companySettings.companyName || 'WebTechnoz'}</strong></p>
+                    <p><span className="text-[#475569] dark:text-slate-400 font-medium">Account Number:</span> <strong className="text-[#111111] dark:text-white">{companySettings.accountNumber}</strong></p>
+                    <p><span className="text-[#475569] dark:text-slate-400 font-medium">IFSC Code:</span> <strong className="text-[#111111] dark:text-white">{companySettings.ifscCode}</strong></p>
+                    <p><span className="text-[#475569] dark:text-slate-400 font-medium">Bank Name:</span> <strong className="text-[#111111] dark:text-white">{companySettings.bankName}</strong></p>
+                    <p><span className="text-[#475569] dark:text-slate-400 font-medium">UPI ID:</span> <strong className="text-[#111111] dark:text-white">{companySettings.upiId}</strong></p>
                   </div>
-                  <div className="flex flex-col items-end justify-between text-right sm:border-l sm:border-[#E2E8F0] sm:pl-4">
-                    <span className="text-[11px] font-bold text-[#111111]">
+                  <div className="flex flex-col items-end justify-between text-right sm:border-l sm:border-[#E2E8F0] dark:sm:border-[#334155] sm:pl-4">
+                    <span className="text-[11px] font-bold text-[#111111] dark:text-white">
                       For {companySettings.companyName || 'WebTechnoz'}
                     </span>
-                    <img
-                      src={WEBTECHNOZ_SIGNATURE_URL}
-                      alt="Authorized Signatory"
-                      className="h-11 w-auto object-contain my-1"
-                    />
-                    <span className="text-[10.5px] font-semibold text-[#475569] border-t border-[#94A3B8] pt-1 w-32">
+                    <div className="bg-[#FFFFFF] px-2 py-1 rounded my-1">
+                      <img
+                        src={WEBTECHNOZ_SIGNATURE_URL}
+                        alt="Authorized Signatory"
+                        className="h-10 w-auto object-contain"
+                      />
+                    </div>
+                    <span className="text-[10.5px] font-semibold text-[#475569] dark:text-slate-400 border-t border-[#94A3B8] dark:border-slate-600 pt-1 w-32">
                       Authorized Signatory
                     </span>
                   </div>
                 </div>
 
                 {previewTerms.length > 0 && (
-                  <div className="text-[11.5px] text-[#334155] font-medium leading-relaxed space-y-1 pt-1">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#475569] mb-1">Terms and Condition</p>
+                  <div className="text-[11.5px] text-[#334155] dark:text-slate-300 font-medium leading-relaxed space-y-1 pt-1">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#475569] dark:text-slate-400 mb-1">Terms and Condition</p>
                     {previewTerms.map((line, i) => (
                       <p key={i}>{line}</p>
                     ))}
                   </div>
                 )}
 
-                <div className="pt-2 border-t border-[#E5E7EB] flex flex-col sm:flex-row sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
+                <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#334155] flex flex-col sm:flex-row sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
                   <Button
                     variant="outline"
                     size="sm"
                     icon={<WhatsAppIcon className="w-3.5 h-3.5" />}
                     onClick={() => handleDirectWhatsApp(selectedInvoice)}
-                    className="border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46] hover:bg-[#D1FAE5]"
+                    className="border-[#A7F3D0] dark:border-emerald-500/35 bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#065F46] dark:text-emerald-300 hover:bg-[#D1FAE5] dark:hover:bg-emerald-500/25"
                     title="Send invoice via WhatsApp directly"
                   >
                     WhatsApp
@@ -1632,7 +1634,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                     size="sm"
                     icon={<GmailIcon className="w-3.5 h-3.5" />}
                     onClick={() => handleDirectGmail(selectedInvoice)}
-                    className="border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2]"
+                    className="border-[#FECACA] dark:border-slate-700 bg-[#FEF2F2] dark:bg-slate-800/90 text-[#991B1B] dark:text-slate-200 hover:bg-[#FEE2E2] dark:hover:bg-slate-700"
                     title="Send invoice via Gmail directly"
                   >
                     Gmail
@@ -1665,21 +1667,21 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
           maxWidth="md"
         >
           <div className="space-y-4">
-            <div className="p-3.5 bg-[#FEF2F2] border border-[#FECACA] rounded-xl flex items-start gap-3">
-              <div className="p-2 rounded-full bg-[#FEE2E2] text-[#DC2626] shrink-0 mt-0.5">
+            <div className="p-3.5 bg-[#FEF2F2] dark:bg-red-950/35 border border-[#FECACA] dark:border-red-800/55 rounded-xl flex items-start gap-3">
+              <div className="p-2 rounded-full bg-[#FEE2E2] dark:bg-red-500/20 text-[#DC2626] dark:text-red-400 shrink-0 mt-0.5">
                 <AlertCircle className="w-5 h-5" />
               </div>
               <div className="text-xs space-y-1">
-                <p className="font-bold text-[#991B1B] text-sm">
+                <p className="font-bold text-[#991B1B] dark:text-red-300 text-sm">
                   Cancel Invoice {invoiceToVoid.invoiceNumber}?
                 </p>
-                <p className="text-[#B91C1C] leading-relaxed">
+                <p className="text-[#B91C1C] dark:text-red-200/85 leading-relaxed">
                   This will mark invoice {invoiceToVoid.invoiceNumber} for <strong>{invoiceToVoid.clientName}</strong> as cancelled and set its outstanding balance to ₹0.
                 </p>
               </div>
             </div>
 
-            <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
+            <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
               <Button
                 type="button"
                 variant="secondary"
@@ -1713,21 +1715,21 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
           maxWidth="md"
         >
           <div className="space-y-4">
-            <div className="p-3.5 bg-[#FEF2F2] border border-[#FECACA] rounded-xl flex items-start gap-3">
-              <div className="p-2 rounded-full bg-[#FEE2E2] text-[#DC2626] shrink-0 mt-0.5">
+            <div className="p-3.5 bg-[#FEF2F2] dark:bg-red-950/35 border border-[#FECACA] dark:border-red-800/55 rounded-xl flex items-start gap-3">
+              <div className="p-2 rounded-full bg-[#FEE2E2] dark:bg-red-500/20 text-[#DC2626] dark:text-red-400 shrink-0 mt-0.5">
                 <Trash2 className="w-5 h-5" />
               </div>
               <div className="text-xs space-y-1">
-                <p className="font-bold text-[#991B1B] text-sm">
+                <p className="font-bold text-[#991B1B] dark:text-red-300 text-sm">
                   Permanently delete Invoice {invoiceToDelete.invoiceNumber}?
                 </p>
-                <p className="text-[#B91C1C] leading-relaxed">
+                <p className="text-[#B91C1C] dark:text-red-200/85 leading-relaxed">
                   This will permanently delete invoice {invoiceToDelete.invoiceNumber} for <strong>{invoiceToDelete.clientName}</strong> from Cloud Firestore. This action cannot be undone.
                 </p>
               </div>
             </div>
 
-            <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
+            <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
               <Button
                 type="button"
                 variant="secondary"
@@ -1830,7 +1832,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
               <div className="space-y-2">
                 {editingInvoice.items.map((item, idx) => (
-                  <div key={item.id || idx} className="grid grid-cols-12 gap-2 items-center bg-[#F8FAFC] p-2.5 rounded-lg border border-[#E2E8F0]">
+                  <div key={item.id || idx} className="grid grid-cols-12 gap-2 items-center bg-slate-50 dark:bg-[#0F172A]/75 p-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#334155]">
                     <div className="col-span-12 sm:col-span-6">
                       <input
                         type="text"
@@ -1875,7 +1877,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                       />
                     </div>
                     <div className="col-span-4 sm:col-span-2 flex items-center justify-between pl-1 sm:pl-2">
-                      <span className="font-bold text-[#0F172A] font-mono text-xs">
+                      <span className="font-bold text-[#0F172A] dark:text-slate-100 font-mono text-xs tabular-nums">
                         ₹{(item.total || 0).toLocaleString('en-IN')}
                       </span>
                       {editingInvoice.items.length > 1 && (
@@ -1885,7 +1887,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                             const items = editingInvoice.items.filter((_, i) => i !== idx);
                             setEditingInvoice({ ...editingInvoice, items });
                           }}
-                          className="text-[#DC2626] hover:bg-[#FEF2F2] p-1.5 rounded cursor-pointer"
+                          className="text-[#DC2626] dark:text-red-400 hover:bg-[#FEF2F2] dark:hover:bg-red-500/15 p-1.5 rounded cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1896,10 +1898,10 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#E2E8F0]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#E2E8F0] dark:border-[#334155]">
               <div className="space-y-2">
                 <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">Discount Amount (₹)</label>
+                  <label className="block font-semibold text-[#0F172A] dark:text-slate-200 mb-1">Discount Amount (₹)</label>
                   <input
                     type="number"
                     value={editingInvoice.discount || 0}
@@ -1914,20 +1916,20 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                 const disc = Math.max(0, Number(editingInvoice.discount) || 0);
                 const gTotal = Math.max(0, sub - disc);
                 return (
-                  <div className="bg-[#F8FAFC] p-3.5 rounded-lg border border-[#E2E8F0] space-y-1.5 text-xs">
-                    <div className="flex justify-between text-[#64748B]">
+                  <div className="bg-slate-50 dark:bg-[#0F172A]/75 p-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#334155] space-y-1.5 text-xs">
+                    <div className="flex justify-between text-[#64748B] dark:text-slate-400">
                       <span>Subtotal:</span>
-                      <span className="font-mono text-[#0F172A]">₹{sub.toLocaleString('en-IN')}</span>
+                      <span className="font-mono text-[#0F172A] dark:text-slate-100 tabular-nums">₹{sub.toLocaleString('en-IN')}</span>
                     </div>
                     {disc > 0 && (
-                      <div className="flex justify-between text-[#059669]">
+                      <div className="flex justify-between text-[#059669] dark:text-emerald-400">
                         <span>Discount:</span>
-                        <span className="font-mono">-₹{disc.toLocaleString('en-IN')}</span>
+                        <span className="font-mono tabular-nums">-₹{disc.toLocaleString('en-IN')}</span>
                       </div>
                     )}
-                    <div className="pt-2 border-t border-[#E2E8F0] flex justify-between items-center text-sm font-bold text-[#2563EB]">
+                    <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#334155] flex justify-between items-center text-sm font-bold text-[#2563EB] dark:text-blue-400">
                       <span>Grand Total:</span>
-                      <span className="font-mono text-base">₹{gTotal.toLocaleString('en-IN')}</span>
+                      <span className="font-mono text-base tabular-nums">₹{gTotal.toLocaleString('en-IN')}</span>
                     </div>
                   </div>
                 );
@@ -2001,6 +2003,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
             isOpen={!!messagingInvoice}
             onClose={() => setMessagingInvoice(null)}
             operationId={messagingInvoice.operationId}
+            templateScope="client"
             initialTab={messagingInvoice.channel}
             lockedChannel={messagingInvoice.channel}
             recipientName={inv.clientName}
@@ -2039,6 +2042,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
             isOpen={!!receiptToMessage}
             onClose={() => setReceiptToMessage(null)}
             operationId="payment_receipt"
+            templateScope="client"
             recipientName={invoice.clientName}
             recipientPhone={client?.whatsapp || client?.phone || ''}
             recipientEmail={invoice.clientEmail || client?.email || ''}
@@ -2050,6 +2054,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
             }}
             data={{
               client_name: invoice.clientName,
+              contact_person: client?.contactPerson || invoice.clientName,
               invoice_number: invoice.invoiceNumber,
               payment_amount: formatCurrency(payment.amount),
               payment_date: formatDate(payment.paymentDate),

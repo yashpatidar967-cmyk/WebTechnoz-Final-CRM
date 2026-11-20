@@ -12,12 +12,12 @@ export const COMMON_AGENCY_VARIABLES: MessageVariable[] = [
 ];
 
 export const DEFAULT_MESSAGE_TEMPLATES: Record<MessageOperationId, MessageTemplate> = {
-  // 1. Prospect Initial Enquiry / Welcome
+  // 1. Prospect Initial Enquiry
   prospect_welcome: {
     id: 'prospect_welcome',
-    title: 'New Prospect Enquiry / Welcome',
+    title: 'New Prospect Enquiry',
     category: 'prospects',
-    description: 'Sent when a new prospect enquiry is recorded or first contacted.',
+    description: 'Sent when a new prospect requests our portfolio or other company materials.',
     emailSubject: 'Thank you for connecting with {agency_name} — {requirement}',
     emailBody: `Dear {prospect_name},
 
@@ -181,6 +181,7 @@ Regards,
 *{agency_name}*`,
     availableVariables: [
       { key: '{client_name}', label: 'Client / Company Name', example: 'Acme Technologies' },
+      { key: '{contact_person}', label: 'Contact Person', example: 'Rahul Sharma' },
       { key: '{invoice_number}', label: 'Invoice Number', example: 'WT-1001' },
       { key: '{issue_date}', label: 'Issue Date', example: '23 Oct 2026' },
       { key: '{due_date}', label: 'Due Date', example: '30 Oct 2026' },
@@ -190,95 +191,6 @@ Regards,
       { key: '{bank_name}', label: 'Bank Name', example: 'HDFC Bank' },
       { key: '{account_number}', label: 'Account Number', example: '50200088991122' },
       { key: '{ifsc_code}', label: 'IFSC Code', example: 'HDFC0000123' },
-      { key: '{upi_id}', label: 'UPI ID', example: 'webtechnoz@hdfcbank' },
-      ...COMMON_AGENCY_VARIABLES,
-    ],
-  },
-
-  // 5. Invoices: Invoice Payment Reminder
-  invoice_reminder: {
-    id: 'invoice_reminder',
-    title: 'Invoice Payment Reminder',
-    category: 'invoices',
-    description: 'Gentle reminder sent before or on the invoice payment due date.',
-    emailSubject: 'Friendly Reminder: Invoice {invoice_number} due on {due_date} — {agency_name}',
-    emailBody: `Dear {client_name},
-
-This is a gentle reminder regarding Invoice {invoice_number} for {total_amount}, which is due for payment on {due_date}.
-
-Outstanding Balance: {balance_due}
-
-If payment has already been initiated, please accept our thanks and disregard this message. Otherwise, we kindly ask that you process the payment at your earliest convenience via UPI ({upi_id}) or bank transfer.
-
-Thank you for your business and cooperation.
-
-Warm regards,
-{agency_name}
-Billing Support: {agency_phone}`,
-    whatsappText: `Hello {client_name},
-
-This is a friendly reminder from *{agency_name}* regarding Invoice *{invoice_number}*.
-
-💰 *Amount Due:* {balance_due}
-📅 *Due Date:* {due_date}
-💳 *Instant UPI:* *{upi_id}*
-
-If you have already processed the transfer, please disregard this note. Thank you!
-
-Regards,
-*{agency_name}*`,
-    availableVariables: [
-      { key: '{client_name}', label: 'Client Name', example: 'Acme Technologies' },
-      { key: '{invoice_number}', label: 'Invoice Number', example: 'WT-1001' },
-      { key: '{due_date}', label: 'Due Date', example: '30 Oct 2026' },
-      { key: '{total_amount}', label: 'Total Amount', example: '₹25,000' },
-      { key: '{balance_due}', label: 'Balance Due', example: '₹25,000' },
-      { key: '{upi_id}', label: 'UPI ID', example: 'webtechnoz@hdfcbank' },
-      ...COMMON_AGENCY_VARIABLES,
-    ],
-  },
-
-  // 6. Invoices: Overdue Invoice Notice
-  invoice_overdue: {
-    id: 'invoice_overdue',
-    title: 'Invoice Overdue Notice',
-    category: 'invoices',
-    description: 'Urgent notice sent for invoices that are past their payment due date.',
-    emailSubject: 'OVERDUE NOTICE: Invoice {invoice_number} past due ({balance_due}) — {agency_name}',
-    emailBody: `Dear {client_name},
-
-Our records indicate that Invoice {invoice_number} (Due on {due_date}) is now past due with an outstanding balance of {balance_due}.
-
-To avoid any disruption or suspension of your digital services and hosting, please clear the outstanding dues immediately.
-
-Payment Details:
-• UPI ID: {upi_id}
-• Amount Due: {balance_due}
-
-Please send us the transaction reference once payment is completed so we can credit your account immediately.
-
-Warm regards,
-{agency_name} Accounts
-Phone: {agency_phone}`,
-    whatsappText: `⚠️ *Overdue Payment Notice*
-
-Hello {client_name},
-
-Invoice *{invoice_number}* was due on *{due_date}* and is now overdue.
-
-💵 *Outstanding Balance:* {balance_due}
-💳 *Pay via UPI:* *{upi_id}*
-
-To prevent service suspension, please clear the payment today and share the screenshot/reference number. Thank you for your prompt attention!
-
-Regards,
-*{agency_name}*`,
-    availableVariables: [
-      { key: '{client_name}', label: 'Client Name', example: 'Acme Technologies' },
-      { key: '{invoice_number}', label: 'Invoice Number', example: 'WT-1001' },
-      { key: '{due_date}', label: 'Due Date', example: '20 Oct 2026' },
-      { key: '{balance_due}', label: 'Balance Due', example: '₹15,000' },
-      { key: '{days_overdue}', label: 'Days Overdue', example: '3' },
       { key: '{upi_id}', label: 'UPI ID', example: 'webtechnoz@hdfcbank' },
       ...COMMON_AGENCY_VARIABLES,
     ],
@@ -324,7 +236,8 @@ Thank you for your business and partnership!
 Regards,
 *{agency_name}*`,
     availableVariables: [
-      { key: '{client_name}', label: 'Client Name', example: 'Acme Technologies' },
+      { key: '{client_name}', label: 'Client / Company Name', example: 'Acme Technologies' },
+      { key: '{contact_person}', label: 'Contact Person', example: 'Rahul Sharma' },
       { key: '{invoice_number}', label: 'Invoice Number', example: 'WT-1001' },
       { key: '{payment_amount}', label: 'Payment Amount', example: '₹25,000' },
       { key: '{payment_date}', label: 'Payment Date', example: '23 Oct 2026' },
@@ -335,99 +248,226 @@ Regards,
     ],
   },
 
-  // 8. Service Renewals: Service Renewal Reminder
-  service_renewal_reminder: {
-    id: 'service_renewal_reminder',
-    title: 'Service Renewal Reminder',
+  // 6. Service Renewals: 1st Reminder — 7 Days Before Expiry
+  service_renewal_7_days: {
+    id: 'service_renewal_7_days',
+    title: 'Service Renewal — 7 Days Before Expiry',
     category: 'services',
-    description: 'Sent prior to service renewal due date (Hosting, Domain, AMC, SEO, Mailboxes, etc.).',
-    emailSubject: 'Renewal Notice: Your {service_name} is due on {renewal_date} — {agency_name}',
+    description: 'First renewal reminder sent 7 days before the service expiry date.',
+    emailSubject: 'Upcoming Renewal (7 Days Left): Your {service_name} expires on {renewal_date} — {agency_name}',
     emailBody: `Dear {client_name},
 
-This is an automated reminder that your {service_name} with {agency_name} is scheduled for renewal on {renewal_date}.
+This is a friendly first reminder that your **{service_name}** with **{agency_name}** is scheduled for renewal in **7 days** on **{renewal_date}**.
 
-Renewal Details:
-• Service: {service_name}
-• Billing Cycle: {billing_frequency}
-• Renewal Date: {renewal_date}
-• Renewal Fee: {renewal_amount}
+**Renewal Summary:**
+• **Service:** {service_name}
+• **Billing Cycle:** {billing_frequency}
+• **Expiry / Renewal Date:** {renewal_date}
+• **Renewal Fee:** {renewal_amount}
 
-To ensure uninterrupted uptime, security certificates, and maintenance coverage, please confirm the renewal before {renewal_date}.
+To ensure uninterrupted uptime, security certificates, and continuous support, please confirm your renewal ahead of **{renewal_date}**.
 
-You can make the renewal payment directly via UPI to: {upi_id}
+You can complete the renewal payment via UPI to **{upi_id}** or let us know if you would like us to share the renewal invoice.
 
 Warm regards,
-{agency_name} Support
-Phone: {agency_phone}`,
+**{agency_name} Support**
+Phone: {agency_phone}
+Email: {agency_email}`,
     whatsappText: `Hello {client_name},
 
-This is a reminder from *{agency_name}* that your *{service_name}* is due for renewal on *{renewal_date}*.
+This is a friendly reminder from *{agency_name}* that your *{service_name}* is due for renewal in *7 days* on *{renewal_date}*.
 
 💼 *Service:* {service_name} ({billing_frequency})
 💰 *Renewal Amount:* {renewal_amount}
-📅 *Renewal Date:* {renewal_date}
+📅 *Expiry Date:* {renewal_date}
 💳 *Pay via UPI:* *{upi_id}*
 
-Please let us know if you need an invoice or assistance to ensure seamless continuation of your services.
+Please confirm the renewal at your convenience so we can keep your services running smoothly without interruption.
 
 Regards,
 *{agency_name}*
 📞 {agency_phone}`,
     availableVariables: [
-      { key: '{client_name}', label: 'Client Name', example: 'Acme Technologies' },
+      { key: '{client_name}', label: 'Client / Company Name', example: 'Acme Technologies' },
+      { key: '{contact_person}', label: 'Contact Person', example: 'Rahul Sharma' },
       { key: '{service_name}', label: 'Service Name', example: 'Cloud VPS Hosting & Maintenance' },
-      { key: '{renewal_date}', label: 'Renewal Date', example: '15 Nov 2026' },
+      { key: '{renewal_date}', label: 'Renewal / Expiry Date', example: '15 Nov 2026' },
       { key: '{renewal_amount}', label: 'Renewal Amount', example: '₹12,000' },
       { key: '{billing_frequency}', label: 'Billing Frequency', example: 'yearly' },
-      { key: '{days_remaining}', label: 'Days Remaining', example: '23' },
+      { key: '{days_remaining}', label: 'Days Remaining', example: '7' },
       { key: '{domain_name}', label: 'Domain Name (if applicable)', example: 'acme.com' },
       { key: '{upi_id}', label: 'UPI ID', example: 'webtechnoz@hdfcbank' },
       ...COMMON_AGENCY_VARIABLES,
     ],
   },
 
-  // 9. Service Renewals: Service Renewed Confirmation
-  service_renewed_confirmation: {
-    id: 'service_renewed_confirmation',
-    title: 'Service Renewed Confirmation',
+  // 7. Service Renewals: 2nd Reminder — 3 Days Before Expiry
+  service_renewal_3_days: {
+    id: 'service_renewal_3_days',
+    title: 'Service Renewal — 3 Days Before Expiry',
     category: 'services',
-    description: 'Sent to client when a subscribed service has been renewed for the next cycle.',
-    emailSubject: 'Confirmation: {service_name} successfully renewed — {agency_name}',
+    description: 'Second renewal reminder sent 3 days before the service expiry date.',
+    emailSubject: 'Reminder (3 Days Left): Renew {service_name} before {renewal_date} — {agency_name}',
     emailBody: `Dear {client_name},
 
-We are pleased to confirm that your {service_name} has been successfully renewed.
+This is a follow-up reminder that your **{service_name}** with **{agency_name}** will expire in **3 days** on **{renewal_date}**.
 
-Updated Details:
-• Service: {service_name}
-• Renewal Amount: {renewal_amount}
-• New Renewal Date: {new_renewal_date}
-• Billing Frequency: {billing_frequency}
+**Renewal Summary:**
+• **Service:** {service_name}
+• **Billing Cycle:** {billing_frequency}
+• **Expiry / Renewal Date:** {renewal_date}
+• **Renewal Fee:** {renewal_amount}
 
-Thank you for continuing your journey with {agency_name}. Our team is always here to support your growth.
+Please complete the renewal payment before **{renewal_date}** to avoid any temporary downtime or disruption to your services.
+
+You can pay directly via UPI to **{upi_id}**, or reply to this email if you need any assistance.
 
 Warm regards,
-{agency_name} Team
-Phone: {agency_phone}`,
-    whatsappText: `✅ *Service Renewal Confirmed*
+**{agency_name} Support**
+Phone: {agency_phone}
+Email: {agency_email}`,
+    whatsappText: `⏰ *3 Days Left for Service Renewal*
 
 Hello {client_name},
 
-Your *{service_name}* has been successfully renewed!
+A quick follow-up from *{agency_name}* — your *{service_name}* is expiring in *3 days* on *{renewal_date}*.
 
-💼 *Service:* {service_name}
-💰 *Amount:* {renewal_amount}
-📅 *Next Renewal Date:* {new_renewal_date}
+💼 *Service:* {service_name} ({billing_frequency})
+💰 *Renewal Amount:* {renewal_amount}
+📅 *Expiry Date:* {renewal_date}
+💳 *Pay via UPI:* *{upi_id}*
 
-Thank you for choosing *{agency_name}*. Have a wonderful day!
+Kindly complete the renewal before *{renewal_date}* to avoid any service disruption. Let us know if you need any assistance!
 
 Regards,
-*{agency_name}*`,
+*{agency_name}*
+📞 {agency_phone}`,
     availableVariables: [
-      { key: '{client_name}', label: 'Client Name', example: 'Acme Technologies' },
-      { key: '{service_name}', label: 'Service Name', example: 'Website Maintenance & AMC' },
-      { key: '{renewal_amount}', label: 'Renewal Amount', example: '₹10,000' },
-      { key: '{new_renewal_date}', label: 'New Renewal Date', example: '23 Oct 2027' },
+      { key: '{client_name}', label: 'Client / Company Name', example: 'Acme Technologies' },
+      { key: '{contact_person}', label: 'Contact Person', example: 'Rahul Sharma' },
+      { key: '{service_name}', label: 'Service Name', example: 'Cloud VPS Hosting & Maintenance' },
+      { key: '{renewal_date}', label: 'Renewal / Expiry Date', example: '15 Nov 2026' },
+      { key: '{renewal_amount}', label: 'Renewal Amount', example: '₹12,000' },
       { key: '{billing_frequency}', label: 'Billing Frequency', example: 'yearly' },
+      { key: '{days_remaining}', label: 'Days Remaining', example: '3' },
+      { key: '{domain_name}', label: 'Domain Name (if applicable)', example: 'acme.com' },
+      { key: '{upi_id}', label: 'UPI ID', example: 'webtechnoz@hdfcbank' },
+      ...COMMON_AGENCY_VARIABLES,
+    ],
+  },
+
+  // 8. Service Renewals: 3rd / Final Reminder — Expiry Day
+  service_renewal_expiry_day: {
+    id: 'service_renewal_expiry_day',
+    title: 'Service Renewal — Expiry Day',
+    category: 'services',
+    description: 'Final renewal reminder sent on the service expiry day to avoid service interruption.',
+    emailSubject: 'FINAL NOTICE: Your {service_name} expires today ({renewal_date}) — {agency_name}',
+    emailBody: `Dear {client_name},
+
+This is our final reminder that your **{service_name}** with **{agency_name}** expires **today ({renewal_date})**.
+
+**Service Details:**
+• **Service:** {service_name}
+• **Billing Cycle:** {billing_frequency}
+• **Expiry Date:** {renewal_date}
+• **Renewal Fee:** {renewal_amount}
+
+To prevent immediate suspension or interruption of your service, please complete the renewal payment today via UPI (**{upi_id}**) and share the transaction confirmation with us right away.
+
+If you have already processed the payment, please disregard this message and accept our thanks.
+
+Warm regards,
+**{agency_name} Support**
+Phone: {agency_phone}
+Email: {agency_email}`,
+    whatsappText: `⚠️ *Final Reminder — Service Expires Today*
+
+Hello {client_name},
+
+Your *{service_name}* with *{agency_name}* expires *today ({renewal_date})*.
+
+💼 *Service:* {service_name} ({billing_frequency})
+💰 *Renewal Amount:* {renewal_amount}
+📅 *Expiry Date:* {renewal_date}
+💳 *Pay via UPI:* *{upi_id}*
+
+Please complete the renewal payment *today* and share the confirmation to prevent any service interruption. If already paid, kindly ignore this message.
+
+Regards,
+*{agency_name}*
+📞 {agency_phone}`,
+    availableVariables: [
+      { key: '{client_name}', label: 'Client / Company Name', example: 'Acme Technologies' },
+      { key: '{contact_person}', label: 'Contact Person', example: 'Rahul Sharma' },
+      { key: '{service_name}', label: 'Service Name', example: 'Cloud VPS Hosting & Maintenance' },
+      { key: '{renewal_date}', label: 'Renewal / Expiry Date', example: '15 Nov 2026' },
+      { key: '{renewal_amount}', label: 'Renewal Amount', example: '₹12,000' },
+      { key: '{billing_frequency}', label: 'Billing Frequency', example: 'yearly' },
+      { key: '{days_remaining}', label: 'Days Remaining', example: '0' },
+      { key: '{domain_name}', label: 'Domain Name (if applicable)', example: 'acme.com' },
+      { key: '{upi_id}', label: 'UPI ID', example: 'webtechnoz@hdfcbank' },
+      ...COMMON_AGENCY_VARIABLES,
+    ],
+  },
+
+  // 9. Service Renewals: 4th Reminder — Expired / 3-Day Grace Period
+  service_renewal_grace_period: {
+    id: 'service_renewal_grace_period',
+    title: 'Service Renewal — Expired (3-Day Grace Period)',
+    category: 'services',
+    description: 'Sent the day after expiry when the 3-day grace period begins before permanent service loss.',
+    emailSubject: 'URGENT: Your {service_name} has expired — 3-Day Grace Period Started — {agency_name}',
+    emailBody: `Dear {client_name},
+
+Your **{service_name}** with **{agency_name}** expired on **{renewal_date}**, and your service has now entered the **3-day grace period**.
+
+**Expired Service Details:**
+• **Service:** {service_name}
+• **Billing Cycle:** {billing_frequency}
+• **Expired On:** {renewal_date}
+• **Renewal Fee:** {renewal_amount}
+• **Grace Period:** 3 Days Only
+
+**Important Warning:** If the renewal payment is not completed within these **3 days**, your service will be **permanently deleted and lost forever**, with no possibility of recovery or restoration.
+
+To keep your service active and prevent permanent loss, please complete the payment immediately via UPI (**{upi_id}**) and share the transaction confirmation with us right away.
+
+If you have already made the payment, please send us the confirmation immediately so we can restore your service without delay.
+
+Urgent regards,
+**{agency_name} Support**
+Phone: {agency_phone}
+Email: {agency_email}`,
+    whatsappText: `🚨 *URGENT: Service Expired — 3-Day Grace Period*
+
+Hello {client_name},
+
+Your *{service_name}* with *{agency_name}* has *expired* on *{renewal_date}*. You are now in the *3-day grace period*.
+
+💼 *Service:* {service_name} ({billing_frequency})
+💰 *Renewal Amount:* {renewal_amount}
+📅 *Expired On:* {renewal_date}
+⏳ *Grace Period:* *3 Days Only*
+💳 *Pay via UPI:* *{upi_id}*
+
+⚠️ *Please Note:* If payment is not completed within these *3 days*, your service will be *lost permanently forever* with *no chance of getting it back*.
+
+Kindly complete the payment immediately and share the confirmation screenshot so we can reactivate your service right away.
+
+Regards,
+*{agency_name}*
+📞 {agency_phone}`,
+    availableVariables: [
+      { key: '{client_name}', label: 'Client / Company Name', example: 'Acme Technologies' },
+      { key: '{contact_person}', label: 'Contact Person', example: 'Rahul Sharma' },
+      { key: '{service_name}', label: 'Service Name', example: 'Cloud VPS Hosting & Maintenance' },
+      { key: '{renewal_date}', label: 'Expiry Date', example: '15 Nov 2026' },
+      { key: '{renewal_amount}', label: 'Renewal Amount', example: '₹12,000' },
+      { key: '{billing_frequency}', label: 'Billing Frequency', example: 'yearly' },
+      { key: '{days_remaining}', label: 'Days Remaining', example: '-1' },
+      { key: '{domain_name}', label: 'Domain Name (if applicable)', example: 'acme.com' },
+      { key: '{upi_id}', label: 'UPI ID', example: 'webtechnoz@hdfcbank' },
       ...COMMON_AGENCY_VARIABLES,
     ],
   },
@@ -492,10 +532,15 @@ export async function getMessageTemplates(): Promise<Record<MessageOperationId, 
 
     list.forEach((data) => {
       if (data && data.id && templates[data.id]) {
+        const defaults = DEFAULT_MESSAGE_TEMPLATES[data.id as MessageOperationId];
         templates[data.id] = {
-          ...templates[data.id],
-          ...data,
-          availableVariables: DEFAULT_MESSAGE_TEMPLATES[data.id]?.availableVariables || data.availableVariables || [],
+          ...defaults,
+          emailSubject: data.emailSubject ?? defaults.emailSubject,
+          emailBody: data.emailBody ?? defaults.emailBody,
+          whatsappText: data.whatsappText ?? defaults.whatsappText,
+          emailImages: data.emailImages ?? defaults.emailImages,
+          updatedAt: data.updatedAt,
+          availableVariables: defaults.availableVariables || data.availableVariables || [],
         };
       }
     });
@@ -559,13 +604,18 @@ export function renderMessageTemplate(templateStr: string, data: Record<string, 
 }
 
 /**
- * Generates official click-to-chat WhatsApp link with sanitized text
- * (normalized \n line breaks, valid UTF-8 emojis, no \r carriage return diamonds, and clean *bold* syntax).
+ * Generates direct WhatsApp API URL with sanitized text (normalized \n line breaks,
+ * full UTF-8 emojis, and clean *bold* syntax).
+ *
+ * Uses https://api.whatsapp.com/send directly so it launches the native WhatsApp Desktop
+ * App on Windows/macOS (and native app on mobile) while bypassing the extra wa.me redirect
+ * hop that can mangle 4-byte UTF-8 emojis.
  */
 export function generateWhatsAppUrl(phone: string, text: string): string {
   const normalizedPhone = normalizePhoneForWhatsApp(phone || '');
   const cleanText = formatTextForWhatsApp(text || '');
-  return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(cleanText)}`;
+  const encodedText = encodeURIComponent(cleanText);
+  return `https://api.whatsapp.com/send?phone=${normalizedPhone}&text=${encodedText}`;
 }
 
 /**
@@ -582,17 +632,21 @@ export function generateMailtoUrl(email: string, subject: string, body: string):
 }
 
 /**
- * Generates web Gmail compose URL with clean plain-text body (no asterisks) so Gmail compose doesn't show raw markdown.
- * Rich bold HTML is simultaneously copied to the user's clipboard for Ctrl+V pasting.
+ * Generates web Gmail compose URL with subject and optional clean plain-text body.
  */
-export function generateGmailComposeUrl(email: string, subject: string, body: string): string {
+export function generateGmailComposeUrl(email: string, subject: string, body = ''): string {
   const cleanEmail = (email || '').trim();
   const encSubject = encodeURIComponent(subject || '');
+  const baseUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(cleanEmail)}&su=${encSubject}`;
   const cleanBody = stripFormatting(body || '')
     .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n');
+    .replace(/\r/g, '\n')
+    .trim();
+  if (!cleanBody) {
+    return baseUrl;
+  }
   const encBody = encodeURIComponent(cleanBody);
-  return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(cleanEmail)}&su=${encSubject}&body=${encBody}`;
+  return `${baseUrl}&body=${encBody}`;
 }
 
 /**
@@ -691,12 +745,28 @@ export function buildProspectDirectWhatsApp(prospect: Prospect, settings?: Compa
 }
 
 /**
+ * Selects the appropriate Service Renewal template ID based on days remaining until expiry:
+ * - < 0 days: Expired / 3-Day Grace Period template
+ * - === 0 days: Expiry Day template
+ * - <= 3 days: 3 Days Before Expiry template
+ * - > 3 days: 7 Days Before Expiry template
+ */
+export function getRenewalTemplateIdForDays(daysRemaining: number): MessageOperationId {
+  if (daysRemaining < 0) return 'service_renewal_grace_period';
+  if (daysRemaining === 0) return 'service_renewal_expiry_day';
+  if (daysRemaining <= 3) return 'service_renewal_3_days';
+  return 'service_renewal_7_days';
+}
+
+/**
  * Builds direct Gmail parameters with autofilled template for a Service Renewal Reminder
  */
 export function buildRenewalReminderDirectEmail(reminder: ReminderItem, client?: Client, settings?: CompanySettings) {
-  const tpl = DEFAULT_MESSAGE_TEMPLATES.service_renewal_reminder;
+  const opId = getRenewalTemplateIdForDays(reminder.daysRemaining);
+  const tpl = inMemoryTemplatesCache[opId] || DEFAULT_MESSAGE_TEMPLATES[opId];
   const data = {
     client_name: reminder.clientName,
+    contact_person: client?.contactPerson || reminder.clientName,
     service_name: reminder.serviceName,
     renewal_date: formatDate(reminder.renewalDate),
     renewal_amount: formatCurrency(reminder.amount),
@@ -717,10 +787,12 @@ export function buildRenewalReminderDirectEmail(reminder: ReminderItem, client?:
 /**
  * Builds direct WhatsApp parameters with autofilled template for a Service Renewal Reminder
  */
-export function buildRenewalReminderDirectWhatsApp(reminder: ReminderItem, settings?: CompanySettings) {
-  const tpl = DEFAULT_MESSAGE_TEMPLATES.service_renewal_reminder;
+export function buildRenewalReminderDirectWhatsApp(reminder: ReminderItem, settings?: CompanySettings, client?: Client) {
+  const opId = getRenewalTemplateIdForDays(reminder.daysRemaining);
+  const tpl = inMemoryTemplatesCache[opId] || DEFAULT_MESSAGE_TEMPLATES[opId];
   const data = {
     client_name: reminder.clientName,
+    contact_person: client?.contactPerson || reminder.clientName,
     service_name: reminder.serviceName,
     renewal_date: formatDate(reminder.renewalDate),
     renewal_amount: formatCurrency(reminder.amount),
@@ -740,16 +812,11 @@ export function buildRenewalReminderDirectWhatsApp(reminder: ReminderItem, setti
  * Builds direct Gmail parameters with autofilled template for an Invoice
  */
 export function buildInvoiceDirectEmail(invoice: Invoice, client?: Client, settings?: CompanySettings) {
-  const op: MessageOperationId =
-    invoice.status === 'overdue'
-      ? 'invoice_overdue'
-      : invoice.balanceDue > 0 && invoice.status !== 'draft'
-      ? 'invoice_reminder'
-      : 'invoice_new';
-  const tpl = DEFAULT_MESSAGE_TEMPLATES[op] || DEFAULT_MESSAGE_TEMPLATES.invoice_new;
+  const tpl = inMemoryTemplatesCache.invoice_new || DEFAULT_MESSAGE_TEMPLATES.invoice_new;
   const daysOver = calculateDaysRemaining(invoice.dueDate) < 0 ? Math.abs(calculateDaysRemaining(invoice.dueDate)) : 0;
   const data = {
     client_name: invoice.clientName,
+    contact_person: client?.contactPerson || invoice.clientName,
     invoice_number: invoice.invoiceNumber,
     issue_date: formatDate(invoice.issueDate),
     due_date: formatDate(invoice.dueDate),
@@ -777,16 +844,11 @@ export function buildInvoiceDirectEmail(invoice: Invoice, client?: Client, setti
  * Builds direct WhatsApp parameters with autofilled template for an Invoice
  */
 export function buildInvoiceDirectWhatsApp(invoice: Invoice, client?: Client, settings?: CompanySettings) {
-  const op: MessageOperationId =
-    invoice.status === 'overdue'
-      ? 'invoice_overdue'
-      : invoice.balanceDue > 0 && invoice.status !== 'draft'
-      ? 'invoice_reminder'
-      : 'invoice_new';
-  const tpl = DEFAULT_MESSAGE_TEMPLATES[op] || DEFAULT_MESSAGE_TEMPLATES.invoice_new;
+  const tpl = inMemoryTemplatesCache.invoice_new || DEFAULT_MESSAGE_TEMPLATES.invoice_new;
   const daysOver = calculateDaysRemaining(invoice.dueDate) < 0 ? Math.abs(calculateDaysRemaining(invoice.dueDate)) : 0;
   const data = {
     client_name: invoice.clientName,
+    contact_person: client?.contactPerson || invoice.clientName,
     invoice_number: invoice.invoiceNumber,
     issue_date: formatDate(invoice.issueDate),
     due_date: formatDate(invoice.dueDate),

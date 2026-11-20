@@ -127,7 +127,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ];
 
   const renderNavList = (isMobile = false) => (
-    <div className="p-3 space-y-3 overflow-y-auto flex-1">
+    <div className="p-3 space-y-3 overflow-y-auto flex-1 min-h-0">
       {groups.map((group) => {
         const isOpen = openGroups[group.key];
 

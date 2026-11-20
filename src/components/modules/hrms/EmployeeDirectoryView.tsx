@@ -214,55 +214,55 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
     <div className="space-y-6">
       {/* Top Metric Bar */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
+        <div className="bg-[#FFFFFF] dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
           <div className="flex items-center justify-between text-[#64748B] dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">
             <span>Total Staff</span>
-            <Users className="w-4 h-4 text-blue-500" />
+            <Users className="w-4 h-4 text-blue-600 dark:text-blue-400" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-[#0F172A] dark:text-white">
+            <span className="text-2xl font-bold text-[#0F172A] dark:text-white tabular-nums">
               {employees.length}
             </span>
-            <span className="text-xs text-slate-500 font-medium">registered</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">registered</span>
           </div>
         </div>
 
-        <div className="bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
+        <div className="bg-[#FFFFFF] dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
           <div className="flex items-center justify-between text-[#64748B] dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">
             <span>Active Employees</span>
-            <CheckCircle className="w-4 h-4 text-emerald-500" />
+            <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+            <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
               {activeCount}
             </span>
-            <span className="text-xs text-slate-500 font-medium">on payroll</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">on payroll</span>
           </div>
         </div>
 
-        <div className="bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
+        <div className="bg-[#FFFFFF] dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
           <div className="flex items-center justify-between text-[#64748B] dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">
             <span>Monthly Commitment</span>
-            <IndianRupee className="w-4 h-4 text-indigo-500" />
+            <IndianRupee className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-[#0F172A] dark:text-white">
+            <span className="text-2xl font-bold text-[#0F172A] dark:text-white tabular-nums">
               {formatINR(totalSalarySpend)}
             </span>
-            <span className="text-xs text-slate-500 font-medium">base/mo</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">base/mo</span>
           </div>
         </div>
 
-        <div className="bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
+        <div className="bg-[#FFFFFF] dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
           <div className="flex items-center justify-between text-[#64748B] dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">
             <span>Departments</span>
-            <Building2 className="w-4 h-4 text-amber-500" />
+            <Building2 className="w-4 h-4 text-amber-600 dark:text-amber-400" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-[#0F172A] dark:text-white">
+            <span className="text-2xl font-bold text-[#0F172A] dark:text-white tabular-nums">
               {departments.length - 1}
             </span>
-            <span className="text-xs text-slate-500 font-medium">functional units</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">functional units</span>
           </div>
         </div>
       </div>
@@ -339,10 +339,10 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
                       <span
                         className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${
                           emp.employmentStatus === 'Active'
-                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                            ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/35'
                             : emp.employmentStatus === 'Inactive'
-                            ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
-                            : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                            ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/35'
+                            : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/35'
                         }`}
                       >
                         {emp.employmentStatus}
@@ -352,8 +352,8 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
                     <p className="text-xs text-slate-600 dark:text-slate-300">{emp.designation} · {emp.department}</p>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="font-bold text-sm text-[#0F172A] dark:text-white">{formatINR(emp.monthlyBaseSalary)}</div>
-                    <div className="text-[11px] text-slate-500">{emp.employmentType}</div>
+                    <div className="font-bold text-sm text-[#0F172A] dark:text-white tabular-nums">{formatINR(emp.monthlyBaseSalary)}</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">{emp.employmentType}</div>
                   </div>
                 </div>
 
@@ -365,24 +365,24 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
                 <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                   <button
                     onClick={() => setViewingEmployee(emp)}
-                    className="flex-1 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5"
+                    className="flex-1 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-transparent dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>View</span>
                   </button>
                   <button
                     onClick={() => handleOpenEdit(emp)}
-                    className="flex-1 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-xs font-semibold flex items-center justify-center gap-1.5"
+                    className="flex-1 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-500/15 border border-transparent dark:border-blue-500/30 text-blue-700 dark:text-blue-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <Edit className="w-3.5 h-3.5" />
                     <span>Edit</span>
                   </button>
                   <button
                     onClick={() => handleToggleStatus(emp)}
-                    className={`min-w-[40px] min-h-[38px] px-2.5 rounded-lg flex items-center justify-center ${
+                    className={`min-w-[40px] min-h-[38px] px-2.5 rounded-lg flex items-center justify-center border transition-colors ${
                       emp.employmentStatus === 'Active'
-                        ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'
-                        : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+                        ? 'bg-amber-50 dark:bg-amber-500/15 border-transparent dark:border-amber-500/30 text-amber-700 dark:text-amber-300'
+                        : 'bg-emerald-50 dark:bg-emerald-500/15 border-transparent dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
                     }`}
                     title={emp.employmentStatus === 'Active' ? 'Deactivate' : 'Reactivate'}
                   >
@@ -398,7 +398,7 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-[#F8FAFC] dark:bg-[#0F172A] border-b border-[#E2E8F0] dark:border-[#334155] text-[#64748B] dark:text-slate-400 uppercase tracking-wider font-semibold">
+              <tr className="bg-slate-50 dark:bg-[#111827] border-b border-[#E2E8F0] dark:border-[#334155] text-[#64748B] dark:text-slate-400 uppercase tracking-wider font-semibold">
                 <th className="py-3 px-4">Employee ID</th>
                 <th className="py-3 px-4">Full Name & Contact</th>
                 <th className="py-3 px-4">Department & Role</th>
@@ -449,10 +449,10 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
                       </div>
                     </td>
                     <td className="py-3 px-4">
-                      <div className="font-semibold text-[#0F172A] dark:text-white">
+                      <div className="font-semibold text-[#0F172A] dark:text-white tabular-nums">
                         {formatINR(emp.monthlyBaseSalary)}
                       </div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
                         {emp.overtimeEligible ? `OT: ${emp.overtimeMultiplier}x` : 'No OT'} · {emp.paidLeaveEntitlement} PL
                       </div>
                     </td>
@@ -460,10 +460,10 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
                       <span
                         className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${
                           emp.employmentStatus === 'Active'
-                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                            ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/35'
                             : emp.employmentStatus === 'Inactive'
-                            ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
-                            : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                            ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/35'
+                            : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/35'
                         }`}
                       >
                         {emp.employmentStatus}
@@ -473,24 +473,24 @@ export const EmployeeDirectoryView: React.FC<EmployeeDirectoryViewProps> = ({
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           onClick={() => setViewingEmployee(emp)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+                          className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                           title="View Profile & Bank Details"
                         >
                           <Eye className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleOpenEdit(emp)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+                          className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                           title="Edit Details"
                         >
                           <Edit className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleToggleStatus(emp)}
-                          className={`p-1.5 rounded-lg transition-colors ${
+                          className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                             emp.employmentStatus === 'Active'
-                              ? 'text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50'
-                              : 'text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
+                              ? 'text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/15'
+                              : 'text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/15'
                           }`}
                           title={emp.employmentStatus === 'Active' ? 'Deactivate' : 'Reactivate'}
                         >

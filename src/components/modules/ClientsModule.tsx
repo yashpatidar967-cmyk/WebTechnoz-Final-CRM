@@ -2594,6 +2594,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
           isOpen={!!messagingClient}
           onClose={() => setMessagingClient(null)}
           operationId="client_welcome"
+          templateScope="client"
           initialTab={clientMessagingTab}
           lockedChannel={clientMessagingTab}
           recipientName={messagingClient.contactPerson || messagingClient.companyName}

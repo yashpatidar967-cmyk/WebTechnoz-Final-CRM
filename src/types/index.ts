@@ -260,17 +260,24 @@ export type MessageOperationId =
   | 'prospect_followup'
   | 'prospect_meeting'
   | 'invoice_new'
-  | 'invoice_reminder'
-  | 'invoice_overdue'
   | 'payment_receipt'
-  | 'service_renewal_reminder'
-  | 'service_renewed_confirmation'
+  | 'service_renewal_7_days'
+  | 'service_renewal_3_days'
+  | 'service_renewal_expiry_day'
+  | 'service_renewal_grace_period'
   | 'client_welcome';
 
 export interface MessageVariable {
   key: string;
   label: string;
   example: string;
+}
+
+export interface EmailTemplateImage {
+  id: string;
+  dataUrl: string;
+  alt?: string;
+  width?: number;
 }
 
 export interface MessageTemplate {
@@ -282,6 +289,7 @@ export interface MessageTemplate {
   emailBody: string;
   whatsappText: string;
   availableVariables: MessageVariable[];
+  emailImages?: Record<string, EmailTemplateImage>;
   autoAttachInvoice?: boolean;
   autoAttachCompanyProfile?: boolean;
   updatedAt?: string;

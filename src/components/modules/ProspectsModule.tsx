@@ -178,20 +178,55 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
   const getActivityTypeInfo = (type: ProspectActivityType) => {
     switch (type) {
       case 'call':
-        return { label: 'Phone Call', icon: Phone, color: 'text-[#2563EB]', bg: 'bg-[#EFF6FF] border-[#BFDBFE]' };
+        return {
+          label: 'Phone Call',
+          icon: Phone,
+          color: 'text-[#2563EB] dark:text-blue-300',
+          bg: 'bg-[#EFF6FF] dark:bg-blue-500/15 border-[#BFDBFE] dark:border-blue-500/30',
+        };
       case 'whatsapp':
-        return { label: 'WhatsApp', icon: WhatsAppIcon, color: 'text-[#059669]', bg: 'bg-[#ECFDF5] border-[#A7F3D0]' };
+        return {
+          label: 'WhatsApp',
+          icon: WhatsAppIcon,
+          color: 'text-[#059669] dark:text-emerald-300',
+          bg: 'bg-[#ECFDF5] dark:bg-emerald-500/15 border-[#A7F3D0] dark:border-emerald-500/30',
+        };
       case 'meeting':
-        return { label: 'Meeting', icon: Briefcase, color: 'text-[#7C3AED]', bg: 'bg-[#F5F3FF] border-[#DDD6FE]' };
+        return {
+          label: 'Meeting',
+          icon: Briefcase,
+          color: 'text-[#7C3AED] dark:text-violet-300',
+          bg: 'bg-[#F5F3FF] dark:bg-violet-500/15 border-[#DDD6FE] dark:border-violet-500/30',
+        };
       case 'resource-shared':
-        return { label: 'Quotation / Doc', icon: FileText, color: 'text-[#D97706]', bg: 'bg-[#FFFBEB] border-[#FDE68A]' };
+        return {
+          label: 'Quotation / Doc',
+          icon: FileText,
+          color: 'text-[#D97706] dark:text-amber-300',
+          bg: 'bg-[#FFFBEB] dark:bg-amber-500/15 border-[#FDE68A] dark:border-amber-500/30',
+        };
       case 'email':
-        return { label: 'Email', icon: GmailIcon, color: 'text-[#DC2626]', bg: 'bg-[#FEF2F2] border-[#FECACA]' };
+        return {
+          label: 'Email',
+          icon: GmailIcon,
+          color: 'text-[#DC2626] dark:text-red-300',
+          bg: 'bg-[#FEF2F2] dark:bg-red-500/15 border-[#FECACA] dark:border-red-500/30',
+        };
       case 'follow-up':
-        return { label: 'Follow-up', icon: Clock, color: 'text-[#0284C7]', bg: 'bg-[#F0F9FF] border-[#BAE6FD]' };
+        return {
+          label: 'Follow-up',
+          icon: Clock,
+          color: 'text-[#0284C7] dark:text-sky-300',
+          bg: 'bg-[#F0F9FF] dark:bg-sky-500/15 border-[#BAE6FD] dark:border-sky-500/30',
+        };
       case 'note':
       default:
-        return { label: 'Note', icon: MessageSquare, color: 'text-[#475569]', bg: 'bg-[#F8FAFC] border-[#E2E8F0]' };
+        return {
+          label: 'Note',
+          icon: MessageSquare,
+          color: 'text-[#475569] dark:text-slate-300',
+          bg: 'bg-slate-50 dark:bg-slate-800 border-[#E2E8F0] dark:border-slate-700',
+        };
     }
   };
 
@@ -689,7 +724,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
     }
 
     const message = encodeURIComponent(text);
-    return `https://wa.me/${cleanPhone}?text=${message}`;
+    return `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${message}`;
   };
 
   return (
@@ -699,8 +734,8 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         <div
           className={`p-3.5 rounded-xl border flex items-center justify-between text-xs font-semibold animate-in fade-in duration-200 ${
             feedback.type === 'success'
-              ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
-              : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+              ? 'bg-[#ECFDF5] dark:bg-emerald-950/45 border-[#A7F3D0] dark:border-emerald-800/60 text-[#065F46] dark:text-emerald-300'
+              : 'bg-[#FEF2F2] dark:bg-red-950/45 border-[#FECACA] dark:border-red-800/60 text-[#991B1B] dark:text-red-300'
           }`}
         >
           <span>{feedback.message}</span>
@@ -713,8 +748,8 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
       {/* Header & Counters */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl md:text-2xl font-bold text-[#0F172A] tracking-tight">Prospects & Leads</h1>
-          <p className="text-xs md:text-sm text-[#64748B] mt-0.5">
+          <h1 className="text-xl md:text-2xl font-bold text-[#0F172A] dark:text-white tracking-tight">Prospects & Leads</h1>
+          <p className="text-xs md:text-sm text-[#64748B] dark:text-slate-400 mt-0.5">
             Manage inquiries, track follow-ups, and convert leads into clients.
           </p>
         </div>
@@ -739,22 +774,22 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         {/* Card 1: Active Prospects */}
         <div
           onClick={() => { setFollowupFilter('active'); setStatusFilter('all'); }}
-          className={`bg-white p-3 sm:p-3.5 rounded-xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all ${
+          className={`p-3 sm:p-3.5 rounded-xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all ${
             followupFilter === 'active' && statusFilter === 'all'
-              ? 'border-[#2563EB] bg-[#EFF6FF]/40 ring-2 ring-[#2563EB]/20 shadow-xs'
-              : 'border-[#E2E8F0] hover:border-[#CBD5E1]'
+              ? 'border-[#2563EB] dark:border-blue-500/70 bg-[#EFF6FF]/60 dark:bg-blue-500/12 ring-2 ring-[#2563EB]/20 dark:ring-blue-500/20 shadow-xs'
+              : 'bg-white dark:bg-[#1E293B] border-[#E2E8F0] dark:border-[#334155] hover:border-[#CBD5E1] dark:hover:border-slate-500'
           }`}
         >
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="text-[10px] sm:text-[11px] font-semibold text-[#64748B] uppercase">Active Prospects</span>
+              <span className="text-[10px] sm:text-[11px] font-semibold text-[#64748B] dark:text-slate-400 uppercase tracking-wide">Active Prospects</span>
               {followupFilter === 'active' && statusFilter === 'all' && (
-                <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB]"></span>
+                <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB] dark:bg-blue-400"></span>
               )}
             </div>
-            <p className="text-base sm:text-lg font-bold text-[#0F172A] mt-0.5">{activeProspects.length}</p>
+            <p className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-white mt-0.5 tabular-nums">{activeProspects.length}</p>
           </div>
-          <div className="p-1.5 sm:p-2 bg-[#EFF6FF] rounded-lg text-[#2563EB]">
+          <div className="p-2 rounded-lg bg-[#EFF6FF] dark:bg-blue-500/15 border border-transparent dark:border-blue-500/25 text-[#2563EB] dark:text-blue-400 shrink-0">
             <UserPlus className="w-4 sm:w-5 h-4 sm:h-5" />
           </div>
         </div>
@@ -762,66 +797,68 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         {/* Card 2: Pending Follow-ups Today */}
         <div
           onClick={() => { setFollowupFilter('today'); setStatusFilter('all'); }}
-          className={`bg-white p-3 sm:p-3.5 rounded-xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all ${
+          className={`p-3 sm:p-3.5 rounded-xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all ${
             followupFilter === 'today'
-              ? 'border-[#D97706] bg-[#FFFBEB]/50 ring-2 ring-[#D97706]/20 shadow-xs'
-              : 'border-[#E2E8F0] hover:border-[#CBD5E1]'
+              ? 'border-[#D97706] dark:border-amber-500/70 bg-[#FFFBEB]/70 dark:bg-amber-500/12 ring-2 ring-[#D97706]/20 dark:ring-amber-500/20 shadow-xs'
+              : 'bg-white dark:bg-[#1E293B] border-[#E2E8F0] dark:border-[#334155] hover:border-[#CBD5E1] dark:hover:border-slate-500'
           }`}
         >
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="text-[10px] sm:text-[11px] font-semibold text-[#64748B] uppercase">Pending Follow-ups Today</span>
+              <span className="text-[10px] sm:text-[11px] font-semibold text-[#64748B] dark:text-slate-400 uppercase tracking-wide">Pending Follow-ups Today</span>
               {followupFilter === 'today' && (
-                <span className="w-1.5 h-1.5 rounded-full bg-[#D97706]"></span>
+                <span className="w-1.5 h-1.5 rounded-full bg-[#D97706] dark:bg-amber-400"></span>
               )}
             </div>
-            <p className="text-base sm:text-lg font-bold text-[#D97706] mt-0.5">{followupTodayCount}</p>
+            <p className="text-base sm:text-lg font-bold text-[#D97706] dark:text-amber-400 mt-0.5 tabular-nums">{followupTodayCount}</p>
           </div>
-          <div className="p-1.5 sm:p-2 bg-[#FFFBEB] rounded-lg text-[#D97706]">
+          <div className="p-2 rounded-lg bg-[#FFFBEB] dark:bg-amber-500/15 border border-transparent dark:border-amber-500/25 text-[#D97706] dark:text-amber-400 shrink-0">
             <Calendar className="w-4 sm:w-5 h-4 sm:h-5" />
           </div>
         </div>
 
+        {/* Card 3: Overdue Follow-ups */}
         <div
           onClick={() => { setFollowupFilter('overdue'); setStatusFilter('all'); }}
-          className={`bg-white p-3 sm:p-3.5 rounded-xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all ${
+          className={`p-3 sm:p-3.5 rounded-xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all ${
             followupFilter === 'overdue'
-              ? 'border-[#DC2626] bg-[#FEF2F2]/40 ring-2 ring-[#DC2626]/20 shadow-xs'
-              : 'border-[#E2E8F0] hover:border-[#CBD5E1]'
+              ? 'border-[#DC2626] dark:border-red-500/70 bg-[#FEF2F2]/60 dark:bg-red-500/12 ring-2 ring-[#DC2626]/20 dark:ring-red-500/20 shadow-xs'
+              : 'bg-white dark:bg-[#1E293B] border-[#E2E8F0] dark:border-[#334155] hover:border-[#CBD5E1] dark:hover:border-slate-500'
           }`}
         >
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="text-[10px] sm:text-[11px] font-semibold text-[#64748B] uppercase">Overdue Follow-ups</span>
+              <span className="text-[10px] sm:text-[11px] font-semibold text-[#64748B] dark:text-slate-400 uppercase tracking-wide">Overdue Follow-ups</span>
               {followupFilter === 'overdue' && (
-                <span className="w-1.5 h-1.5 rounded-full bg-[#DC2626]"></span>
+                <span className="w-1.5 h-1.5 rounded-full bg-[#DC2626] dark:bg-red-400"></span>
               )}
             </div>
-            <p className="text-base sm:text-lg font-bold text-[#DC2626] mt-0.5">{overdueCount}</p>
+            <p className="text-base sm:text-lg font-bold text-[#DC2626] dark:text-red-400 mt-0.5 tabular-nums">{overdueCount}</p>
           </div>
-          <div className="p-1.5 sm:p-2 bg-[#FEF2F2] rounded-lg text-[#DC2626]">
+          <div className="p-2 rounded-lg bg-[#FEF2F2] dark:bg-red-500/15 border border-transparent dark:border-red-500/25 text-[#DC2626] dark:text-red-400 shrink-0">
             <AlertCircle className="w-4 sm:w-5 h-4 sm:h-5" />
           </div>
         </div>
 
+        {/* Card 4: Converted Prospects */}
         <div
           onClick={() => { setFollowupFilter('converted'); setStatusFilter('all'); }}
-          className={`bg-white p-3 sm:p-3.5 rounded-xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all ${
+          className={`p-3 sm:p-3.5 rounded-xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all ${
             followupFilter === 'converted'
-              ? 'border-[#059669] bg-[#ECFDF5]/40 ring-2 ring-[#059669]/20 shadow-xs'
-              : 'border-[#E2E8F0] hover:border-[#CBD5E1]'
+              ? 'border-[#059669] dark:border-emerald-500/70 bg-[#ECFDF5]/60 dark:bg-emerald-500/12 ring-2 ring-[#059669]/20 dark:ring-emerald-500/20 shadow-xs'
+              : 'bg-white dark:bg-[#1E293B] border-[#E2E8F0] dark:border-[#334155] hover:border-[#CBD5E1] dark:hover:border-slate-500'
           }`}
         >
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="text-[10px] sm:text-[11px] font-semibold text-[#64748B] uppercase">Converted Prospects</span>
+              <span className="text-[10px] sm:text-[11px] font-semibold text-[#64748B] dark:text-slate-400 uppercase tracking-wide">Converted Prospects</span>
               {followupFilter === 'converted' && (
-                <span className="w-1.5 h-1.5 rounded-full bg-[#059669]"></span>
+                <span className="w-1.5 h-1.5 rounded-full bg-[#059669] dark:bg-emerald-400"></span>
               )}
             </div>
-            <p className="text-base sm:text-lg font-bold text-[#059669] mt-0.5">{convertedCount}</p>
+            <p className="text-base sm:text-lg font-bold text-[#059669] dark:text-emerald-400 mt-0.5 tabular-nums">{convertedCount}</p>
           </div>
-          <div className="p-1.5 sm:p-2 bg-[#ECFDF5] rounded-lg text-[#059669]">
+          <div className="p-2 rounded-lg bg-[#ECFDF5] dark:bg-emerald-500/15 border border-transparent dark:border-emerald-500/25 text-[#059669] dark:text-emerald-400 shrink-0">
             <UserCheck className="w-4 sm:w-5 h-4 sm:h-5" />
           </div>
         </div>
@@ -831,18 +868,18 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
         <button
           onClick={() => { setFollowupFilter('active'); setStatusFilter('all'); }}
-          className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+          className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
             followupFilter === 'active' && statusFilter === 'all'
-              ? 'bg-[#EFF6FF] text-[#2563EB] font-bold border border-[#BFDBFE]'
-              : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] font-medium'
+              ? 'bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 font-bold border-[#BFDBFE] dark:border-blue-500/35'
+              : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 font-medium'
           }`}
         >
-          <UserPlus className="w-3.5 h-3.5 text-[#2563EB]" />
+          <UserPlus className="w-3.5 h-3.5 text-[#2563EB] dark:text-blue-400" />
           <span>Active Prospects</span>
-          <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+          <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
             followupFilter === 'active' && statusFilter === 'all'
               ? 'bg-[#2563EB] text-white'
-              : 'bg-[#E2E8F0] text-[#64748B]'
+              : 'bg-[#E2E8F0] dark:bg-slate-800 text-[#64748B] dark:text-slate-300'
           }`}>
             {activeProspects.length}
           </span>
@@ -850,18 +887,18 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
         <button
           onClick={() => { setFollowupFilter('today'); setStatusFilter('all'); }}
-          className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+          className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
             followupFilter === 'today'
-              ? 'bg-[#FFFBEB] text-[#D97706] font-bold border border-[#FDE68A] shadow-2xs'
-              : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] font-medium'
+              ? 'bg-[#FFFBEB] dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 font-bold border-[#FDE68A] dark:border-amber-500/35 shadow-2xs'
+              : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 font-medium'
           }`}
         >
-          <Calendar className="w-3.5 h-3.5 text-[#D97706]" />
+          <Calendar className="w-3.5 h-3.5 text-[#D97706] dark:text-amber-400" />
           <span>Pending Follow-ups Today</span>
-          <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+          <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
             followupFilter === 'today'
               ? 'bg-[#D97706] text-white'
-              : 'bg-[#FDE68A] text-[#92400E]'
+              : 'bg-[#FDE68A] dark:bg-amber-500/20 text-[#92400E] dark:text-amber-300'
           }`}>
             {followupTodayCount}
           </span>
@@ -869,15 +906,15 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
         <button
           onClick={() => { setFollowupFilter('overdue'); setStatusFilter('all'); }}
-          className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+          className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
             followupFilter === 'overdue'
-              ? 'bg-[#FEF2F2] text-[#DC2626] font-bold border border-[#FECACA]'
-              : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] font-medium'
+              ? 'bg-[#FEF2F2] dark:bg-red-500/15 text-[#DC2626] dark:text-red-300 font-bold border-[#FECACA] dark:border-red-500/35'
+              : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 font-medium'
           }`}
         >
           <span>Overdue</span>
           {overdueCount > 0 && (
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-[#DC2626] text-white">
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums bg-[#DC2626] dark:bg-red-500 text-white">
               {overdueCount}
             </span>
           )}
@@ -885,13 +922,13 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
         <button
           onClick={() => { setFollowupFilter('date'); }}
-          className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+          className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
             followupFilter === 'date'
-              ? 'bg-[#EFF6FF] text-[#2563EB] font-bold border border-[#BFDBFE]'
-              : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] font-medium'
+              ? 'bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 font-bold border-[#BFDBFE] dark:border-blue-500/35'
+              : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 font-medium'
           }`}
         >
-          <CalendarClock className="w-3.5 h-3.5" />
+          <CalendarClock className="w-3.5 h-3.5 text-[#64748B] dark:text-slate-400" />
           <span>Pick Date</span>
           {followupFilter === 'date' && (
             <span className="px-1.5 py-0.2 rounded font-mono text-[10px] bg-[#2563EB] text-white">
@@ -902,17 +939,17 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
         <button
           onClick={() => { setFollowupFilter('converted'); setStatusFilter('all'); }}
-          className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+          className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
             followupFilter === 'converted'
-              ? 'bg-[#ECFDF5] text-[#059669] font-bold border border-[#A7F3D0]'
-              : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] font-medium'
+              ? 'bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#059669] dark:text-emerald-300 font-bold border-[#A7F3D0] dark:border-emerald-500/35'
+              : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 font-medium'
           }`}
         >
           <span>Converted Prospects</span>
-          <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+          <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
             followupFilter === 'converted'
               ? 'bg-[#059669] text-white'
-              : 'bg-[#E2E8F0] text-[#64748B]'
+              : 'bg-[#E2E8F0] dark:bg-slate-800 text-[#64748B] dark:text-slate-300'
           }`}>
             {convertedCount}
           </span>
@@ -920,28 +957,28 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
         <button
           onClick={() => { setFollowupFilter('all'); }}
-          className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+          className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
             followupFilter === 'all'
-              ? 'bg-[#F1F5F9] text-[#0F172A] font-bold border border-[#CBD5E1]'
-              : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] font-medium'
+              ? 'bg-slate-100 dark:bg-slate-800 text-[#0F172A] dark:text-slate-100 font-bold border-[#CBD5E1] dark:border-slate-600'
+              : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 font-medium'
           }`}
         >
           <span>All Prospects</span>
-          <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-[#E2E8F0] text-[#64748B]">
+          <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums bg-[#E2E8F0] dark:bg-slate-800 text-[#64748B] dark:text-slate-300">
             {prospects.length}
           </span>
         </button>
 
         <button
           onClick={() => { setFollowupFilter('closed'); }}
-          className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+          className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
             followupFilter === 'closed'
-              ? 'bg-[#F8FAFC] text-[#64748B] font-bold border border-[#CBD5E1]'
-              : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] font-medium'
+              ? 'bg-slate-100 dark:bg-slate-800 text-[#475569] dark:text-slate-200 font-bold border-[#CBD5E1] dark:border-slate-600'
+              : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 font-medium'
           }`}
         >
           <span>Closed</span>
-          <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-[#E2E8F0] text-[#64748B]">
+          <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums bg-[#E2E8F0] dark:bg-slate-800 text-[#64748B] dark:text-slate-300">
             {prospects.filter(p => p.status === 'closed').length}
           </span>
         </button>
@@ -950,15 +987,15 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
       {/* Prospects Table View */}
       <>
           {/* Filters & Search */}
-          <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-[#E2E8F0] shadow-2xs flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+          <div className="bg-white dark:bg-[#1E293B] p-3.5 sm:p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between transition-colors">
             <div className="relative w-full sm:w-72">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8] dark:text-slate-400" />
               <input
                 type="text"
                 placeholder="Search prospects..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-base sm:text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-[#172235] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-base sm:text-xs text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
               />
             </div>
 
@@ -966,7 +1003,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
               <select
                 value={followupFilter}
                 onChange={(e) => setFollowupFilter(e.target.value)}
-                className="w-full sm:w-auto px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg text-xs font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                className="w-full sm:w-auto px-3 py-2 bg-white dark:bg-[#172235] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-xs font-semibold text-[#0F172A] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
               >
                 <option value="active">👥 All Active Prospects ({activeProspects.length})</option>
                 <option value="today">📅 Pending Follow-ups Today ({followupTodayCount})</option>
@@ -983,14 +1020,14 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                   type="date"
                   value={selectedParticularDate}
                   onChange={(e) => setSelectedParticularDate(e.target.value)}
-                  className="w-full sm:w-auto px-2.5 py-2 sm:py-1.5 bg-white border border-[#CBD5E1] rounded-lg text-xs font-mono font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                  className="w-full sm:w-auto px-2.5 py-2 sm:py-1.5 bg-white dark:bg-[#172235] border border-[#CBD5E1] dark:border-[#334155] rounded-lg text-xs font-mono font-medium text-[#0F172A] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                 />
               )}
 
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="w-full sm:w-auto px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#475569] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                className="w-full sm:w-auto px-3 py-2 bg-white dark:bg-[#172235] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-xs text-[#475569] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
               >
                 <option value="all">All Specific Statuses</option>
                 <option value="new">New Lead</option>
@@ -1004,24 +1041,24 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
           </div>
 
           {/* Prospect Table */}
-          <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xs overflow-hidden">
+          <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs overflow-hidden transition-colors">
             {/* Due Today / Specific Date Header Banner */}
             {followupFilter === 'today' && (
-              <div className="bg-[#FFFBEB] border-b border-[#FDE68A] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="bg-[#FFFBEB] dark:bg-amber-950/35 border-b border-[#FDE68A] dark:border-amber-800/50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2.5">
-                  <div className="p-1.5 bg-[#FDE68A] text-[#B45309] rounded-lg">
+                  <div className="p-1.5 bg-[#FDE68A] dark:bg-amber-500/20 text-[#B45309] dark:text-amber-300 border border-transparent dark:border-amber-500/30 rounded-lg">
                     <Calendar className="w-4 h-4" />
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
-                      <h3 className="font-bold text-xs text-[#92400E]">
+                      <h3 className="font-bold text-xs text-[#92400E] dark:text-amber-200">
                         Pending Follow-ups Today — {formatDate(todayStr)}
                       </h3>
-                      <span className="px-2 py-0.5 bg-[#D97706] text-white font-bold text-[10px] rounded-full shadow-2xs">
+                      <span className="px-2 py-0.5 bg-[#D97706] text-white font-bold text-[10px] rounded-full shadow-2xs tabular-nums">
                         {followupTodayCount} Due
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#B45309] mt-0.5">
+                    <p className="text-[11px] text-[#B45309] dark:text-amber-300/85 mt-0.5">
                       Showing prospects scheduled for follow-up on today's date.
                     </p>
                   </div>
@@ -1030,14 +1067,14 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                   {overdueCount > 0 && (
                     <button
                       onClick={() => setFollowupFilter('overdue')}
-                      className="px-2.5 py-1 bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA] rounded-lg text-xs font-semibold hover:bg-[#FEE2E2] transition-colors cursor-pointer"
+                      className="px-2.5 py-1 bg-[#FEF2F2] dark:bg-red-500/15 text-[#DC2626] dark:text-red-300 border border-[#FECACA] dark:border-red-500/30 rounded-lg text-xs font-semibold hover:bg-[#FEE2E2] dark:hover:bg-red-500/25 transition-colors cursor-pointer"
                     >
                       View Overdue ({overdueCount})
                     </button>
                   )}
                   <button
                     onClick={() => setFollowupFilter('active')}
-                    className="px-2.5 py-1 bg-white text-[#475569] border border-[#CBD5E1] rounded-lg text-xs font-semibold hover:bg-[#F8FAFC] transition-colors cursor-pointer"
+                    className="px-2.5 py-1 bg-[#FFFFFF] dark:bg-slate-800 text-[#475569] dark:text-slate-200 border border-[#CBD5E1] dark:border-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                   >
                     View All Active ({activeProspects.length})
                   </button>
@@ -1046,21 +1083,21 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
             )}
 
             {followupFilter === 'date' && (
-              <div className="bg-[#EFF6FF] border-b border-[#BFDBFE] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="bg-[#EFF6FF] dark:bg-blue-950/35 border-b border-[#BFDBFE] dark:border-blue-800/50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2.5">
-                  <div className="p-1.5 bg-[#BFDBFE] text-[#1E40AF] rounded-lg">
+                  <div className="p-1.5 bg-[#BFDBFE] dark:bg-blue-500/20 text-[#1E40AF] dark:text-blue-300 border border-transparent dark:border-blue-500/30 rounded-lg">
                     <CalendarClock className="w-4 h-4" />
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
-                      <h3 className="font-bold text-xs text-[#1E40AF]">
+                      <h3 className="font-bold text-xs text-[#1E40AF] dark:text-blue-200">
                         Follow-ups Due on {formatDate(selectedParticularDate)}
                       </h3>
-                      <span className="px-2 py-0.5 bg-[#2563EB] text-white font-bold text-[10px] rounded-full shadow-2xs">
+                      <span className="px-2 py-0.5 bg-[#2563EB] text-white font-bold text-[10px] rounded-full shadow-2xs tabular-nums">
                         {filteredProspects.length} Due
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#1E40AF] mt-0.5">
+                    <p className="text-[11px] text-[#1E40AF] dark:text-blue-300/85 mt-0.5">
                       Showing follow-ups scheduled for this particular selected date.
                     </p>
                   </div>
@@ -1070,11 +1107,11 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                     type="date"
                     value={selectedParticularDate}
                     onChange={(e) => setSelectedParticularDate(e.target.value)}
-                    className="px-2.5 py-1 bg-white border border-[#CBD5E1] rounded-lg text-xs font-mono font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                    className="px-2.5 py-1 bg-[#FFFFFF] dark:bg-[#172235] border border-[#CBD5E1] dark:border-[#334155] rounded-lg text-xs font-mono font-medium text-[#0F172A] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                   />
                   <button
                     onClick={() => { setSelectedParticularDate(todayStr); setFollowupFilter('today'); }}
-                    className="px-2.5 py-1 bg-white text-[#2563EB] border border-[#BFDBFE] rounded-lg text-xs font-semibold hover:bg-[#EFF6FF] transition-colors cursor-pointer"
+                    className="px-2.5 py-1 bg-[#FFFFFF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 border border-[#BFDBFE] dark:border-blue-500/35 rounded-lg text-xs font-semibold hover:bg-[#EFF6FF] dark:hover:bg-blue-500/25 transition-colors cursor-pointer"
                   >
                     Today
                   </button>
@@ -1101,14 +1138,14 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                     <div
                       key={p.id}
                       onClick={() => setSelectedProspect(p)}
-                      className={`p-4 space-y-2.5 cursor-pointer ${
-                        isToday ? 'bg-[#FFFBEB]/45' : 'bg-white'
+                      className={`p-4 space-y-2.5 cursor-pointer transition-colors ${
+                        isToday ? 'bg-[#FFFBEB]/45 dark:bg-amber-500/[0.08]' : 'bg-white dark:bg-[#1E293B]'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="font-bold text-sm text-[#0F172A]">{p.name}</p>
-                          <p className="text-xs text-[#64748B] mt-0.5">
+                          <p className="font-bold text-sm text-[#0F172A] dark:text-slate-100">{p.name}</p>
+                          <p className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5">
                             {p.companyName ? `${p.companyName} · ` : ''}{p.requirement}
                           </p>
                         </div>
@@ -1117,17 +1154,17 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                         </Badge>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#475569]">
-                        {p.phone && <span className="font-mono">{p.phone}</span>}
-                        {p.email && <span className="text-[#2563EB] truncate max-w-[200px]">{p.email}</span>}
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#475569] dark:text-slate-300">
+                        {p.phone && <span className="font-mono tabular-nums">{p.phone}</span>}
+                        {p.email && <span className="text-[#2563EB] dark:text-blue-400 truncate max-w-[200px]">{p.email}</span>}
                         {p.nextFollowupDate && (
                           <span
-                            className={`font-mono text-[11px] font-semibold ${
+                            className={`font-mono text-[11px] font-semibold tabular-nums ${
                               isToday
-                                ? 'text-[#D97706] bg-[#FFFBEB] px-1.5 py-0.5 rounded border border-[#FDE68A]'
+                                ? 'text-[#D97706] dark:text-amber-300 bg-[#FFFBEB] dark:bg-amber-500/15 px-1.5 py-0.5 rounded border border-[#FDE68A] dark:border-amber-500/30'
                                 : isOverdue
-                                ? 'text-[#DC2626] bg-[#FEF2F2] px-1.5 py-0.5 rounded border border-[#FECACA]'
-                                : 'text-[#475569]'
+                                ? 'text-[#DC2626] dark:text-red-300 bg-[#FEF2F2] dark:bg-red-500/15 px-1.5 py-0.5 rounded border border-[#FECACA] dark:border-red-500/30'
+                                : 'text-[#475569] dark:text-slate-300'
                             }`}
                           >
                             Follow-up: {formatDate(p.nextFollowupDate)}
@@ -1135,30 +1172,30 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                         )}
                       </div>
 
-                      <div className="p-2.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] space-y-1.5" onClick={(e) => e.stopPropagation()}>
+                      <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#0F172A]/75 border border-[#E2E8F0] dark:border-[#334155] space-y-1.5" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-between gap-2">
                           {stepCount === 0 ? (
-                            <span className="text-xs text-[#94A3B8] italic">No steps logged</span>
+                            <span className="text-xs text-[#94A3B8] dark:text-slate-500 italic">No steps logged</span>
                           ) : (
                             <div className="flex items-center gap-1.5">
-                              <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-bold border ${info?.bg || 'bg-[#F1F5F9] border-[#E2E8F0]'} ${info?.color || 'text-[#475569]'}`}>
+                              <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-bold border ${info?.bg || 'bg-slate-100 dark:bg-slate-800 border-[#E2E8F0] dark:border-slate-700'} ${info?.color || 'text-[#475569] dark:text-slate-300'}`}>
                                 <IconComp className="w-3 h-3" />
                                 Step {latestAct?.stepNumber || stepCount}
                               </span>
-                              <span className="text-[11px] font-mono text-[#94A3B8]">
+                              <span className="text-[11px] font-mono text-[#94A3B8] dark:text-slate-500">
                                 {formatTimeAgo(latestAct?.timestamp)}
                               </span>
                             </div>
                           )}
                           <button
                             onClick={(e) => handleOpenLogStep(p, e)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-semibold bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE] cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-semibold bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 hover:bg-[#DBEAFE] dark:hover:bg-blue-500/25 border border-[#BFDBFE] dark:border-blue-500/30 transition-colors cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5" /> Step {stepCount + 1}
                           </button>
                         </div>
                         {(latestAct?.discussionNote || p.lastDiscussionNote) && (
-                          <p className="text-xs text-[#334155] line-clamp-2">
+                          <p className="text-xs text-[#334155] dark:text-slate-300 line-clamp-2">
                             {latestAct?.discussionNote || p.lastDiscussionNote}
                           </p>
                         )}
@@ -1169,7 +1206,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                           {p.phone && (
                             <a
                               href={`tel:${p.phone.replace(/[^0-9+]/g, '')}`}
-                              className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-[#EFF6FF] text-[#2563EB] rounded-lg"
+                              className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 hover:bg-[#DBEAFE] dark:hover:bg-blue-500/25 border border-transparent dark:border-blue-500/20 rounded-lg transition-colors"
                               title={`Call ${p.name}`}
                             >
                               <Phone className="w-4 h-4" />
@@ -1178,7 +1215,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                           {p.phone && (
                             <button
                               onClick={(e) => handleDirectWhatsApp(p, e)}
-                              className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-[#ECFDF5] rounded-lg"
+                              className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-[#ECFDF5] dark:bg-emerald-500/15 hover:bg-[#D1FAE5] dark:hover:bg-emerald-500/25 border border-transparent dark:border-emerald-500/20 rounded-lg transition-colors"
                               title={`WhatsApp ${p.name}`}
                             >
                               <WhatsAppIcon className="w-4 h-4" />
@@ -1186,7 +1223,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                           )}
                           <button
                             onClick={(e) => handleDirectGmail(p, e)}
-                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-[#EFF6FF] rounded-lg"
+                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-[#EFF6FF] dark:bg-slate-800/90 hover:bg-[#DBEAFE] dark:hover:bg-slate-700 border border-transparent dark:border-slate-700 rounded-lg transition-colors"
                             title={`Email ${p.name}`}
                           >
                             <GmailIcon className="w-4 h-4" />
@@ -1196,21 +1233,21 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                         <div className="flex items-center gap-1">
                           <button
                             onClick={(e) => handleOpenEdit(p, e)}
-                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-[#F8FAFC] text-[#475569] rounded-lg"
+                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-slate-50 dark:bg-slate-800/80 text-[#475569] dark:text-slate-300 hover:bg-[#E2E8F0] dark:hover:bg-slate-700 dark:hover:text-white border border-transparent dark:border-slate-700/70 rounded-lg transition-colors"
                             title="Edit Prospect"
                           >
                             <Edit2 className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => setSelectedProspect(p)}
-                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-[#F1F5F9] text-[#475569] rounded-lg"
+                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-slate-100 dark:bg-slate-800/80 text-[#475569] dark:text-slate-300 hover:bg-[#E2E8F0] dark:hover:bg-slate-700 dark:hover:text-white border border-transparent dark:border-slate-700/70 rounded-lg transition-colors"
                             title="View Details"
                           >
                             <Eye className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => handleDeleteProspect(p)}
-                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-[#FEF2F2] text-[#DC2626] rounded-lg"
+                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center bg-[#FEF2F2] dark:bg-red-500/15 text-[#DC2626] dark:text-red-400 hover:bg-[#FEE2E2] dark:hover:bg-red-500/25 border border-transparent dark:border-red-500/20 rounded-lg transition-colors"
                             title="Delete Prospect"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -1225,32 +1262,32 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
             <div className="overflow-x-auto">
               {filteredProspects.length === 0 ? (
-                <div className="p-10 text-center text-xs text-[#64748B] space-y-3">
-                  <div className="w-12 h-12 mx-auto rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#94A3B8]">
-                    <Calendar className="w-6 h-6 text-[#2563EB]" />
+                <div className="p-10 text-center text-xs text-[#64748B] dark:text-slate-400 space-y-3">
+                  <div className="w-12 h-12 mx-auto rounded-full bg-slate-50 dark:bg-slate-800/80 border border-[#E2E8F0] dark:border-slate-700 flex items-center justify-center text-[#94A3B8]">
+                    <Calendar className="w-6 h-6 text-[#2563EB] dark:text-blue-400" />
                   </div>
                   {followupFilter === 'today' ? (
                     <div className="space-y-1">
-                      <p className="font-bold text-sm text-[#0F172A]">No pending follow-ups today ({formatDate(todayStr)})</p>
-                      <p className="text-xs text-[#64748B]">All interactions for today are completed, or no follow-ups were scheduled for this date.</p>
+                      <p className="font-bold text-sm text-[#0F172A] dark:text-slate-100">No pending follow-ups today ({formatDate(todayStr)})</p>
+                      <p className="text-xs text-[#64748B] dark:text-slate-400">All interactions for today are completed, or no follow-ups were scheduled for this date.</p>
                       <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
                         {overdueCount > 0 && (
                           <button
                             onClick={() => setFollowupFilter('overdue')}
-                            className="px-3 py-1.5 bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA] rounded-lg font-semibold hover:bg-[#FEE2E2] cursor-pointer"
+                            className="px-3 py-1.5 bg-[#FEF2F2] dark:bg-red-500/15 text-[#DC2626] dark:text-red-300 border border-[#FECACA] dark:border-red-500/30 rounded-lg font-semibold hover:bg-[#FEE2E2] dark:hover:bg-red-500/25 transition-colors cursor-pointer"
                           >
                             Review {overdueCount} Overdue Follow-ups
                           </button>
                         )}
                         <button
                           onClick={() => setFollowupFilter('active')}
-                          className="px-3 py-1.5 bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE] rounded-lg font-semibold hover:bg-[#DBEAFE] cursor-pointer"
+                          className="px-3 py-1.5 bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 border border-[#BFDBFE] dark:border-blue-500/30 rounded-lg font-semibold hover:bg-[#DBEAFE] dark:hover:bg-blue-500/25 transition-colors cursor-pointer"
                         >
                           View All Active Leads ({activeProspects.length})
                         </button>
                         <button
                           onClick={() => { resetAddForm(); setIsAddOpen(true); }}
-                          className="px-3 py-1.5 bg-[#2563EB] text-white rounded-lg font-semibold hover:bg-[#1D4ED8] cursor-pointer"
+                          className="px-3 py-1.5 bg-[#2563EB] text-white rounded-lg font-semibold hover:bg-[#1D4ED8] transition-colors cursor-pointer"
                         >
                           + Add Prospect
                         </button>
@@ -1258,17 +1295,17 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                     </div>
                   ) : followupFilter === 'date' ? (
                     <div className="space-y-1">
-                      <p className="font-bold text-sm text-[#0F172A]">No follow-ups scheduled for {formatDate(selectedParticularDate)}</p>
+                      <p className="font-bold text-sm text-[#0F172A] dark:text-slate-100">No follow-ups scheduled for {formatDate(selectedParticularDate)}</p>
                       <div className="pt-2 flex items-center justify-center gap-2">
                         <button
                           onClick={() => { setSelectedParticularDate(todayStr); setFollowupFilter('today'); }}
-                          className="px-3 py-1.5 bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE] rounded-lg font-semibold hover:bg-[#DBEAFE] cursor-pointer"
+                          className="px-3 py-1.5 bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 border border-[#BFDBFE] dark:border-blue-500/30 rounded-lg font-semibold hover:bg-[#DBEAFE] dark:hover:bg-blue-500/25 transition-colors cursor-pointer"
                         >
                           Switch to Today
                         </button>
                         <button
                           onClick={() => setFollowupFilter('active')}
-                          className="px-3 py-1.5 bg-white text-[#475569] border border-[#CBD5E1] rounded-lg font-semibold hover:bg-[#F1F5F9] cursor-pointer"
+                          className="px-3 py-1.5 bg-[#FFFFFF] dark:bg-slate-800 text-[#475569] dark:text-slate-200 border border-[#CBD5E1] dark:border-slate-700 rounded-lg font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                         >
                           View All Active Leads
                         </button>
@@ -1276,12 +1313,12 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                     </div>
                   ) : followupFilter === 'active' ? (
                     <div className="space-y-1">
-                      <p className="font-bold text-sm text-[#0F172A]">No active prospects found</p>
-                      <p className="text-xs text-[#64748B]">Click "Add Prospect" to record new leads, or select "All Prospects" to view closed or converted leads.</p>
+                      <p className="font-bold text-sm text-[#0F172A] dark:text-slate-100">No active prospects found</p>
+                      <p className="text-xs text-[#64748B] dark:text-slate-400">Click "Add Prospect" to record new leads, or select "All Prospects" to view closed or converted leads.</p>
                       <div className="pt-2">
                         <button
                           onClick={() => { resetAddForm(); setIsAddOpen(true); }}
-                          className="px-3 py-1.5 bg-[#2563EB] text-white rounded-lg font-semibold hover:bg-[#1D4ED8] cursor-pointer"
+                          className="px-3 py-1.5 bg-[#2563EB] text-white rounded-lg font-semibold hover:bg-[#1D4ED8] transition-colors cursor-pointer"
                         >
                           + Add Prospect
                         </button>
@@ -1294,7 +1331,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
               ) : (
                 <table className="hidden md:table w-full min-w-[700px] text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
+                    <tr className="border-b border-[#E2E8F0] dark:border-[#334155] bg-slate-50 dark:bg-[#111827] text-[#64748B] dark:text-slate-400">
                       <th className="py-3 px-4 font-semibold">Prospect Name</th>
                       <th className="py-3 px-4 font-semibold">Contact (Phone & Email)</th>
                       <th className="py-3 px-4 font-semibold">Requirement</th>
@@ -1315,25 +1352,25 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                           key={p.id}
                           className={`transition-colors ${
                             isToday
-                              ? 'bg-[#FFFBEB]/45 hover:bg-[#FFFBEB]/80'
-                              : 'hover:bg-[#F8FAFC]'
+                              ? 'bg-[#FFFBEB]/45 dark:bg-amber-500/[0.07] hover:bg-[#FFFBEB]/80 dark:hover:bg-amber-500/[0.12]'
+                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
                           }`}
                         >
-                          <td className="py-3 px-4 font-medium text-[#0F172A]">
+                          <td className="py-3 px-4 font-medium text-[#0F172A] dark:text-slate-100">
                             <button
                               onClick={() => setSelectedProspect(p)}
-                              className="hover:text-[#2563EB] text-left cursor-pointer font-semibold"
+                              className="hover:text-[#2563EB] dark:hover:text-blue-400 text-left cursor-pointer font-semibold transition-colors"
                             >
                               {p.name}
                             </button>
-                            {p.companyName && <p className="text-[11px] text-[#64748B] font-normal">{p.companyName}</p>}
+                            {p.companyName && <p className="text-[11px] text-[#64748B] dark:text-slate-400 font-normal">{p.companyName}</p>}
                           </td>
-                          <td className="py-3 px-4 font-mono text-[#475569]">
-                            <div>{p.phone || <span className="text-[#94A3B8] font-sans italic text-[11px]">—</span>}</div>
+                          <td className="py-3 px-4 font-mono tabular-nums text-[#475569] dark:text-slate-300">
+                            <div>{p.phone || <span className="text-[#94A3B8] dark:text-slate-500 font-sans italic text-[11px]">—</span>}</div>
                             {p.email ? (
                               <button
                                 onClick={(e) => handleDirectGmail(p, e)}
-                                className="inline-flex items-center gap-1 text-[11px] text-[#2563EB] hover:underline font-sans cursor-pointer mt-0.5 truncate max-w-[180px]"
+                                className="inline-flex items-center gap-1 text-[11px] text-[#2563EB] dark:text-blue-400 hover:underline font-sans cursor-pointer mt-0.5 truncate max-w-[180px]"
                                 title={`Send Email to ${p.email} via Gmail`}
                               >
                                 <GmailIcon className="w-2.5 h-2.5 shrink-0" />
@@ -1342,14 +1379,14 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                             ) : (
                               <button
                                 onClick={(e) => handleOpenEdit(p, e)}
-                                className="text-[10px] text-[#94A3B8] hover:text-[#2563EB] font-sans italic cursor-pointer block mt-0.5"
+                                className="text-[10px] text-[#94A3B8] dark:text-slate-500 hover:text-[#2563EB] dark:hover:text-blue-400 font-sans italic cursor-pointer block mt-0.5"
                                 title="Click to add email"
                               >
                                 + Add email
                               </button>
                             )}
                           </td>
-                          <td className="py-3 px-4 text-[#475569]">{p.requirement}</td>
+                          <td className="py-3 px-4 text-[#475569] dark:text-slate-300">{p.requirement}</td>
                           <td className="py-3 px-3">
                             <Badge variant={getStatusBadgeVariant(p.status)}>
                               {formatProspectStatus(p.status)}
@@ -1369,10 +1406,10 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                               <td className="py-3 px-4">
                                 {stepCount === 0 ? (
                                   <div className="flex items-center gap-2">
-                                    <span className="text-[11px] text-[#94A3B8] italic">No steps logged</span>
+                                    <span className="text-[11px] text-[#94A3B8] dark:text-slate-500 italic">No steps logged</span>
                                     <button
                                       onClick={(e) => handleOpenLogStep(p, e)}
-                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-[#EFF6FF] text-[#2563EB] hover:bg-[#DBEAFE] border border-[#BFDBFE] cursor-pointer transition-colors shadow-2xs"
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 hover:bg-[#DBEAFE] dark:hover:bg-blue-500/25 border border-[#BFDBFE] dark:border-blue-500/30 cursor-pointer transition-colors shadow-2xs"
                                       title="Log Step 1 for this prospect"
                                     >
                                       <Plus className="w-3 h-3" /> Log Step 1
@@ -1383,25 +1420,25 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                                     <div className="flex items-center justify-between gap-1.5">
                                       <div className="flex items-center gap-1.5">
                                         <span
-                                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border ${info?.bg || 'bg-[#F1F5F9] border-[#E2E8F0]'} ${info?.color || 'text-[#475569]'}`}
+                                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border ${info?.bg || 'bg-slate-100 dark:bg-slate-800 border-[#E2E8F0] dark:border-slate-700'} ${info?.color || 'text-[#475569] dark:text-slate-300'}`}
                                         >
                                           <IconComp className="w-2.5 h-2.5" />
                                           Step {latestAct?.stepNumber || stepCount}
                                         </span>
-                                        <span className="text-[10px] font-mono text-[#94A3B8]">
+                                        <span className="text-[10px] font-mono text-[#94A3B8] dark:text-slate-500">
                                           {formatTimeAgo(latestAct?.timestamp)}
                                         </span>
                                       </div>
                                       <button
                                         onClick={(e) => handleOpenLogStep(p, e)}
-                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#EFF6FF] text-[#2563EB] hover:bg-[#DBEAFE] border border-[#BFDBFE] cursor-pointer transition-colors shrink-0"
+                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 hover:bg-[#DBEAFE] dark:hover:bg-blue-500/25 border border-[#BFDBFE] dark:border-blue-500/30 cursor-pointer transition-colors shrink-0"
                                         title={`Log Next Step (Step ${stepCount + 1})`}
                                       >
                                         <Plus className="w-2.5 h-2.5" /> Step {stepCount + 1}
                                       </button>
                                     </div>
                                     <p
-                                      className="text-[11px] text-[#334155] line-clamp-1 truncate font-normal"
+                                      className="text-[11px] text-[#334155] dark:text-slate-300 line-clamp-1 truncate font-normal"
                                       title={latestAct?.discussionNote || p.lastDiscussionNote}
                                     >
                                       {latestAct?.discussionNote || p.lastDiscussionNote || 'No notes'}
@@ -1414,22 +1451,22 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                           <td className="py-3 px-4">
                             {p.nextFollowupDate ? (
                               <span
-                                className={`font-mono text-xs font-semibold ${
+                                className={`font-mono text-xs font-semibold tabular-nums ${
                                   isToday
-                                    ? 'inline-flex items-center gap-1 text-[#D97706] bg-[#FFFBEB] px-2 py-0.5 rounded border border-[#FDE68A] shadow-2xs'
+                                    ? 'inline-flex items-center gap-1 text-[#D97706] dark:text-amber-300 bg-[#FFFBEB] dark:bg-amber-500/15 px-2 py-0.5 rounded border border-[#FDE68A] dark:border-amber-500/30 shadow-2xs'
                                     : isOverdue
-                                    ? 'inline-flex items-center gap-1 text-[#DC2626] bg-[#FEF2F2] px-2 py-0.5 rounded border border-[#FECACA] shadow-2xs'
-                                    : 'text-[#475569]'
+                                    ? 'inline-flex items-center gap-1 text-[#DC2626] dark:text-red-300 bg-[#FEF2F2] dark:bg-red-500/15 px-2 py-0.5 rounded border border-[#FECACA] dark:border-red-500/30 shadow-2xs'
+                                    : 'text-[#475569] dark:text-slate-300'
                                 }`}
                               >
-                                {isToday && <Calendar className="w-3 h-3 text-[#D97706]" />}
-                                {isOverdue && <AlertCircle className="w-3 h-3 text-[#DC2626]" />}
+                                {isToday && <Calendar className="w-3 h-3 text-[#D97706] dark:text-amber-400" />}
+                                {isOverdue && <AlertCircle className="w-3 h-3 text-[#DC2626] dark:text-red-400" />}
                                 {formatDate(p.nextFollowupDate)}
                                 {isToday && ' (Today)'}
                                 {isOverdue && ' (Overdue)'}
                               </span>
                             ) : (
-                              <span className="text-[#94A3B8]">—</span>
+                              <span className="text-[#94A3B8] dark:text-slate-500">—</span>
                             )}
                           </td>
                           <td className="py-3 px-4 text-right">
@@ -1439,7 +1476,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                                 <a
                                   href={`tel:${p.phone.replace(/[^0-9+]/g, '')}`}
                                   onClick={(e) => e.stopPropagation()}
-                                  className="p-1.5 bg-[#EFF6FF] text-[#2563EB] hover:bg-[#DBEAFE] rounded-lg transition-colors cursor-pointer"
+                                  className="p-1.5 bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 hover:bg-[#DBEAFE] dark:hover:bg-blue-500/25 border border-transparent dark:border-blue-500/20 rounded-lg transition-colors cursor-pointer"
                                   title={`Call ${p.name} (${p.phone})`}
                                 >
                                   <Phone className="w-3.5 h-3.5" />
@@ -1450,7 +1487,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                               {p.phone && (
                                 <button
                                   onClick={(e) => handleDirectWhatsApp(p, e)}
-                                  className="p-1.5 bg-[#ECFDF5] hover:bg-[#D1FAE5] rounded-lg transition-colors cursor-pointer"
+                                  className="p-1.5 bg-[#ECFDF5] dark:bg-emerald-500/15 hover:bg-[#D1FAE5] dark:hover:bg-emerald-500/25 border border-transparent dark:border-emerald-500/20 rounded-lg transition-colors cursor-pointer"
                                   title={`Chat with ${p.name} on WhatsApp (${p.phone})`}
                                 >
                                   <WhatsAppIcon className="w-3.5 h-3.5" />
@@ -1460,7 +1497,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                               {/* 3. Direct Gmail */}
                               <button
                                 onClick={(e) => handleDirectGmail(p, e)}
-                                className="p-1.5 bg-[#EFF6FF] hover:bg-[#DBEAFE] rounded-lg transition-colors cursor-pointer"
+                                className="p-1.5 bg-[#EFF6FF] dark:bg-slate-800/90 hover:bg-[#DBEAFE] dark:hover:bg-slate-700 border border-transparent dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
                                 title={p.email ? `Send Email to ${p.name} via Gmail (${p.email})` : `Add email to send via Gmail`}
                               >
                                 <GmailIcon className="w-3.5 h-3.5" />
@@ -1469,7 +1506,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                               {/* Edit Prospect */}
                               <button
                                 onClick={(e) => handleOpenEdit(p, e)}
-                                className="p-1.5 bg-[#F8FAFC] text-[#475569] hover:bg-[#E2E8F0] rounded-lg transition-colors cursor-pointer"
+                                className="p-1.5 bg-slate-50 dark:bg-slate-800/80 text-[#475569] dark:text-slate-300 hover:bg-[#E2E8F0] dark:hover:bg-slate-700 dark:hover:text-white border border-transparent dark:border-slate-700/70 rounded-lg transition-colors cursor-pointer"
                                 title="Edit Prospect details"
                               >
                                 <Edit2 className="w-3.5 h-3.5" />
@@ -1478,7 +1515,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                               {/* View Drawer */}
                               <button
                                 onClick={() => setSelectedProspect(p)}
-                                className="p-1.5 bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0] rounded-lg transition-colors cursor-pointer"
+                                className="p-1.5 bg-slate-100 dark:bg-slate-800/80 text-[#475569] dark:text-slate-300 hover:bg-[#E2E8F0] dark:hover:bg-slate-700 dark:hover:text-white border border-transparent dark:border-slate-700/70 rounded-lg transition-colors cursor-pointer"
                                 title="View Details & Activities"
                               >
                                 <Eye className="w-3.5 h-3.5" />
@@ -1487,7 +1524,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                               {/* Delete Prospect */}
                               <button
                                 onClick={() => handleDeleteProspect(p)}
-                                className="p-1.5 bg-[#FEF2F2] text-[#DC2626] hover:bg-[#FEE2E2] rounded-lg transition-colors cursor-pointer"
+                                className="p-1.5 bg-[#FEF2F2] dark:bg-red-500/15 text-[#DC2626] dark:text-red-400 hover:bg-[#FEE2E2] dark:hover:bg-red-500/25 border border-transparent dark:border-red-500/20 rounded-lg transition-colors cursor-pointer"
                                 title="Delete Prospect"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1793,19 +1830,19 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
       {/* Prospect Detail Drawer */}
       {selectedProspect && (
-        <div className="fixed inset-0 z-50 overflow-hidden bg-black/30 backdrop-blur-2xs flex justify-end animate-in fade-in duration-200">
-          <div className="w-full max-w-xl bg-white h-full shadow-2xl flex flex-col justify-between border-l border-[#E2E8F0] animate-in slide-in-from-right duration-200">
+        <div className="fixed inset-0 z-50 overflow-hidden bg-black/30 dark:bg-black/65 backdrop-blur-2xs flex justify-end animate-in fade-in duration-200">
+          <div className="w-full max-w-xl bg-white dark:bg-[#1E293B] h-full shadow-2xl flex flex-col justify-between border-l border-[#E2E8F0] dark:border-[#334155] animate-in slide-in-from-right duration-200">
             {/* Drawer Header */}
-            <div className="p-3.5 sm:p-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-2">
+            <div className="p-3.5 sm:p-4 border-b border-[#E2E8F0] dark:border-[#334155] bg-slate-50 dark:bg-[#111827] flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <h2 className="text-base font-bold text-[#0F172A] truncate">{selectedProspect.name}</h2>
-                <p className="text-xs text-[#64748B] truncate">
+                <h2 className="text-base font-bold text-[#0F172A] dark:text-white truncate">{selectedProspect.name}</h2>
+                <p className="text-xs text-[#64748B] dark:text-slate-400 truncate">
                   {selectedProspect.companyName ? `${selectedProspect.companyName} — ` : ''}{selectedProspect.requirement}
                 </p>
               </div>
               <button
                 onClick={() => setSelectedProspect(null)}
-                className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center text-[#64748B] hover:text-[#0F172A] hover:bg-white rounded-lg transition-colors cursor-pointer shrink-0"
+                className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white hover:bg-[#FFFFFF] dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1814,12 +1851,12 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
             {/* Drawer Content */}
             <div className="p-3.5 sm:p-5 flex-1 overflow-y-auto space-y-6 text-xs">
               {/* Quick Actions Bar */}
-              <div className="flex flex-wrap items-center gap-2 pb-4 border-b border-[#E2E8F0]">
+              <div className="flex flex-wrap items-center gap-2 pb-4 border-b border-[#E2E8F0] dark:border-[#334155]">
                 {/* 1. Direct Call (if phone available) */}
                 {selectedProspect.phone && (
                   <a
                     href={`tel:${selectedProspect.phone.replace(/[^0-9+]/g, '')}`}
-                    className="px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 bg-[#EFF6FF] text-[#2563EB] font-semibold rounded-lg hover:bg-[#DBEAFE] transition-colors flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 border border-transparent dark:border-blue-500/25 font-semibold rounded-lg hover:bg-[#DBEAFE] dark:hover:bg-blue-500/25 transition-colors flex items-center gap-1.5 cursor-pointer"
                     title={`Call ${selectedProspect.name} (${selectedProspect.phone})`}
                   >
                     <Phone className="w-3.5 h-3.5" /> Call
@@ -1830,7 +1867,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                 {selectedProspect.phone && (
                   <button
                     onClick={(e) => handleDirectWhatsApp(selectedProspect, e)}
-                    className="px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 bg-[#ECFDF5] text-[#059669] font-semibold rounded-lg hover:bg-[#D1FAE5] transition-colors flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#059669] dark:text-emerald-300 border border-transparent dark:border-emerald-500/25 font-semibold rounded-lg hover:bg-[#D1FAE5] dark:hover:bg-emerald-500/25 transition-colors flex items-center gap-1.5 cursor-pointer"
                     title={`Chat with ${selectedProspect.name} on WhatsApp (${selectedProspect.phone})`}
                   >
                     <WhatsAppIcon className="w-3.5 h-3.5" /> WhatsApp
@@ -1840,7 +1877,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                 {/* 3. Direct Gmail */}
                 <button
                   onClick={(e) => handleDirectGmail(selectedProspect, e)}
-                  className="px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 bg-[#EFF6FF] text-[#2563EB] font-semibold rounded-lg hover:bg-[#DBEAFE] transition-colors flex items-center gap-1.5 cursor-pointer border border-[#BFDBFE]"
+                  className="px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 bg-[#EFF6FF] dark:bg-slate-800 text-[#2563EB] dark:text-slate-200 font-semibold rounded-lg hover:bg-[#DBEAFE] dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer border border-[#BFDBFE] dark:border-slate-700"
                   title="Send Direct Email via Gmail"
                 >
                   <GmailIcon className="w-3.5 h-3.5" /> Send Email
@@ -1849,7 +1886,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                 {/* Edit Prospect */}
                 <button
                   onClick={() => handleOpenEdit(selectedProspect)}
-                  className="px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 bg-[#F8FAFC] text-[#334155] border border-[#CBD5E1] font-semibold rounded-lg hover:bg-[#F1F5F9] transition-colors flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 bg-slate-50 dark:bg-slate-800 text-[#334155] dark:text-slate-200 border border-[#CBD5E1] dark:border-slate-700 font-semibold rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
                   title="Edit Prospect Information"
                 >
                   <Edit2 className="w-3.5 h-3.5" /> Edit
@@ -1857,7 +1894,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
                 <button
                   onClick={() => handleOpenLogStep(selectedProspect)}
-                  className="px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE] font-semibold rounded-lg hover:bg-[#DBEAFE] transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                  className="px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 border border-[#BFDBFE] dark:border-blue-500/30 font-semibold rounded-lg hover:bg-[#DBEAFE] dark:hover:bg-blue-500/25 transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
                   title="Log Next Step in interaction pipeline"
                 >
                   <Plus className="w-3.5 h-3.5" /> Log Step {activities.length + 1}
@@ -1866,7 +1903,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                 {selectedProspect.status !== 'converted' && selectedProspect.status !== 'closed' && (
                   <button
                     onClick={() => onConvertToClient(selectedProspect)}
-                    className="sm:ml-auto px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 bg-[#0F172A] text-white font-semibold rounded-lg hover:bg-[#1E293B] transition-colors flex items-center gap-1.5 cursor-pointer"
+                    className="sm:ml-auto px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 bg-[#0F172A] dark:bg-[#2563EB] text-white font-semibold rounded-lg hover:bg-[#1E293B] dark:hover:bg-[#1D4ED8] transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
                   >
                     <UserCheck className="w-3.5 h-3.5" /> Convert
                   </button>
@@ -1874,14 +1911,14 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
               </div>
 
               {/* Status & Contact Details Card */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-[#F8FAFC] rounded-xl border border-[#E2E8F0]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-slate-50 dark:bg-[#0F172A]/80 rounded-xl border border-[#E2E8F0] dark:border-[#334155]">
                 <div>
-                  <span className="text-[11px] font-semibold text-[#64748B] uppercase">Current Status</span>
+                  <span className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400 uppercase">Current Status</span>
                   <div className="mt-1 flex items-center gap-2">
                     <select
                       value={selectedProspect.status === 'not-now' ? 'not-interested' : selectedProspect.status}
                       onChange={(e) => handleQuickStatusChange(selectedProspect.id, e.target.value as ProspectStatus)}
-                      className="px-2.5 py-1 bg-white border border-[#E2E8F0] rounded-lg text-xs font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                      className="px-2.5 py-1 bg-white dark:bg-[#172235] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-xs font-semibold text-[#0F172A] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                     >
                       <option value="new">New Lead</option>
                       <option value="contacted">Contacted</option>
@@ -1894,24 +1931,24 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                 </div>
 
                 <div>
-                  <span className="text-[11px] font-semibold text-[#64748B] uppercase">Next Follow-up</span>
-                  <p className="mt-1.5 font-mono font-medium text-[#0F172A]">
+                  <span className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400 uppercase">Next Follow-up</span>
+                  <p className="mt-1.5 font-mono tabular-nums font-medium text-[#0F172A] dark:text-slate-100">
                     {selectedProspect.nextFollowupDate ? formatDate(selectedProspect.nextFollowupDate) : 'None scheduled'}
                   </p>
                 </div>
 
-                <div className="pt-2 border-t border-[#E2E8F0]">
-                  <span className="text-[11px] font-semibold text-[#64748B] uppercase">Phone</span>
-                  <p className="mt-0.5 font-mono font-medium text-[#0F172A]">{selectedProspect.phone || '—'}</p>
+                <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#334155]">
+                  <span className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400 uppercase">Phone</span>
+                  <p className="mt-0.5 font-mono tabular-nums font-medium text-[#0F172A] dark:text-slate-100">{selectedProspect.phone || '—'}</p>
                 </div>
 
-                <div className="pt-2 border-t border-[#E2E8F0]">
-                  <span className="text-[11px] font-semibold text-[#64748B] uppercase">Email</span>
-                  <p className="mt-0.5 font-medium text-[#0F172A]">
+                <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#334155]">
+                  <span className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400 uppercase">Email</span>
+                  <p className="mt-0.5 font-medium text-[#0F172A] dark:text-slate-100">
                     {selectedProspect.email ? (
                       <button
                         onClick={() => handleDirectGmail(selectedProspect)}
-                        className="text-[#2563EB] hover:underline flex items-center gap-1 cursor-pointer truncate max-w-full"
+                        className="text-[#2563EB] dark:text-blue-400 hover:underline flex items-center gap-1 cursor-pointer truncate max-w-full"
                         title="Click to send email via Gmail"
                       >
                         <Mail className="w-3 h-3 shrink-0" />
@@ -1920,7 +1957,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                     ) : (
                       <button
                         onClick={() => handleOpenEdit(selectedProspect)}
-                        className="text-[11px] text-[#94A3B8] hover:text-[#2563EB] italic cursor-pointer"
+                        className="text-[11px] text-[#94A3B8] dark:text-slate-500 hover:text-[#2563EB] dark:hover:text-blue-400 italic cursor-pointer"
                       >
                         + Add Email
                       </button>
@@ -1963,10 +2000,10 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
               {/* Multi-Step Interaction Pipeline */}
               <div className="space-y-4">
-                <div className="flex items-center justify-between pb-2 border-b border-[#E2E8F0]">
+                <div className="flex items-center justify-between pb-2 border-b border-[#E2E8F0] dark:border-[#334155]">
                   <div className="flex items-center gap-2">
-                    <ListOrdered className="w-4 h-4 text-[#2563EB]" />
-                    <h3 className="text-xs font-bold text-[#0F172A] uppercase tracking-wider">
+                    <ListOrdered className="w-4 h-4 text-[#2563EB] dark:text-blue-400" />
+                    <h3 className="text-xs font-bold text-[#0F172A] dark:text-slate-100 uppercase tracking-wider">
                       Interaction Journey & Steps ({activities.length})
                     </h3>
                   </div>
@@ -1979,11 +2016,11 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                 </div>
 
                 {loadingActivities ? (
-                  <div className="py-8 text-center text-[#64748B]">Loading interaction journey...</div>
+                  <div className="py-8 text-center text-[#64748B] dark:text-slate-400">Loading interaction journey...</div>
                 ) : activities.length === 0 ? (
-                  <div className="p-6 text-center text-[#64748B] bg-[#F8FAFC] rounded-xl border border-dashed border-[#CBD5E1] space-y-2">
-                    <p className="font-semibold text-[#0F172A]">No interaction steps recorded yet.</p>
-                    <p className="text-xs text-[#64748B]">
+                  <div className="p-6 text-center text-[#64748B] dark:text-slate-400 bg-slate-50 dark:bg-[#0F172A]/75 rounded-xl border border-dashed border-[#CBD5E1] dark:border-slate-700 space-y-2">
+                    <p className="font-semibold text-[#0F172A] dark:text-slate-100">No interaction steps recorded yet.</p>
+                    <p className="text-xs text-[#64748B] dark:text-slate-400">
                       Track calls, WhatsApp updates, quotation responses, and next appointments step-by-step.
                     </p>
                     <button
@@ -1994,7 +2031,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                     </button>
                   </div>
                 ) : (
-                  <div className="relative pl-6 space-y-3.5 before:absolute before:left-2.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-[#E2E8F0]">
+                  <div className="relative pl-6 space-y-3.5 before:absolute before:left-2.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-[#E2E8F0] dark:before:bg-slate-700">
                     {(() => {
                       const sorted = [...activities].sort(
                         (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
@@ -2009,10 +2046,10 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                           <div key={act.id} className="relative group">
                             {/* Connected Step Marker */}
                             <div
-                              className={`absolute -left-6 top-1.5 w-5 h-5 rounded-full border-2 border-white flex items-center justify-center font-bold text-[10px] shadow-2xs transition-transform ${
+                              className={`absolute -left-6 top-1.5 w-5 h-5 rounded-full border-2 border-white dark:border-[#1E293B] flex items-center justify-center font-bold text-[10px] shadow-2xs transition-transform ${
                                 isLatest
-                                  ? 'bg-[#2563EB] text-white ring-2 ring-[#BFDBFE] scale-110'
-                                  : 'bg-[#94A3B8] text-white'
+                                  ? 'bg-[#2563EB] text-white ring-2 ring-[#BFDBFE] dark:ring-blue-500/35 scale-110'
+                                  : 'bg-[#94A3B8] dark:bg-slate-600 text-white'
                               }`}
                             >
                               {stepNum}
@@ -2022,13 +2059,13 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                             <div
                               className={`p-3.5 rounded-xl border transition-all ${
                                 isLatest
-                                  ? 'bg-white border-[#2563EB]/40 shadow-xs ring-1 ring-[#2563EB]/10'
-                                  : 'bg-[#F8FAFC] border-[#E2E8F0]'
+                                  ? 'bg-[#FFFFFF] dark:bg-[#253247] border-[#2563EB]/40 dark:border-blue-500/40 shadow-xs ring-1 ring-[#2563EB]/10 dark:ring-blue-500/15'
+                                  : 'bg-slate-50 dark:bg-[#0F172A]/75 border-[#E2E8F0] dark:border-[#334155]'
                               }`}
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="font-bold text-xs text-[#0F172A]">
+                                  <span className="font-bold text-xs text-[#0F172A] dark:text-slate-100">
                                     {act.stepTitle || `Step ${stepNum}`}
                                   </span>
                                   <span
@@ -2043,18 +2080,18 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                                     </Badge>
                                   )}
                                   {isLatest && (
-                                    <span className="px-1.5 py-0.5 bg-[#EFF6FF] text-[#2563EB] text-[9px] font-bold rounded uppercase tracking-wider">
+                                    <span className="px-1.5 py-0.5 bg-[#EFF6FF] dark:bg-blue-500/20 text-[#2563EB] dark:text-blue-300 text-[9px] font-bold rounded uppercase tracking-wider">
                                       Current Step
                                     </span>
                                   )}
                                 </div>
                                 <div className="flex items-center gap-1.5 shrink-0">
-                                  <span className="text-[10px] font-mono text-[#94A3B8]" title={new Date(act.timestamp).toLocaleString()}>
+                                  <span className="text-[10px] font-mono text-[#94A3B8] dark:text-slate-400" title={new Date(act.timestamp).toLocaleString()}>
                                     {formatTimeAgo(act.timestamp)}
                                   </span>
                                   <button
                                     onClick={() => handleDeleteStep(act)}
-                                    className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 p-1.5 sm:p-1 text-[#94A3B8] hover:text-[#DC2626] rounded transition-opacity cursor-pointer"
+                                    className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 p-1.5 sm:p-1 text-[#94A3B8] dark:text-slate-400 hover:text-[#DC2626] dark:hover:text-red-400 rounded transition-opacity cursor-pointer"
                                     title="Delete this step"
                                   >
                                     <Trash2 className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
@@ -2062,20 +2099,20 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                                 </div>
                               </div>
 
-                              <p className="mt-2 text-xs text-[#0F172A] whitespace-pre-wrap leading-relaxed">
+                              <p className="mt-2 text-xs text-[#0F172A] dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
                                 {act.discussionNote}
                               </p>
 
                               {act.nextFollowupDate && (
-                                <div className="mt-2.5 pt-2 border-t border-[#E2E8F0]/70 flex items-center justify-between text-[11px]">
-                                  <span className="inline-flex items-center gap-1.5 font-mono text-[#475569] bg-white px-2 py-0.5 rounded border border-[#E2E8F0]">
-                                    <Calendar className="w-3 h-3 text-[#2563EB]" />
+                                <div className="mt-2.5 pt-2 border-t border-[#E2E8F0]/70 dark:border-slate-700/70 flex items-center justify-between text-[11px]">
+                                  <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-[#475569] dark:text-slate-300 bg-slate-50 dark:bg-[#1E293B] px-2 py-0.5 rounded border border-[#E2E8F0] dark:border-[#334155]">
+                                    <Calendar className="w-3 h-3 text-[#2563EB] dark:text-blue-400" />
                                     Next Follow-up: <strong>{formatDate(act.nextFollowupDate)}</strong>
                                     {act.nextFollowupDate === todayStr && (
-                                      <span className="text-[#D97706] font-bold">(Today)</span>
+                                      <span className="text-[#D97706] dark:text-amber-400 font-bold">(Today)</span>
                                     )}
                                     {act.nextFollowupDate < todayStr && (
-                                      <span className="text-[#DC2626] font-bold">(Overdue)</span>
+                                      <span className="text-[#DC2626] dark:text-red-400 font-bold">(Overdue)</span>
                                     )}
                                   </span>
                                 </div>
@@ -2091,10 +2128,10 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
             </div>
 
             {/* Drawer Footer */}
-            <div className="p-4 border-t border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between">
+            <div className="p-4 border-t border-[#E2E8F0] dark:border-[#334155] bg-slate-50 dark:bg-[#111827] flex items-center justify-between">
               <button
                 onClick={() => setProspectToDelete(selectedProspect)}
-                className="px-3 py-1.5 bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA] hover:bg-[#FEE2E2] text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5"
+                className="px-3 py-1.5 bg-[#FEF2F2] dark:bg-red-500/15 text-[#DC2626] dark:text-red-400 border border-[#FECACA] dark:border-red-500/30 hover:bg-[#FEE2E2] dark:hover:bg-red-500/25 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Delete Prospect
@@ -2235,15 +2272,15 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                 )}
 
                 {stepFollowupOption !== 'none' && (
-                  <div className="p-2.5 bg-[#EFF6FF] rounded-lg border border-[#BFDBFE] text-[11px] text-[#1E40AF] flex items-center justify-between">
+                  <div className="p-2.5 bg-[#EFF6FF] dark:bg-blue-950/40 rounded-lg border border-[#BFDBFE] dark:border-blue-800/60 text-[11px] text-[#1E40AF] dark:text-blue-300 flex items-center justify-between">
                     <span>Computed follow-up date:</span>
-                    <strong className="font-mono">
+                    <strong className="font-mono tabular-nums">
                       {formatDate(calculateFollowupDate(stepFollowupOption, stepCustomDate) || todayStr)}
                     </strong>
                   </div>
                 )}
 
-                <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
+                <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
                   <Button
                     type="button"
                     variant="secondary"
@@ -2280,21 +2317,21 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
           maxWidth="md"
         >
           <div className="space-y-4">
-            <div className="p-3.5 bg-[#FEF2F2] border border-[#FECACA] rounded-xl flex items-start gap-3">
-              <div className="p-2 rounded-full bg-[#FEE2E2] text-[#DC2626] shrink-0 mt-0.5">
+            <div className="p-3.5 bg-[#FEF2F2] dark:bg-red-950/40 border border-[#FECACA] dark:border-red-800/60 rounded-xl flex items-start gap-3">
+              <div className="p-2 rounded-full bg-[#FEE2E2] dark:bg-red-500/20 text-[#DC2626] dark:text-red-400 shrink-0 mt-0.5">
                 <Trash2 className="w-5 h-5" />
               </div>
               <div className="text-xs space-y-1">
-                <p className="font-bold text-[#991B1B] text-sm">
+                <p className="font-bold text-[#991B1B] dark:text-red-200 text-sm">
                   Delete "{prospectToDelete.name}"?
                 </p>
-                <p className="text-[#B91C1C] leading-relaxed">
+                <p className="text-[#B91C1C] dark:text-red-300/90 leading-relaxed">
                   This will permanently delete this prospect{prospectToDelete.companyName ? ` (${prospectToDelete.companyName})` : ''} and all logged discussion activities from your CRM. This action cannot be undone.
                 </p>
               </div>
             </div>
 
-            <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
+            <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
               <Button
                 type="button"
                 variant="secondary"
@@ -2323,6 +2360,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
             isOpen={!!messagingProspect}
             onClose={() => setMessagingProspect(null)}
             operationId="prospect_welcome"
+            templateScope="prospect"
             initialTab={messagingTab}
             lockedChannel={messagingTab}
             recipientName={messagingProspect.name}

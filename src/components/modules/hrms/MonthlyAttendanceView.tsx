@@ -44,81 +44,81 @@ const STATUS_CONFIG: Record<
   P: {
     label: 'P',
     fullText: 'Present',
-    bg: 'bg-emerald-100 dark:bg-emerald-950/70',
+    bg: 'bg-emerald-100 dark:bg-emerald-500/15',
     text: 'text-emerald-800 dark:text-emerald-300 font-bold',
-    border: 'border-emerald-300 dark:border-emerald-800',
+    border: 'border-emerald-300 dark:border-emerald-500/35',
     desc: 'Full eligible daily salary',
   },
   A: {
     label: 'A',
     fullText: 'Absent',
-    bg: 'bg-rose-100 dark:bg-rose-950/70',
+    bg: 'bg-rose-100 dark:bg-rose-500/15',
     text: 'text-rose-800 dark:text-rose-300 font-bold',
-    border: 'border-rose-300 dark:border-rose-800',
+    border: 'border-rose-300 dark:border-rose-500/35',
     desc: 'Unpaid, deduct one daily salary',
   },
   HD: {
     label: 'HD',
     fullText: 'Half Day',
-    bg: 'bg-amber-100 dark:bg-amber-950/70',
+    bg: 'bg-amber-100 dark:bg-amber-500/15',
     text: 'text-amber-800 dark:text-amber-300 font-bold',
-    border: 'border-amber-300 dark:border-amber-800',
+    border: 'border-amber-300 dark:border-amber-500/35',
     desc: 'Pay 50% of eligible daily salary',
   },
   OT: {
     label: 'OT',
     fullText: 'Overtime',
-    bg: 'bg-purple-100 dark:bg-purple-950/70',
+    bg: 'bg-purple-100 dark:bg-purple-500/15',
     text: 'text-purple-800 dark:text-purple-300 font-bold',
-    border: 'border-purple-300 dark:border-purple-800',
+    border: 'border-purple-300 dark:border-purple-500/35',
     desc: 'Present with 1.5x hourly compensation',
   },
   PL: {
     label: 'PL',
     fullText: 'Paid Leave',
-    bg: 'bg-blue-100 dark:bg-blue-950/70',
+    bg: 'bg-blue-100 dark:bg-blue-500/15',
     text: 'text-blue-800 dark:text-blue-300 font-bold',
-    border: 'border-blue-300 dark:border-blue-800',
+    border: 'border-blue-300 dark:border-blue-500/35',
     desc: 'Paid leave entitlement',
   },
   UL: {
     label: 'UL',
     fullText: 'Unpaid Leave',
-    bg: 'bg-rose-100 dark:bg-rose-950/70',
+    bg: 'bg-rose-100 dark:bg-rose-500/15',
     text: 'text-rose-800 dark:text-rose-300 font-bold',
-    border: 'border-rose-300 dark:border-rose-800',
+    border: 'border-rose-300 dark:border-rose-500/35',
     desc: 'Unpaid absence',
   },
   WO: {
     label: 'WO',
     fullText: 'Weekly Off',
-    bg: 'bg-slate-100 dark:bg-slate-800',
-    text: 'text-slate-700 dark:text-slate-400 font-bold',
+    bg: 'bg-slate-100 dark:bg-slate-800/90',
+    text: 'text-slate-700 dark:text-slate-300 font-bold',
     border: 'border-slate-300 dark:border-slate-700',
     desc: 'Paid weekly rest day',
   },
   PH: {
     label: 'PH',
     fullText: 'Public Holiday',
-    bg: 'bg-blue-100 dark:bg-blue-950/70',
+    bg: 'bg-blue-100 dark:bg-blue-500/15',
     text: 'text-blue-800 dark:text-blue-300 font-bold',
-    border: 'border-blue-300 dark:border-blue-800',
+    border: 'border-blue-300 dark:border-blue-500/35',
     desc: 'Paid official holiday',
   },
   WFH: {
     label: 'WFH',
     fullText: 'Work From Home',
-    bg: 'bg-emerald-100 dark:bg-emerald-950/70',
+    bg: 'bg-emerald-100 dark:bg-emerald-500/15',
     text: 'text-emerald-800 dark:text-emerald-300 font-bold',
-    border: 'border-emerald-300 dark:border-emerald-800',
+    border: 'border-emerald-300 dark:border-emerald-500/35',
     desc: 'Present (Remote)',
   },
   OD: {
     label: 'OD',
     fullText: 'Official Duty',
-    bg: 'bg-emerald-100 dark:bg-emerald-950/70',
+    bg: 'bg-emerald-100 dark:bg-emerald-500/15',
     text: 'text-emerald-800 dark:text-emerald-300 font-bold',
-    border: 'border-emerald-300 dark:border-emerald-800',
+    border: 'border-emerald-300 dark:border-emerald-500/35',
     desc: 'Present (On-site / Client duty)',
   },
 };
@@ -493,9 +493,9 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
     <div className="space-y-5">
       {/* Top Banner Alert (if any) */}
       {statusMessage && (
-        <div className="p-3 rounded-xl border bg-blue-50 border-blue-200 text-blue-900 dark:bg-blue-950/60 dark:border-blue-800 dark:text-blue-300 flex items-center justify-between text-xs font-medium animate-in fade-in duration-200">
+        <div className="p-3 rounded-xl border bg-blue-50 dark:bg-blue-500/15 border-blue-200 dark:border-blue-500/35 text-blue-900 dark:text-blue-300 flex items-center justify-between text-xs font-medium animate-in fade-in duration-200">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
             <span>{statusMessage}</span>
           </div>
           <button
@@ -509,69 +509,69 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
 
       {/* 2.6 Attendance Summary for the Selected Month */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <div className="bg-white dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
-          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
+        <div className="bg-[#FFFFFF] dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
+          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
             Total Employees
           </span>
-          <div className="text-xl font-bold text-slate-900 dark:text-white mt-1">
+          <div className="text-xl font-bold text-slate-900 dark:text-white tabular-nums mt-1">
             {attendanceSummary.totalEmployees}
           </div>
-          <span className="text-[10px] text-slate-400">Active roster</span>
+          <span className="text-[10px] text-slate-400 dark:text-slate-400">Active roster</span>
         </div>
 
-        <div className="bg-white dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
+        <div className="bg-[#FFFFFF] dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
           <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">
             Present Days
           </span>
-          <div className="text-xl font-bold text-emerald-700 dark:text-emerald-300 mt-1">
+          <div className="text-xl font-bold text-emerald-700 dark:text-emerald-300 tabular-nums mt-1">
             {attendanceSummary.presentDays}
           </div>
-          <span className="text-[10px] text-slate-400">
+          <span className="text-[10px] text-slate-400 dark:text-slate-400 tabular-nums">
             {attendanceSummary.deductedHours > 0
               ? `Recorded through today · -${attendanceSummary.deductedHours}h short`
               : 'Recorded through today'}
           </span>
         </div>
 
-        <div className="bg-white dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
+        <div className="bg-[#FFFFFF] dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
           <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 uppercase tracking-wider block">
             Absent Days
           </span>
-          <div className="text-xl font-bold text-rose-700 dark:text-rose-300 mt-1">
+          <div className="text-xl font-bold text-rose-700 dark:text-rose-300 tabular-nums mt-1">
             {attendanceSummary.absentDays}
           </div>
-          <span className="text-[10px] text-slate-400">Unpaid absence</span>
+          <span className="text-[10px] text-slate-400 dark:text-slate-400">Unpaid absence</span>
         </div>
 
-        <div className="bg-white dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
+        <div className="bg-[#FFFFFF] dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
           <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wider block">
             Half Days
           </span>
-          <div className="text-xl font-bold text-amber-700 dark:text-amber-300 mt-1">
+          <div className="text-xl font-bold text-amber-700 dark:text-amber-300 tabular-nums mt-1">
             {attendanceSummary.halfDays}
           </div>
-          <span className="text-[10px] text-slate-400">50% daily salary</span>
+          <span className="text-[10px] text-slate-400 dark:text-slate-400">50% daily salary</span>
         </div>
 
-        <div className="bg-white dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs col-span-2 sm:col-span-1">
+        <div className="bg-[#FFFFFF] dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs col-span-2 sm:col-span-1">
           <span className="text-[11px] font-semibold text-purple-600 dark:text-purple-400 uppercase tracking-wider block">
             Overtime Hours
           </span>
-          <div className="text-xl font-bold text-purple-700 dark:text-purple-300 mt-1">
+          <div className="text-xl font-bold text-purple-700 dark:text-purple-300 tabular-nums mt-1">
             {attendanceSummary.overtimeHours} hrs
           </div>
-          <span className="text-[10px] text-slate-400">1.5x hourly pay</span>
+          <span className="text-[10px] text-slate-400 dark:text-slate-400">1.5x hourly pay</span>
         </div>
       </div>
 
       {/* Main Controls: Month Navigation & Manage Holidays */}
-      <div className="bg-white dark:bg-[#1E293B] p-3 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-[#FFFFFF] dark:bg-[#1E293B] p-3 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         {/* Month Selector */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg p-1 border border-slate-200 dark:border-slate-700 flex-1 sm:flex-initial justify-between">
+          <div className="flex items-center bg-slate-100 dark:bg-[#0F172A]/85 rounded-lg p-1 border border-slate-200 dark:border-slate-700 flex-1 sm:flex-initial justify-between">
             <button
               onClick={handlePrevMonth}
-              className="min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 sm:p-1.5 flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              className="min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 sm:p-1.5 flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-[#FFFFFF] dark:hover:bg-slate-800 transition-colors cursor-pointer"
               title="Previous Month"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -584,7 +584,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
             </span>
             <button
               onClick={handleNextMonth}
-              className="min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 sm:p-1.5 flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              className="min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 sm:p-1.5 flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-[#FFFFFF] dark:hover:bg-slate-800 transition-colors cursor-pointer"
               title="Next Month"
             >
               <ChevronRight className="w-4 h-4" />
@@ -594,7 +594,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
           <button
             type="button"
             onClick={handleCurrentMonth}
-            className="min-h-[40px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 cursor-pointer"
+            className="min-h-[40px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold bg-slate-50 dark:bg-[#0F172A]/85 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 dark:hover:text-white transition-colors cursor-pointer"
           >
             Current Month
           </button>
@@ -603,7 +603,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
         {/* Legend + Manage Holidays Button */}
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           {/* Quick Status Legend */}
-          <div className="hidden lg:flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/50 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800">
+          <div className="hidden lg:flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-[#0F172A]/85 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700">
             <span className="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500" title="Present"></span>
             <span>P</span>
             <span className="inline-block w-2.5 h-2.5 rounded-full bg-rose-500 ml-1.5" title="Absent"></span>
@@ -622,7 +622,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
           <Button
             variant="outline"
             size="sm"
-            icon={<Calendar className="w-4 h-4 text-blue-600" />}
+            icon={<Calendar className="w-4 h-4 text-blue-600 dark:text-blue-400" />}
             onClick={() => setIsHolidaysModalOpen(true)}
             className="w-full sm:w-auto"
           >
@@ -632,13 +632,13 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
       </div>
 
       {/* Main Horizontal Attendance Calendar Grid */}
-      <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs overflow-hidden">
+      <div className="bg-[#FFFFFF] dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-center text-xs border-collapse">
             <thead>
-              <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700">
+              <tr className="bg-slate-50 dark:bg-[#111827] border-b border-slate-200 dark:border-[#334155]">
                 {/* Frozen Left Column: Employee */}
-                <th className="py-2.5 px-2.5 sm:px-3 text-left font-bold text-slate-800 dark:text-white sticky left-0 z-20 bg-slate-50 dark:bg-slate-800 border-r border-[#E2E8F0] dark:border-[#334155] min-w-[130px] sm:min-w-[170px] shadow-2xs">
+                <th className="py-2.5 px-2.5 sm:px-3 text-left font-bold text-slate-800 dark:text-white sticky left-0 z-20 bg-slate-50 dark:bg-[#111827] border-r border-[#E2E8F0] dark:border-[#334155] min-w-[130px] sm:min-w-[170px] shadow-2xs">
                   Employee Name
                 </th>
 
@@ -648,19 +648,21 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                     key={d.dateStr}
                     className={`py-2 px-1 font-semibold min-w-[38px] sm:min-w-[34px] border-r border-slate-200 dark:border-slate-800 ${
                       d.isToday
-                        ? 'bg-blue-50/80 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 ring-1 ring-inset ring-blue-400 font-bold'
-                        : d.dayOfWeek === 0
-                        ? 'bg-slate-100/70 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400'
+                        ? 'bg-blue-50/90 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 ring-1 ring-inset ring-blue-400/80 dark:ring-blue-400/70 font-bold'
                         : d.isFuture
-                        ? 'text-slate-400 dark:text-slate-600 bg-slate-50/30'
+                        ? d.dayOfWeek === 0
+                          ? 'bg-slate-100/70 dark:bg-[#0B1220]/90 text-slate-400 dark:text-slate-500'
+                          : 'bg-slate-50/70 dark:bg-[#0F172A]/75 text-slate-400 dark:text-slate-500'
+                        : d.dayOfWeek === 0
+                        ? 'bg-slate-100/80 dark:bg-slate-800/75 text-slate-600 dark:text-slate-400'
                         : 'text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     <div className="text-[10px] uppercase font-mono">{d.dayName}</div>
-                    <div className="text-xs font-bold flex items-center justify-center gap-0.5">
+                    <div className="text-xs font-bold tabular-nums flex items-center justify-center gap-0.5">
                       {d.dayNum}
                       {d.isToday && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
+                        <span className="w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-blue-400"></span>
                       )}
                     </div>
                   </th>
@@ -772,11 +774,11 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                       className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors"
                     >
                       {/* Frozen Employee Name Column */}
-                      <td className="py-2.5 px-2.5 sm:px-3 text-left sticky left-0 z-10 bg-white dark:bg-[#1E293B] border-r border-[#E2E8F0] dark:border-[#334155] shadow-xs">
+                      <td className="py-2.5 px-2.5 sm:px-3 text-left sticky left-0 z-10 bg-[#FFFFFF] dark:bg-[#1E293B] border-r border-[#E2E8F0] dark:border-[#334155] shadow-xs">
                         <div className="font-bold text-[#0F172A] dark:text-white truncate max-w-[115px] sm:max-w-[160px]">
                           {emp.fullName}
                         </div>
-                        <div className="text-[10px] text-slate-500 font-mono">
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
                           {emp.id} · {emp.department}
                         </div>
                       </td>
@@ -791,7 +793,11 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                             <td
                               key={d.dateStr}
                               onClick={() => handleCellClick(emp, d.dateStr)}
-                              className="p-1 border-r border-slate-100 dark:border-slate-800 text-slate-300 dark:text-slate-600 bg-slate-50/20 cursor-not-allowed select-none"
+                              className={`p-1 border-r border-slate-100 dark:border-slate-800/80 text-slate-300 dark:text-slate-600 cursor-not-allowed select-none ${
+                                d.dayOfWeek === 0
+                                  ? 'bg-slate-100/50 dark:bg-[#0B1220]/75'
+                                  : 'bg-slate-50/40 dark:bg-[#0F172A]/55'
+                              }`}
                               title={`Future date (${d.dateStr}) — automatically marked on the day`}
                             >
                               <span className="text-xs font-mono">—</span>
@@ -815,8 +821,12 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                           <td
                             key={d.dateStr}
                             onClick={() => handleCellClick(emp, d.dateStr)}
-                            className={`p-1 border-r border-slate-100 dark:border-slate-800 cursor-pointer transition-transform active:scale-95 group relative ${
-                              d.isToday ? 'bg-blue-50/30 dark:bg-blue-950/20' : ''
+                            className={`p-1 border-r border-slate-100 dark:border-slate-800/80 cursor-pointer transition-transform active:scale-95 group relative ${
+                              d.isToday
+                                ? 'bg-blue-50/40 dark:bg-blue-500/10'
+                                : d.dayOfWeek === 0
+                                ? 'bg-slate-50/40 dark:bg-slate-900/35'
+                                : ''
                             }`}
                             title={
                               deductedHours > 0
@@ -844,25 +854,25 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                       })}
 
                       {/* Summary Numbers */}
-                      <td className="py-2 px-1 text-center font-bold text-emerald-700 dark:text-emerald-400 border-l border-slate-200 dark:border-slate-700 bg-emerald-50/30 dark:bg-emerald-950/20">
+                      <td className="py-2 px-1 text-center font-bold tabular-nums text-emerald-700 dark:text-emerald-400 border-l border-slate-200 dark:border-slate-700 bg-emerald-50/30 dark:bg-emerald-500/10">
                         {pTotal}
                       </td>
-                      <td className="py-2 px-1 text-center font-bold text-rose-700 dark:text-rose-400 bg-rose-50/30 dark:bg-rose-950/20">
+                      <td className="py-2 px-1 text-center font-bold tabular-nums text-rose-700 dark:text-rose-400 bg-rose-50/30 dark:bg-rose-500/10">
                         {aTotal}
                       </td>
-                      <td className="py-2 px-1 text-center font-bold text-amber-700 dark:text-amber-400 bg-amber-50/30 dark:bg-amber-950/20">
+                      <td className="py-2 px-1 text-center font-bold tabular-nums text-amber-700 dark:text-amber-400 bg-amber-50/30 dark:bg-amber-500/10">
                         {hdTotal}
                       </td>
-                      <td className="py-2 px-1 text-center font-bold text-purple-700 dark:text-purple-400 bg-purple-50/30 dark:bg-purple-950/20">
+                      <td className="py-2 px-1 text-center font-bold tabular-nums text-purple-700 dark:text-purple-400 bg-purple-50/30 dark:bg-purple-500/10">
                         {otHoursTotal > 0 ? `${otHoursTotal}h` : '0'}
                       </td>
-                      <td className="py-2 px-1 text-center font-bold text-rose-700 dark:text-rose-400 bg-rose-50/30 dark:bg-rose-950/20">
+                      <td className="py-2 px-1 text-center font-bold tabular-nums text-rose-700 dark:text-rose-400 bg-rose-50/30 dark:bg-rose-500/10">
                         {deductedHoursTotal > 0 ? `-${deductedHoursTotal}h` : '0'}
                       </td>
-                      <td className="py-2 px-1 text-center font-bold text-slate-600 dark:text-slate-400">
+                      <td className="py-2 px-1 text-center font-bold tabular-nums text-slate-600 dark:text-slate-400">
                         {woTotal}
                       </td>
-                      <td className="py-2 px-1 text-center font-bold text-blue-700 dark:text-blue-400">
+                      <td className="py-2 px-1 text-center font-bold tabular-nums text-blue-700 dark:text-blue-400">
                         {phTotal}
                       </td>
                     </tr>
@@ -879,12 +889,12 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-2xs overflow-y-auto">
           <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-2xl shadow-xl w-full max-w-lg my-4 overflow-hidden animate-in fade-in duration-200">
             {/* Modal Header */}
-            <div className="px-4 sm:px-6 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/50">
+            <div className="px-4 sm:px-6 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between gap-2 bg-slate-50 dark:bg-[#111827]">
               <div>
                 <h3 className="font-bold text-sm text-[#0F172A] dark:text-white">
                   Update Attendance · {editingCell.employee.fullName}
                 </h3>
-                <p className="text-xs text-slate-500 font-mono mt-0.5">
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
                   {new Date(`${editingCell.dateStr}T12:00:00+05:30`).toLocaleDateString('en-US', {
                     weekday: 'long',
                     year: 'numeric',
@@ -915,18 +925,18 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                     onClick={() => setCorrectionStatus('P')}
                     className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
                       correctionStatus === 'P'
-                        ? 'bg-emerald-50 dark:bg-emerald-950/70 border-emerald-500 text-emerald-800 dark:text-emerald-300 ring-2 ring-emerald-500 shadow-xs'
-                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:bg-slate-50 text-slate-700 dark:text-slate-300'
+                        ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500 dark:border-emerald-400 text-emerald-800 dark:text-emerald-300 ring-2 ring-emerald-500/35 shadow-xs'
+                        : 'bg-[#FFFFFF] dark:bg-[#172235] border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="w-6 h-6 rounded font-bold text-xs bg-emerald-100 dark:bg-emerald-900 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
+                      <span className="w-6 h-6 rounded font-bold text-xs bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
                         P
                       </span>
-                      {correctionStatus === 'P' && <Check className="w-4 h-4 text-emerald-600" />}
+                      {correctionStatus === 'P' && <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
                     </div>
                     <span className="font-bold text-xs mt-1">Present</span>
-                    <span className="text-[10px] text-slate-500">Full daily salary</span>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400">Full daily salary</span>
                   </button>
 
                   {/* Absent */}
@@ -939,18 +949,18 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                     }}
                     className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
                       correctionStatus === 'A'
-                        ? 'bg-rose-50 dark:bg-rose-950/70 border-rose-500 text-rose-800 dark:text-rose-300 ring-2 ring-rose-500 shadow-xs'
-                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:bg-slate-50 text-slate-700 dark:text-slate-300'
+                        ? 'bg-rose-50 dark:bg-rose-500/15 border-rose-500 dark:border-rose-400 text-rose-800 dark:text-rose-300 ring-2 ring-rose-500/35 shadow-xs'
+                        : 'bg-[#FFFFFF] dark:bg-[#172235] border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="w-6 h-6 rounded font-bold text-xs bg-rose-100 dark:bg-rose-900 text-rose-700 dark:text-rose-300 flex items-center justify-center">
+                      <span className="w-6 h-6 rounded font-bold text-xs bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 flex items-center justify-center">
                         A
                       </span>
-                      {correctionStatus === 'A' && <Check className="w-4 h-4 text-rose-600" />}
+                      {correctionStatus === 'A' && <Check className="w-4 h-4 text-rose-600 dark:text-rose-400" />}
                     </div>
                     <span className="font-bold text-xs mt-1">Absent</span>
-                    <span className="text-[10px] text-slate-500">Unpaid deduction</span>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400">Unpaid deduction</span>
                   </button>
 
                   {/* Half Day */}
@@ -963,18 +973,18 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                     }}
                     className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
                       correctionStatus === 'HD'
-                        ? 'bg-amber-50 dark:bg-amber-950/70 border-amber-500 text-amber-800 dark:text-amber-300 ring-2 ring-amber-500 shadow-xs'
-                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:bg-slate-50 text-slate-700 dark:text-slate-300'
+                        ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-500 dark:border-amber-400 text-amber-800 dark:text-amber-300 ring-2 ring-amber-500/35 shadow-xs'
+                        : 'bg-[#FFFFFF] dark:bg-[#172235] border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="w-6 h-6 rounded font-bold text-xs bg-amber-100 dark:bg-amber-900 text-amber-700 dark:text-amber-300 flex items-center justify-center">
+                      <span className="w-6 h-6 rounded font-bold text-xs bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center">
                         HD
                       </span>
-                      {correctionStatus === 'HD' && <Check className="w-4 h-4 text-amber-600" />}
+                      {correctionStatus === 'HD' && <Check className="w-4 h-4 text-amber-600 dark:text-amber-400" />}
                     </div>
                     <span className="font-bold text-xs mt-1">Half Day</span>
-                    <span className="text-[10px] text-slate-500">Pay 50% salary</span>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400">Pay 50% salary</span>
                   </button>
 
                   {/* Overtime (OT) */}
@@ -987,18 +997,18 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                     }}
                     className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
                       correctionStatus === 'OT'
-                        ? 'bg-purple-50 dark:bg-purple-950/70 border-purple-500 text-purple-800 dark:text-purple-300 ring-2 ring-purple-500 shadow-xs'
-                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:bg-slate-50 text-slate-700 dark:text-slate-300'
+                        ? 'bg-purple-50 dark:bg-purple-500/15 border-purple-500 dark:border-purple-400 text-purple-800 dark:text-purple-300 ring-2 ring-purple-500/35 shadow-xs'
+                        : 'bg-[#FFFFFF] dark:bg-[#172235] border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="w-6 h-6 rounded font-bold text-xs bg-purple-100 dark:bg-purple-900 text-purple-700 dark:text-purple-300 flex items-center justify-center">
+                      <span className="w-6 h-6 rounded font-bold text-xs bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 flex items-center justify-center">
                         OT
                       </span>
-                      {correctionStatus === 'OT' && <Check className="w-4 h-4 text-purple-600" />}
+                      {correctionStatus === 'OT' && <Check className="w-4 h-4 text-purple-600 dark:text-purple-400" />}
                     </div>
                     <span className="font-bold text-xs mt-1">Overtime</span>
-                    <span className="text-[10px] text-slate-500">Present + 1.5x OT Pay</span>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400">Present + 1.5x OT Pay</span>
                   </button>
 
                   {/* Weekly Off (WO) */}
@@ -1011,18 +1021,18 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                     }}
                     className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
                       correctionStatus === 'WO'
-                        ? 'bg-slate-100 dark:bg-slate-800 border-slate-500 text-slate-900 dark:text-white ring-2 ring-slate-500 shadow-xs'
-                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:bg-slate-50 text-slate-700 dark:text-slate-300'
+                        ? 'bg-slate-100 dark:bg-slate-700/80 border-slate-500 dark:border-slate-400 text-slate-900 dark:text-white ring-2 ring-slate-500/35 shadow-xs'
+                        : 'bg-[#FFFFFF] dark:bg-[#172235] border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="w-6 h-6 rounded font-bold text-xs bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 flex items-center justify-center">
                         WO
                       </span>
-                      {correctionStatus === 'WO' && <Check className="w-4 h-4 text-slate-600" />}
+                      {correctionStatus === 'WO' && <Check className="w-4 h-4 text-slate-600 dark:text-slate-300" />}
                     </div>
                     <span className="font-bold text-xs mt-1">Weekly Off</span>
-                    <span className="text-[10px] text-slate-500">Paid rest day</span>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400">Paid rest day</span>
                   </button>
 
                   {/* Public Holiday (PH) */}
@@ -1035,25 +1045,25 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                     }}
                     className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
                       correctionStatus === 'PH'
-                        ? 'bg-blue-50 dark:bg-blue-950/70 border-blue-500 text-blue-800 dark:text-blue-300 ring-2 ring-blue-500 shadow-xs'
-                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:bg-slate-50 text-slate-700 dark:text-slate-300'
+                        ? 'bg-blue-50 dark:bg-blue-500/15 border-blue-500 dark:border-blue-400 text-blue-800 dark:text-blue-300 ring-2 ring-blue-500/35 shadow-xs'
+                        : 'bg-[#FFFFFF] dark:bg-[#172235] border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="w-6 h-6 rounded font-bold text-xs bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 flex items-center justify-center">
+                      <span className="w-6 h-6 rounded font-bold text-xs bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 flex items-center justify-center">
                         PH
                       </span>
-                      {correctionStatus === 'PH' && <Check className="w-4 h-4 text-blue-600" />}
+                      {correctionStatus === 'PH' && <Check className="w-4 h-4 text-blue-600 dark:text-blue-400" />}
                     </div>
                     <span className="font-bold text-xs mt-1">Public Holiday</span>
-                    <span className="text-[10px] text-slate-500">Paid company holiday</span>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400">Paid company holiday</span>
                   </button>
                 </div>
               </div>
 
               {/* Optional Reduce Working Hours / Deduct Hours (Shown for Present / WFH / OD) */}
               {(correctionStatus === 'P' || correctionStatus === 'WFH' || correctionStatus === 'OD') && (
-                <div className="p-4 bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/80 rounded-xl space-y-2.5 animate-in fade-in">
+                <div className="p-4 bg-rose-50/70 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-xl space-y-2.5 animate-in fade-in">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 font-bold text-rose-950 dark:text-rose-200 text-xs">
                       <Clock className="w-4 h-4 text-rose-600 dark:text-rose-400" />
@@ -1061,11 +1071,11 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                     </div>
                     <div className="text-right">
                       {correctionDeductedHours > 0 ? (
-                        <span className="text-xs font-bold text-rose-700 dark:text-rose-300 bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-rose-200 dark:border-rose-700">
+                        <span className="text-xs font-bold tabular-nums text-rose-700 dark:text-rose-300 bg-[#FFFFFF] dark:bg-[#0F172A]/85 px-2 py-0.5 rounded border border-rose-200 dark:border-rose-500/35">
                           Worked {workedHoursPreview}h · -₹{estimatedDeductedPay.toFixed(2)}
                         </span>
                       ) : (
-                        <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
+                        <span className="text-[11px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-300 bg-[#FFFFFF] dark:bg-[#0F172A]/85 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-500/35">
                           Full Day ({standardDailyHours}h · ₹0 deduction)
                         </span>
                       )}
@@ -1091,9 +1101,9 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                           className={`min-h-[38px] sm:min-h-0 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                             correctionDeductedHours === h
                               ? h === 0
-                                ? 'bg-slate-700 text-white shadow-2xs font-bold'
+                                ? 'bg-slate-700 dark:bg-slate-600 text-white shadow-2xs font-bold'
                                 : 'bg-rose-600 text-white shadow-2xs font-bold'
-                              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                              : 'bg-[#FFFFFF] dark:bg-[#172235] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
                           }`}
                         >
                           {h === 0 ? '0h (Full)' : `-${h}h`}
@@ -1101,7 +1111,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                       ))}
 
                     <div className="flex items-center gap-1 ml-auto">
-                      <span className="text-[11px] text-slate-500 font-medium">Deduct:</span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Deduct:</span>
                       <input
                         type="number"
                         min="0"
@@ -1117,7 +1127,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                         }}
                         className="w-16 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg px-2 py-1 text-sm sm:text-xs text-center font-bold text-[#0F172A] dark:text-white"
                       />
-                      <span className="text-[11px] text-slate-500">hrs</span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">hrs</span>
                     </div>
                   </div>
                 </div>
@@ -1125,14 +1135,14 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
 
               {/* Overtime Section (Shown if Overtime status is selected or hours > 0) */}
               {(correctionStatus === 'OT' || correctionOvertime > 0) && (
-                <div className="p-4 bg-purple-50/80 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 rounded-xl space-y-2.5 animate-in fade-in">
+                <div className="p-4 bg-purple-50/80 dark:bg-purple-500/12 border border-purple-200 dark:border-purple-500/35 rounded-xl space-y-2.5 animate-in fade-in">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 font-bold text-purple-950 dark:text-purple-200 text-xs">
-                      <Hourglass className="w-4 h-4 text-purple-600" />
+                      <Hourglass className="w-4 h-4 text-purple-600 dark:text-purple-400" />
                       <span>Overtime Hours (1.5x Rate)</span>
                     </div>
                     <div className="text-right">
-                      <span className="text-xs font-bold text-purple-700 dark:text-purple-300 bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-purple-200 dark:border-purple-700">
+                      <span className="text-xs font-bold tabular-nums text-purple-700 dark:text-purple-300 bg-[#FFFFFF] dark:bg-[#0F172A]/85 px-2 py-0.5 rounded border border-purple-200 dark:border-purple-500/35">
                         ₹{estimatedOtPay.toFixed(2)} Extra Pay
                       </span>
                     </div>
@@ -1151,7 +1161,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                         className={`min-h-[38px] sm:min-h-0 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                           correctionOvertime === h
                             ? 'bg-purple-600 text-white shadow-2xs font-bold'
-                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                            : 'bg-[#FFFFFF] dark:bg-[#172235] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
                         }`}
                       >
                         +{h}h
@@ -1159,7 +1169,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                     ))}
 
                     <div className="flex items-center gap-1 ml-auto">
-                      <span className="text-[11px] text-slate-500 font-medium">Custom:</span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Custom:</span>
                       <input
                         type="number"
                         min="0.5"
@@ -1169,7 +1179,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                         onChange={(e) => setCorrectionOvertime(parseFloat(e.target.value) || 0)}
                         className="w-16 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg px-2 py-1 text-sm sm:text-xs text-center font-bold text-[#0F172A] dark:text-white"
                       />
-                      <span className="text-[11px] text-slate-500">hrs</span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">hrs</span>
                     </div>
                   </div>
                 </div>

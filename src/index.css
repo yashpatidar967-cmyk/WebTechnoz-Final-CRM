@@ -159,9 +159,12 @@ h2, h3, h4, h5, h6 {
   border-color: var(--border-color);
 }
 
-.dark .divide-\[\#F1F5F9\]:not(.a4-page *) > :not([hidden]) ~ :not([hidden]),
-.dark .divide-\[\#E2E8F0\]:not(.a4-page *) > :not([hidden]) ~ :not([hidden]) {
-  border-color: var(--border-color);
+.dark .divide-y.divide-\[\#F1F5F9\]:not(.a4-page *) > :not(:last-child),
+.dark .divide-y.divide-\[\#E2E8F0\]:not(.a4-page *) > :not(:last-child),
+.dark .divide-y.divide-\[\#F1F5F9\]:not(.a4-page *) > :not([hidden]) ~ :not([hidden]),
+.dark .divide-y.divide-\[\#E2E8F0\]:not(.a4-page *) > :not([hidden]) ~ :not([hidden]) {
+  border-top-color: var(--border-color);
+  border-bottom-color: var(--border-color);
 }
 
 .dark .hover\:bg-\[\#F8FAFC\]:hover,

@@ -184,6 +184,7 @@
         "defaultGstRate": { "type": "number", "description": "Default GST rate 18" },
         "invoiceTerms": { "type": "string", "description": "Standard terms and conditions" },
         "reminderDaysOffsets": { "type": "string", "description": "Default reminder offsets e.g. 30,15,7,3,1,0" },
+        "emailSignature": { "type": "string", "description": "Plain-text email signature auto-appended when opening Gmail compose" },
         "updatedAt": { "type": "string", "description": "Last update timestamp" }
       },
       "required": ["companyName", "defaultCurrency"]
@@ -232,6 +233,7 @@
         "emailSubject": { "type": "string", "description": "Customizable email subject with variables" },
         "emailBody": { "type": "string", "description": "Customizable email body text with variables" },
         "whatsappText": { "type": "string", "description": "Customizable WhatsApp text with variables" },
+        "emailImages": { "type": "object", "description": "Optional inline uploaded logo/image map keyed by image ID" },
         "updatedAt": { "type": "string", "description": "Update timestamp" }
       },
       "required": ["id", "title", "category", "emailSubject", "emailBody", "whatsappText"]

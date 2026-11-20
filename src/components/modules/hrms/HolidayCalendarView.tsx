@@ -153,29 +153,29 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
       <div className="bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h3 className="font-bold text-sm text-[#0F172A] dark:text-white flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-blue-500" />
+            <Calendar className="w-4 h-4 text-blue-600 dark:text-blue-400" />
             Official Holiday Calendar ({selectedYear})
           </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             Verified Indian National, Festival, and Corporate observances. Declared paid holidays reflect automatically as PH on attendance calendars.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-          <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5 border border-[#CBD5E1] dark:border-[#475569]">
+          <div className="flex items-center bg-slate-100 dark:bg-[#0F172A]/85 rounded-lg p-0.5 border border-[#CBD5E1] dark:border-[#475569]">
             <button
               type="button"
               onClick={() => setSelectedYear((y) => y - 1)}
-              className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 cursor-pointer"
+              className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-[#FFFFFF] dark:hover:bg-slate-800 transition-colors cursor-pointer"
               aria-label="Previous year"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="px-2.5 text-xs font-bold text-slate-900 dark:text-white">{selectedYear}</span>
+            <span className="px-2.5 text-xs font-bold tabular-nums text-slate-900 dark:text-white">{selectedYear}</span>
             <button
               type="button"
               onClick={() => setSelectedYear((y) => y + 1)}
-              className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 cursor-pointer"
+              className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-[#FFFFFF] dark:hover:bg-slate-800 transition-colors cursor-pointer"
               aria-label="Next year"
             >
               <ChevronRight className="w-4 h-4" />
@@ -218,9 +218,9 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
       </div>
 
       {statusMessage && (
-        <div className="bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 px-4 py-2.5 rounded-xl text-xs flex items-center justify-between gap-2 animate-in fade-in">
+        <div className="bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-emerald-800 dark:text-emerald-200 px-4 py-2.5 rounded-xl text-xs flex items-center justify-between gap-2 animate-in fade-in">
           <div className="flex items-center gap-2">
-            <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+            <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>{statusMessage}</span>
           </div>
           <button
@@ -234,8 +234,8 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
       )}
 
       {/* Information Alert */}
-      <div className="bg-teal-50 dark:bg-teal-950/40 p-3 rounded-xl border border-teal-200 dark:border-teal-800 flex items-start gap-3 text-xs text-teal-900 dark:text-teal-200">
-        <Info className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
+      <div className="bg-teal-50 dark:bg-teal-500/12 p-3 rounded-xl border border-teal-200 dark:border-teal-500/30 flex items-start gap-3 text-xs text-teal-900 dark:text-teal-200">
+        <Info className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
         <div>
           <span className="font-semibold">Statutory Compliance Note: </span>
           In accordance with Indian labor law, employees scheduled on public holidays are eligible for 100% full daily wages without deduction of personal Paid Leave (PL) balance. If worked, separate overtime rates apply.
@@ -284,10 +284,10 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
                   </div>
 
                   <span
-                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase ${
+                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase border ${
                       h.paid
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        : 'bg-slate-100 text-slate-600'
+                        ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/35'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                     }`}
                   >
                     {h.paid ? 'Paid' : 'Unpaid'}
@@ -295,14 +295,14 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
                 </div>
 
                 <div className="mt-4 flex items-baseline gap-2">
-                  <span className="text-xl font-bold text-slate-900 dark:text-white">
+                  <span className="text-xl font-bold text-slate-900 dark:text-white tabular-nums">
                     {monthStr}
                   </span>
-                  <span className="text-xs text-slate-500 font-medium">· {dayName}</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">· {dayName}</span>
                 </div>
 
                 {h.description && (
-                  <p className="text-xs text-slate-500 mt-1 line-clamp-2">{h.description}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">{h.description}</p>
                 )}
               </div>
 
@@ -316,7 +316,7 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleOpenEdit(h)}
-                    className="min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 sm:p-1.5 flex items-center justify-center rounded text-slate-400 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                    className="min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 sm:p-1.5 flex items-center justify-center rounded text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                     title="Edit Holiday"
                     aria-label={`Edit ${h.name}`}
                   >
@@ -325,7 +325,7 @@ export const HolidayCalendarView: React.FC<HolidayCalendarViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setHolidayToDelete(h)}
-                    className="min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 sm:p-1.5 flex items-center justify-center rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                    className="min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 sm:p-1.5 flex items-center justify-center rounded text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors cursor-pointer"
                     title="Delete Holiday"
                     aria-label={`Delete ${h.name}`}
                   >

@@ -81,10 +81,10 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
   return (
     <div className="space-y-6">
       {/* Module Header */}
-      <div className="bg-white dark:bg-[#1E293B] p-4 sm:p-5 rounded-2xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-[#FFFFFF] dark:bg-[#1E293B] p-4 sm:p-5 rounded-2xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-xs shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-[#EFF6FF] dark:bg-blue-500/15 border border-[#BFDBFE] dark:border-blue-500/30 flex items-center justify-center text-[#2563EB] dark:text-blue-400 shadow-2xs shrink-0">
               <Building2 className="w-5 h-5" />
             </div>
             <div>
@@ -99,8 +99,8 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
         </div>
 
         {/* Global Persistence Badge */}
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 self-start md:self-auto">
-          <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#0F172A]/85 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 self-start md:self-auto">
+          <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span>Standalone Mode (IndexedDB Persistent)</span>
         </div>
       </div>
@@ -109,7 +109,7 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
       <div
         role="tablist"
         aria-label="HRMS Modules"
-        className="bg-white dark:bg-[#1E293B] p-1.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs overflow-x-auto no-scrollbar flex items-center gap-1.5 relative z-10"
+        className="bg-slate-50 dark:bg-[#111827] p-1.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs overflow-x-auto no-scrollbar flex items-center gap-1.5 relative z-10"
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;
@@ -128,13 +128,13 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
               role="tab"
               aria-selected={isActive}
               onClick={() => handleTabChange(tab.id)}
-              className={`min-h-[44px] flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg text-sm sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer select-none outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              className={`min-h-[44px] flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg text-sm sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer select-none outline-none focus-visible:ring-2 focus-visible:ring-blue-500 border ${
                 isActive
-                  ? 'bg-blue-600 text-white shadow-2xs font-bold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
+                  ? 'bg-[#FFFFFF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 border-[#BFDBFE] dark:border-blue-500/35 shadow-2xs font-bold'
+                  : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-slate-800/70'
               }`}
             >
-              <Icon className={`w-4 h-4 sm:w-3.5 sm:h-3.5 ${isActive ? 'text-white' : 'text-slate-500 dark:text-slate-400'}`} />
+              <Icon className={`w-4 h-4 sm:w-3.5 sm:h-3.5 ${isActive ? 'text-[#2563EB] dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'}`} />
               <span>{tab.label}</span>
             </button>
           );

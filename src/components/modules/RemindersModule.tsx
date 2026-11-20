@@ -32,6 +32,7 @@ import { Modal } from '../ui/Modal';
 import { SendMessageModal } from '../ui/SendMessageModal';
 import { GmailIcon, WhatsAppIcon } from '../ui/BrandIcons';
 import { logActivity, renewClientService, updateClientService } from '../../services/db';
+import { getRenewalTemplateIdForDays } from '../../services/templateService';
 
 interface RemindersModuleProps {
   clients: Client[];
@@ -313,14 +314,14 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
     <div className="space-y-6">
       {/* Action Feedback Banner */}
       {actionFeedback && (
-        <div className="p-3.5 bg-[#ECFDF5] border border-[#A7F3D0] rounded-xl text-sm sm:text-xs text-[#065F46] flex items-center justify-between gap-2 shadow-2xs">
+        <div className="p-3.5 bg-[#ECFDF5] dark:bg-emerald-950/45 border border-[#A7F3D0] dark:border-emerald-800/60 rounded-xl text-sm sm:text-xs text-[#065F46] dark:text-emerald-300 flex items-center justify-between gap-2 shadow-2xs">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-[#059669] dark:text-emerald-400 shrink-0" />
             <span>{actionFeedback}</span>
           </div>
           <button
             onClick={() => setActionFeedback(null)}
-            className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center text-[#059669] hover:opacity-75 cursor-pointer font-bold shrink-0"
+            className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center text-[#059669] dark:text-emerald-400 hover:opacity-75 cursor-pointer font-bold shrink-0"
           >
             ✕
           </button>
@@ -330,23 +331,23 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl md:text-2xl font-bold text-[#0F172A] tracking-tight">Automated Renewal Reminders</h1>
-          <p className="text-sm text-[#64748B] mt-0.5">
-            Automated alerts scheduled for services due within <strong>30 days</strong>.
+          <h1 className="text-xl md:text-2xl font-bold text-[#0F172A] dark:text-white tracking-tight">Automated Renewal Reminders</h1>
+          <p className="text-sm text-[#64748B] dark:text-slate-400 mt-0.5">
+            Automated alerts scheduled for services due within <strong className="text-[#0F172A] dark:text-slate-200 font-semibold">30 days</strong>.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="px-3 py-2 sm:py-1.5 bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg text-xs font-semibold text-[#2563EB] flex items-center gap-2 shadow-2xs">
-            <BellRing className="w-4 h-4 animate-bounce shrink-0" />
-            <span>Renewal Window: ≤ 30 Days</span>
+          <div className="px-3 py-2 sm:py-1.5 bg-[#EFF6FF] dark:bg-blue-500/15 border border-[#BFDBFE] dark:border-blue-500/30 rounded-lg text-xs font-semibold text-[#2563EB] dark:text-blue-300 flex items-center gap-2 shadow-2xs">
+            <BellRing className="w-4 h-4 text-[#2563EB] dark:text-blue-400 shrink-0" />
+            <span className="tabular-nums">Renewal Window: ≤ 30 Days</span>
           </div>
         </div>
       </div>
 
       {/* Reminders Main Container */}
-      <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xs overflow-hidden">
+      <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs overflow-hidden">
         {/* Navigation Tabs */}
-        <div className="flex border-b border-[#E2E8F0] px-2 sm:px-4 bg-[#F8FAFC] overflow-x-auto no-scrollbar">
+        <div className="flex border-b border-[#E2E8F0] dark:border-[#334155] px-2 sm:px-4 bg-slate-50 dark:bg-[#111827] overflow-x-auto no-scrollbar">
           {(
             [
               { id: 'all', label: 'All Active', count: countAll },
@@ -372,22 +373,22 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                 onClick={() => setActiveTab(tab.id)}
                 className={`min-h-[44px] py-3 px-3 text-sm sm:text-xs font-semibold border-b-2 flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   isActive
-                    ? 'border-[#2563EB] text-[#2563EB] bg-white'
-                    : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
+                    ? 'border-[#2563EB] dark:border-blue-400 text-[#2563EB] dark:text-blue-300 bg-[#FFFFFF] dark:bg-[#1E293B]'
+                    : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-slate-100 hover:bg-slate-100/60 dark:hover:bg-slate-800/50'
                 }`}
               >
                 <span>{tab.label}</span>
                 <span
-                  className={`text-xs sm:text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+                  className={`text-xs sm:text-[10px] px-1.5 py-0.5 rounded-full font-bold tabular-nums border ${
                     tab.highlight === 'danger' && tab.count > 0
-                      ? 'bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]'
+                      ? 'bg-[#FEF2F2] dark:bg-red-500/15 text-[#DC2626] dark:text-red-300 border-[#FECACA] dark:border-red-500/30'
                       : tab.badgeColor === 'info' && tab.count > 0
-                      ? 'bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]'
+                      ? 'bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 border-[#BFDBFE] dark:border-blue-500/30'
                       : tab.badgeColor === 'warning' && tab.count > 0
-                      ? 'bg-[#FFFBEB] text-[#D97706] border border-[#FDE68A]'
+                      ? 'bg-[#FFFBEB] dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 border-[#FDE68A] dark:border-amber-500/30'
                       : isActive
-                      ? 'bg-[#EFF6FF] text-[#2563EB]'
-                      : 'bg-[#E2E8F0] text-[#475569]'
+                      ? 'bg-[#EFF6FF] dark:bg-blue-500/20 text-[#2563EB] dark:text-blue-300 border-transparent dark:border-blue-500/30'
+                      : 'bg-[#E2E8F0] dark:bg-slate-800 text-[#475569] dark:text-slate-300 border-transparent dark:border-slate-700/80'
                   }`}
                 >
                   {tab.count}
@@ -400,12 +401,12 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
         {/* Reminders List (Mobile Cards + Desktop Table) */}
         <div>
           {filteredReminders.length === 0 ? (
-            <div className="p-10 text-center text-sm sm:text-xs text-[#64748B] space-y-3">
-              <div className="w-10 h-10 mx-auto rounded-full bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center">
+            <div className="p-10 text-center text-sm sm:text-xs text-[#64748B] dark:text-slate-400 space-y-3">
+              <div className="w-11 h-11 mx-auto rounded-full bg-[#EFF6FF] dark:bg-blue-500/15 border border-[#BFDBFE]/60 dark:border-blue-500/25 text-[#2563EB] dark:text-blue-400 flex items-center justify-center">
                 <BellRing className="w-5 h-5" />
               </div>
               <div>
-                <p className="font-semibold text-base sm:text-sm text-[#0F172A]">
+                <p className="font-semibold text-base sm:text-sm text-[#0F172A] dark:text-slate-100">
                   {activeTab === 'due_30d'
                     ? 'No services due in 30 days.'
                     : activeTab === 'due_7d'
@@ -422,32 +423,32 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                     ? 'No completed or dismissed reminders.'
                     : 'No services due within 30 days.'}
                 </p>
-                <p className="text-[#64748B] mt-1 max-w-md mx-auto text-sm sm:text-xs">
+                <p className="text-[#64748B] dark:text-slate-400 mt-1 max-w-md mx-auto text-sm sm:text-xs">
                   All service renewal dates are beyond 30 days. You will be alerted automatically as they enter the 30-day renewal cycle.
                 </p>
               </div>
             </div>
           ) : (
             <>
-              <div className="md:hidden divide-y divide-[#F1F5F9]">
+              <div className="md:hidden divide-y divide-[#F1F5F9] dark:divide-[#334155]">
                 {filteredReminders.map((rem) => {
                   const srv = services.find((s) => s.id === rem.serviceId);
                   const client = clients.find((c) => c.id === rem.clientId);
                   const days = rem.daysRemaining;
                   return (
-                    <div key={rem.id} className="p-4 space-y-3">
+                    <div key={rem.id} className="p-4 space-y-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <button
                             onClick={() => onNavigateToClient(rem.clientId)}
-                            className="text-sm font-bold text-[#0F172A] hover:text-[#2563EB] text-left cursor-pointer flex items-center gap-1.5"
+                            className="text-sm font-bold text-[#0F172A] dark:text-slate-100 hover:text-[#2563EB] dark:hover:text-blue-400 text-left cursor-pointer flex items-center gap-1.5 transition-colors"
                           >
                             <span className="truncate">{rem.clientName}</span>
-                            <Eye className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
+                            <Eye className="w-3.5 h-3.5 text-[#94A3B8] dark:text-slate-500 shrink-0" />
                           </button>
                           <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-                            <span className="text-sm font-semibold text-[#2563EB]">{rem.serviceName}</span>
-                            <span className="text-xs text-[#64748B] uppercase">· {rem.frequency}</span>
+                            <span className="text-sm font-semibold text-[#2563EB] dark:text-blue-400">{rem.serviceName}</span>
+                            <span className="text-xs text-[#64748B] dark:text-slate-400 uppercase">· {rem.frequency}</span>
                           </div>
                         </div>
                         {rem.status === 'completed' ? (
@@ -465,14 +466,14 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                         )}
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2.5 p-2.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs">
+                      <div className="grid grid-cols-2 gap-2.5 p-2.5 rounded-lg bg-slate-50 dark:bg-[#0F172A]/75 border border-[#E2E8F0] dark:border-[#334155] text-xs">
                         <div>
-                          <span className="text-[#64748B] block">Renewal Date</span>
-                          <span className="font-mono font-semibold text-[#0F172A]">{formatDate(rem.renewalDate)}</span>
+                          <span className="text-[#64748B] dark:text-slate-400 block">Renewal Date</span>
+                          <span className="font-mono font-semibold text-[#0F172A] dark:text-slate-100 tabular-nums">{formatDate(rem.renewalDate)}</span>
                         </div>
                         <div>
-                          <span className="text-[#64748B] block">Renewal Amount</span>
-                          <span className="font-bold text-sm text-[#0F172A]">{formatCurrency(rem.amount)}</span>
+                          <span className="text-[#64748B] dark:text-slate-400 block">Renewal Amount</span>
+                          <span className="font-bold text-sm text-[#0F172A] dark:text-white tabular-nums">{formatCurrency(rem.amount)}</span>
                         </div>
                       </div>
 
@@ -481,7 +482,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenRenew(srv)}
-                            className="min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1.5 cursor-pointer"
+                            className="min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#ECFDF5]/60 dark:bg-emerald-500/15 text-[#059669] dark:text-emerald-300 hover:bg-[#ECFDF5] dark:hover:bg-emerald-500/25 border border-[#A7F3D0] dark:border-emerald-500/30 flex items-center gap-1.5 transition-colors cursor-pointer"
                           >
                             <RefreshCw className="w-3.5 h-3.5" /> Renew
                           </button>
@@ -490,7 +491,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                           <button
                             type="button"
                             onClick={() => onOpenCreateInvoiceForService(srv)}
-                            className="min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg text-[#2563EB] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] flex items-center gap-1.5 cursor-pointer"
+                            className="min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg text-[#2563EB] dark:text-blue-300 bg-[#EFF6FF] dark:bg-blue-500/15 hover:bg-[#DBEAFE] dark:hover:bg-blue-500/25 border border-[#BFDBFE] dark:border-blue-500/30 flex items-center gap-1.5 transition-colors cursor-pointer"
                           >
                             <IndianRupee className="w-3.5 h-3.5" /> Invoice
                           </button>
@@ -499,7 +500,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                           <a
                             href={`tel:${rem.clientPhone.replace(/[^0-9+]/g, '')}`}
                             onClick={(e) => e.stopPropagation()}
-                            className="min-w-[40px] min-h-[40px] flex items-center justify-center bg-[#EFF6FF] text-[#2563EB] hover:bg-[#DBEAFE] rounded-lg transition-colors cursor-pointer"
+                            className="min-w-[40px] min-h-[40px] flex items-center justify-center bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 hover:bg-[#DBEAFE] dark:hover:bg-blue-500/25 border border-transparent dark:border-blue-500/25 rounded-lg transition-colors cursor-pointer"
                             title={`Call ${rem.clientName}`}
                           >
                             <Phone className="w-4 h-4" />
@@ -509,7 +510,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                           <button
                             type="button"
                             onClick={(e) => handleDirectWhatsApp(rem, e)}
-                            className="min-w-[40px] min-h-[40px] flex items-center justify-center bg-[#ECFDF5] hover:bg-[#D1FAE5] rounded-lg transition-colors cursor-pointer"
+                            className="min-w-[40px] min-h-[40px] flex items-center justify-center bg-[#ECFDF5] dark:bg-emerald-500/15 hover:bg-[#D1FAE5] dark:hover:bg-emerald-500/25 border border-transparent dark:border-emerald-500/25 rounded-lg transition-colors cursor-pointer"
                             title={`WhatsApp ${rem.clientName}`}
                           >
                             <WhatsAppIcon className="w-4 h-4" />
@@ -519,7 +520,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                           <button
                             type="button"
                             onClick={(e) => handleDirectGmail(rem, e)}
-                            className="min-w-[40px] min-h-[40px] flex items-center justify-center bg-[#EFF6FF] hover:bg-[#DBEAFE] rounded-lg transition-colors cursor-pointer"
+                            className="min-w-[40px] min-h-[40px] flex items-center justify-center bg-[#EFF6FF] dark:bg-slate-800/90 hover:bg-[#DBEAFE] dark:hover:bg-slate-700 border border-transparent dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
                             title={`Gmail ${rem.clientName}`}
                           >
                             <GmailIcon className="w-4 h-4" />
@@ -531,7 +532,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                             e.stopPropagation();
                             void handleDismiss(rem);
                           }}
-                          className="ml-auto min-w-[40px] min-h-[40px] px-2.5 flex items-center justify-center gap-1 text-xs font-semibold text-[#64748B] hover:text-[#0F172A] bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg cursor-pointer"
+                          className="ml-auto min-w-[40px] min-h-[40px] px-2.5 flex items-center justify-center gap-1 text-xs font-semibold text-[#64748B] dark:text-slate-300 hover:text-[#0F172A] dark:hover:text-white bg-slate-50 dark:bg-slate-800/90 hover:bg-slate-100 dark:hover:bg-slate-700 border border-[#E2E8F0] dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
                           title={rem.status === 'completed' ? 'Restore Reminder' : 'Dismiss Reminder'}
                         >
                           <CheckCircle2 className="w-4 h-4" />
@@ -546,7 +547,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
               <div className="hidden md:block overflow-x-auto">
                 <table className="w-full min-w-[700px] text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
+                <tr className="border-b border-[#E2E8F0] dark:border-[#334155] bg-slate-50 dark:bg-[#111827] text-[#64748B] dark:text-slate-400">
                   <th className="py-3 px-4 font-semibold">Client Name</th>
                   <th className="py-3 px-4 font-semibold">Service</th>
                   <th className="py-3 px-3 font-semibold">Renewal Date</th>
@@ -556,7 +557,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                   <th className="py-3 px-4 font-semibold text-right">Instant Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F1F5F9]">
+              <tbody className="divide-y divide-[#F1F5F9] dark:divide-[#334155]">
                 {filteredReminders.map((rem) => {
                   const srv = services.find((s) => s.id === rem.serviceId);
                   const client = clients.find((c) => c.id === rem.clientId);
@@ -573,42 +574,42 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                     : null;
 
                   return (
-                    <tr key={rem.id} className="hover:bg-[#F8FAFC] transition-colors">
-                      <td className="py-3.5 px-4 font-medium text-[#0F172A]">
+                    <tr key={rem.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/45 transition-colors">
+                      <td className="py-3.5 px-4 font-medium text-[#0F172A] dark:text-slate-100">
                         <button
                           onClick={() => onNavigateToClient(rem.clientId)}
-                          className="hover:text-[#2563EB] text-left cursor-pointer flex items-center gap-1 font-semibold"
+                          className="hover:text-[#2563EB] dark:hover:text-blue-400 text-left cursor-pointer flex items-center gap-1 font-semibold transition-colors"
                         >
                           {rem.clientName}
-                          <Eye className="w-3 h-3 text-[#94A3B8]" />
+                          <Eye className="w-3 h-3 text-[#94A3B8] dark:text-slate-500" />
                         </button>
                         {rem.clientPhone ? (
                           <a
                             href={`tel:${rem.clientPhone.replace(/[^0-9+]/g, '')}`}
-                            className="text-[11px] text-[#64748B] hover:text-[#2563EB] hover:underline font-mono mt-0.5 inline-flex items-center gap-1"
+                            className="text-[11px] text-[#64748B] dark:text-slate-400 hover:text-[#2563EB] dark:hover:text-blue-400 hover:underline font-mono mt-0.5 inline-flex items-center gap-1 tabular-nums"
                             title={`Click to call ${rem.clientPhone}`}
                           >
-                            <Phone className="w-2.5 h-2.5 text-[#2563EB]" />
+                            <Phone className="w-2.5 h-2.5 text-[#2563EB] dark:text-blue-400" />
                             <span>{rem.clientPhone}</span>
                           </a>
                         ) : (
-                          <p className="text-[11px] text-[#94A3B8] font-mono mt-0.5">No Phone</p>
+                          <p className="text-[11px] text-[#94A3B8] dark:text-slate-500 font-mono mt-0.5">No Phone</p>
                         )}
                       </td>
 
-                      <td className="py-3.5 px-4 text-[#475569]">
+                      <td className="py-3.5 px-4 text-[#475569] dark:text-slate-300">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <p className="font-semibold text-[#0F172A]">{rem.serviceName}</p>
+                          <p className="font-semibold text-[#0F172A] dark:text-slate-100">{rem.serviceName}</p>
                           {srv?.quantity && srv.quantity > 1 && (
-                            <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold text-[10px]">
+                            <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30 font-bold text-[10px] tabular-nums">
                               Qty: {srv.quantity}
                             </span>
                           )}
                         </div>
-                        <span className="text-[10px] text-[#64748B] uppercase">{rem.frequency}</span>
+                        <span className="text-[10px] text-[#64748B] dark:text-slate-400 uppercase">{rem.frequency}</span>
                       </td>
 
-                      <td className="py-3.5 px-3 font-mono text-[#64748B]">{formatDate(rem.renewalDate)}</td>
+                      <td className="py-3.5 px-3 font-mono text-[#64748B] dark:text-slate-300 tabular-nums">{formatDate(rem.renewalDate)}</td>
 
                       <td className="py-3.5 px-3">
                         {days < 0 ? (
@@ -628,7 +629,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                         )}
                       </td>
 
-                      <td className="py-3.5 px-3 text-right font-medium text-[#0F172A]">
+                      <td className="py-3.5 px-3 text-right font-semibold text-[#0F172A] dark:text-slate-100 tabular-nums">
                         {formatCurrency(rem.amount)}
                       </td>
 
@@ -659,7 +660,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                             <button
                               type="button"
                               onClick={() => handleOpenRenew(srv)}
-                              className="px-2 py-1 text-[11px] font-medium rounded text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1 cursor-pointer"
+                              className="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-[#ECFDF5]/60 dark:bg-emerald-500/15 text-[#059669] dark:text-emerald-300 hover:bg-[#ECFDF5] dark:hover:bg-emerald-500/25 border border-[#A7F3D0] dark:border-emerald-500/30 flex items-center gap-1 transition-colors cursor-pointer"
                               title="Renew Service"
                             >
                               <RefreshCw className="w-3 h-3" /> Renew
@@ -671,7 +672,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                             <button
                               type="button"
                               onClick={() => onOpenCreateInvoiceForService(srv)}
-                              className="p-1.5 text-[#2563EB] hover:bg-[#EFF6FF] rounded-lg transition-colors cursor-pointer"
+                              className="p-1.5 bg-[#EFF6FF]/70 dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 hover:bg-[#DBEAFE] dark:hover:bg-blue-500/25 border border-transparent dark:border-blue-500/25 rounded-lg transition-colors cursor-pointer"
                               title="Create Invoice for this Service"
                             >
                               <IndianRupee className="w-3.5 h-3.5" />
@@ -683,7 +684,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                             <a
                               href={`tel:${rem.clientPhone.replace(/[^0-9+]/g, '')}`}
                               onClick={(e) => e.stopPropagation()}
-                              className="p-1.5 bg-[#EFF6FF] text-[#2563EB] hover:bg-[#DBEAFE] rounded-lg transition-colors cursor-pointer"
+                              className="p-1.5 bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 hover:bg-[#DBEAFE] dark:hover:bg-blue-500/25 border border-transparent dark:border-blue-500/25 rounded-lg transition-colors cursor-pointer"
                               title={`Call ${rem.clientName} (${rem.clientPhone})`}
                             >
                               <Phone className="w-3.5 h-3.5" />
@@ -692,7 +693,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                             <button
                               type="button"
                               disabled
-                              className="p-1.5 bg-[#F1F5F9] text-[#94A3B8] rounded-lg cursor-not-allowed opacity-60"
+                              className="p-1.5 bg-slate-100 dark:bg-slate-800/50 text-[#94A3B8] dark:text-slate-600 border border-transparent dark:border-slate-700/50 rounded-lg cursor-not-allowed opacity-60"
                               title="No phone number recorded"
                             >
                               <Phone className="w-3.5 h-3.5" />
@@ -704,7 +705,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                             <button
                               type="button"
                               onClick={(e) => handleDirectWhatsApp(rem, e)}
-                              className="p-1.5 bg-[#ECFDF5] hover:bg-[#D1FAE5] rounded-lg transition-colors cursor-pointer"
+                              className="p-1.5 bg-[#ECFDF5] dark:bg-emerald-500/15 hover:bg-[#D1FAE5] dark:hover:bg-emerald-500/25 border border-transparent dark:border-emerald-500/25 rounded-lg transition-colors cursor-pointer"
                               title={`Chat with ${rem.clientName} on WhatsApp (${rem.clientPhone})`}
                             >
                               <WhatsAppIcon className="w-3.5 h-3.5" />
@@ -713,7 +714,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                             <button
                               type="button"
                               disabled
-                              className="p-1.5 bg-[#F1F5F9] text-[#94A3B8] rounded-lg cursor-not-allowed opacity-60"
+                              className="p-1.5 bg-slate-100 dark:bg-slate-800/50 text-[#94A3B8] dark:text-slate-600 border border-transparent dark:border-slate-700/50 rounded-lg cursor-not-allowed opacity-50 grayscale"
                               title="No WhatsApp number recorded"
                             >
                               <WhatsAppIcon className="w-3.5 h-3.5" />
@@ -725,7 +726,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                             <button
                               type="button"
                               onClick={(e) => handleDirectGmail(rem, e)}
-                              className="p-1.5 bg-[#EFF6FF] hover:bg-[#DBEAFE] rounded-lg transition-colors cursor-pointer"
+                              className="p-1.5 bg-[#EFF6FF] dark:bg-slate-800/90 hover:bg-[#DBEAFE] dark:hover:bg-slate-700 border border-transparent dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
                               title={`Send Email to ${rem.clientName} via Gmail (${client.email})`}
                             >
                               <GmailIcon className="w-3.5 h-3.5" />
@@ -734,7 +735,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                             <button
                               type="button"
                               disabled
-                              className="p-1.5 bg-[#F1F5F9] text-[#94A3B8] rounded-lg cursor-not-allowed opacity-60"
+                              className="p-1.5 bg-slate-100 dark:bg-slate-800/50 text-[#94A3B8] dark:text-slate-600 border border-transparent dark:border-slate-700/50 rounded-lg cursor-not-allowed opacity-50 grayscale"
                               title="No email address recorded"
                             >
                               <GmailIcon className="w-3.5 h-3.5" />
@@ -748,7 +749,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                               e.stopPropagation();
                               void handleDismiss(rem);
                             }}
-                            className="p-1.5 text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] rounded-lg cursor-pointer"
+                            className="p-1.5 bg-slate-50 dark:bg-slate-800/80 text-[#64748B] dark:text-slate-300 hover:text-[#0F172A] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 border border-transparent dark:border-slate-700/70 rounded-lg transition-colors cursor-pointer"
                             title={rem.status === 'completed' ? 'Restore Reminder' : 'Dismiss Reminder'}
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
@@ -778,7 +779,8 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
           <SendMessageModal
             isOpen={!!messagingReminder}
             onClose={() => setMessagingReminder(null)}
-            operationId="service_renewal_reminder"
+            operationId={getRenewalTemplateIdForDays(messagingReminder.daysRemaining)}
+            templateScope="client"
             initialTab={messagingTab}
             lockedChannel={messagingTab}
             recipientName={remClient?.contactPerson || messagingReminder.clientName}
@@ -817,18 +819,18 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
         >
           <div className="space-y-4 text-sm sm:text-xs">
             {/* Service & Client Overview */}
-            <div className="p-4 bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div className="p-4 bg-[#EFF6FF] dark:bg-blue-950/35 border border-[#BFDBFE] dark:border-blue-800/55 rounded-xl flex flex-col sm:flex-row sm:items-start justify-between gap-3">
               <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-full bg-[#2563EB] text-white flex items-center justify-center shrink-0 shadow-xs mt-0.5">
+                <div className="w-10 h-10 rounded-full bg-[#2563EB] dark:bg-blue-500/20 dark:border dark:border-blue-500/35 text-white dark:text-blue-300 flex items-center justify-center shrink-0 shadow-xs mt-0.5">
                   <Phone className="w-5 h-5" />
                 </div>
                 <div>
-                  <h4 className="text-sm font-bold text-[#0F172A]">{callingReminder.clientName}</h4>
-                  <p className="text-sm sm:text-xs font-semibold text-[#2563EB]">{callingReminder.serviceName}</p>
-                  <p className="text-xs sm:text-[11px] text-[#64748B] mt-0.5">
-                    Renewal Date: <span className="font-medium text-[#0F172A]">{formatDate(callingReminder.renewalDate)}</span>
+                  <h4 className="text-sm font-bold text-[#0F172A] dark:text-white">{callingReminder.clientName}</h4>
+                  <p className="text-sm sm:text-xs font-semibold text-[#2563EB] dark:text-blue-400">{callingReminder.serviceName}</p>
+                  <p className="text-xs sm:text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5 tabular-nums">
+                    Renewal Date: <span className="font-medium text-[#0F172A] dark:text-slate-100">{formatDate(callingReminder.renewalDate)}</span>
                     {' · '}
-                    Amount: <span className="font-bold text-[#059669]">{formatCurrency(callingReminder.amount)}</span>
+                    Amount: <span className="font-bold text-[#059669] dark:text-emerald-400">{formatCurrency(callingReminder.amount)}</span>
                   </p>
                 </div>
               </div>
@@ -841,11 +843,11 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
             </div>
 
             {/* Phone Number & Dial Action */}
-            <div className="p-4 bg-white border border-[#E2E8F0] rounded-xl text-center space-y-3">
-              <span className="text-xs font-semibold text-[#64748B] uppercase tracking-wider block">
+            <div className="p-4 bg-[#FFFFFF] dark:bg-[#0F172A]/80 border border-[#E2E8F0] dark:border-[#334155] rounded-xl text-center space-y-3">
+              <span className="text-xs font-semibold text-[#64748B] dark:text-slate-400 uppercase tracking-wider block">
                 Contact Phone
               </span>
-              <p className="text-xl sm:text-2xl font-mono font-bold text-[#0F172A] tracking-wider">
+              <p className="text-xl sm:text-2xl font-mono font-bold text-[#0F172A] dark:text-white tracking-wider tabular-nums">
                 {callingReminder.clientPhone || 'No Phone Number Registered'}
               </p>
 
@@ -863,12 +865,12 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => handleCopyPhone(callingReminder.clientPhone)}
-                    className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-[#F8FAFC] text-[#475569] border border-[#E2E8F0] text-sm sm:text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                    className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 bg-[#FFFFFF] dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[#475569] dark:text-slate-200 border border-[#E2E8F0] dark:border-slate-700 text-sm sm:text-xs font-semibold rounded-lg transition-colors cursor-pointer"
                   >
                     {copiedPhone ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-[#059669]" />
-                        <span className="text-[#059669]">Copied!</span>
+                        <Check className="w-3.5 h-3.5 text-[#059669] dark:text-emerald-400" />
+                        <span className="text-[#059669] dark:text-emerald-400">Copied!</span>
                       </>
                     ) : (
                       <>
@@ -879,7 +881,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                   </button>
                 </div>
               ) : (
-                <p className="text-xs text-[#DC2626]">
+                <p className="text-xs text-[#DC2626] dark:text-red-400">
                   No phone number found for this client. Please navigate to the Client section to update contact details.
                 </p>
               )}
@@ -887,7 +889,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
 
             {/* Discussion Notes Box */}
             <div className="space-y-2">
-              <label className="block text-sm sm:text-xs font-bold text-[#0F172A]">
+              <label className="block text-sm sm:text-xs font-bold text-[#0F172A] dark:text-slate-200">
                 Log Renewal Discussion Note (Optional)
               </label>
               <textarea
@@ -895,12 +897,12 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                 value={callNotes}
                 onChange={(e) => setCallNotes(e.target.value)}
                 placeholder="e.g. Spoke with client regarding domain/hosting renewal, confirmed renewal invoice will be processed this Friday..."
-                className="w-full px-3 py-2 text-base sm:text-xs bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none placeholder:text-[#94A3B8]"
+                className="w-full px-3 py-2 text-base sm:text-xs bg-[#FFFFFF] dark:bg-[#172235] text-[#0F172A] dark:text-slate-100 border border-[#E2E8F0] dark:border-[#334155] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none placeholder:text-[#94A3B8] dark:placeholder:text-slate-500"
               />
             </div>
 
             {/* Modal Actions */}
-            <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2 [&>button]:w-full sm:[&>button]:w-auto">
+            <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2 [&>button]:w-full sm:[&>button]:w-auto">
               <Button
                 type="button"
                 variant="secondary"
@@ -939,37 +941,37 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
           maxWidth="md"
         >
           <form onSubmit={handleExecuteRenew} className="space-y-4 text-sm sm:text-xs">
-            <div className="p-3 bg-[#EFF6FF] rounded-lg border border-[#BFDBFE] text-[#1E40AF]">
+            <div className="p-3 bg-[#EFF6FF] dark:bg-blue-950/35 rounded-lg border border-[#BFDBFE] dark:border-blue-800/55 text-[#1E40AF] dark:text-blue-300">
               <p className="font-semibold">Automated Renewal Calculation</p>
-              <p className="text-xs sm:text-[11px] mt-0.5">
+              <p className="text-xs sm:text-[11px] mt-0.5 text-[#1E40AF]/90 dark:text-blue-200/85">
                 Renewing will preserve historical renewal records, advance the renewal date to the next cycle (
                 {targetService.billingFrequency}), and update the service status to Active.
               </p>
             </div>
 
             <div>
-              <label className="block font-semibold text-[#0F172A] mb-1">Renewal Billed Amount (₹ INR) *</label>
+              <label className="block font-semibold text-[#0F172A] dark:text-slate-200 mb-1">Renewal Billed Amount (₹ INR) *</label>
               <input
                 type="number"
                 required
                 value={renewalAmount}
                 onChange={(e) => setRenewalAmount(Number(e.target.value))}
-                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none font-medium"
+                className="w-full px-3 py-2 bg-[#FFFFFF] dark:bg-[#172235] text-[#0F172A] dark:text-slate-100 border border-[#E2E8F0] dark:border-[#334155] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none font-medium tabular-nums"
               />
             </div>
 
             <div>
-              <label className="block font-semibold text-[#0F172A] mb-1">Renewal Notes (Optional)</label>
+              <label className="block font-semibold text-[#0F172A] dark:text-slate-200 mb-1">Renewal Notes (Optional)</label>
               <textarea
                 rows={2}
                 value={renewalNotes}
                 onChange={(e) => setRenewalNotes(e.target.value)}
                 placeholder="e.g. Renewed for another 1 year tenure"
-                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                className="w-full px-3 py-2 bg-[#FFFFFF] dark:bg-[#172235] text-[#0F172A] dark:text-slate-100 border border-[#E2E8F0] dark:border-[#334155] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none placeholder:text-[#94A3B8] dark:placeholder:text-slate-500"
               />
             </div>
 
-            <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
+            <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
               <Button type="button" variant="secondary" onClick={() => setIsRenewModalOpen(false)}>
                 Cancel
               </Button>

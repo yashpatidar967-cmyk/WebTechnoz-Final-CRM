@@ -94,7 +94,8 @@ export function generateWhatsAppReminderUrl(params: {
   const formattedAmount = params.amount.toLocaleString('en-IN');
   const message = `Hello ${params.clientName}, this is a reminder that your ${params.serviceName} is due for renewal on ${formattedDate}. The renewal amount is ₹${formattedAmount}. Please let us know if you need any assistance. Regards, WebTechnoz.`;
   const normalizedPhone = normalizePhoneForWhatsApp(params.phone);
-  return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(message)}`;
+  const encodedMessage = encodeURIComponent(message);
+  return `https://api.whatsapp.com/send?phone=${normalizedPhone}&text=${encodedMessage}`;
 }
 
 /**

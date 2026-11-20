@@ -3,7 +3,6 @@ import {
   MessageSquare,
   Mail,
   Save,
-  RotateCcw,
   Copy,
   Check,
   Eye,
@@ -18,19 +17,20 @@ import {
   CreditCard,
   BellRing,
   Users,
-  Paperclip,
-  FileText,
   Bold,
   Italic,
+  Link2,
+  ImagePlus,
+  Upload,
+  X,
 } from 'lucide-react';
 import { renderFormattedTextToReact, toggleBoldInTextarea, formatTextForWhatsApp } from '../../utils/textFormatter';
-import { MessageOperationId, MessageOperationCategory, MessageTemplate, CompanySettings } from '../../types';
+import { MessageOperationId, MessageOperationCategory, MessageTemplate, CompanySettings, EmailTemplateImage } from '../../types';
 import {
   DEFAULT_MESSAGE_TEMPLATES,
   getMessageTemplates,
   saveMessageTemplate,
   saveAllMessageTemplates,
-  resetMessageTemplateToDefault,
   renderMessageTemplate,
 } from '../../services/templateService';
 import { Button } from '../ui/Button';
@@ -59,6 +59,16 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
   const whatsappInputRef = useRef<HTMLTextAreaElement>(null);
   const emailSubjectInputRef = useRef<HTMLInputElement>(null);
   const emailBodyInputRef = useRef<HTMLTextAreaElement>(null);
+  const imageFileInputRef = useRef<HTMLInputElement>(null);
+
+  // Inline Email Link & Logo/Image inserter controls
+  const [activeEmailTool, setActiveEmailTool] = useState<'none' | 'link' | 'image'>('none');
+  const [linkLabel, setLinkLabel] = useState('');
+  const [linkUrl, setLinkUrl] = useState('');
+  const [imageUrlInput, setImageUrlInput] = useState('');
+  const [imageAltInput, setImageAltInput] = useState('Company Logo');
+  const [imageWidthPreset, setImageWidthPreset] = useState<number>(160);
+  const [uploadingImage, setUploadingImage] = useState(false);
 
   useEffect(() => {
     loadTemplates();
@@ -107,7 +117,14 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
     renewal_amount: '₹18,000',
     new_renewal_date: '15 Nov 2027',
     billing_frequency: 'yearly',
-    days_remaining: '23',
+    days_remaining:
+      selectedOpId === 'service_renewal_grace_period'
+        ? '-1'
+        : selectedOpId === 'service_renewal_expiry_day'
+        ? '0'
+        : selectedOpId === 'service_renewal_3_days'
+        ? '3'
+        : '7',
     domain_name: 'apexlogistics.in',
     onboarding_date: '23 Oct 2026',
     today_date: '23 Oct 2026',
@@ -115,6 +132,7 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
     agency_phone: companySettings.phone || '+91 98765 43210',
     agency_email: companySettings.email || 'contact@webtechnoz.com',
     agency_upi: companySettings.upiId || 'webtechnoz@hdfcbank',
+    upi_id: companySettings.upiId || 'webtechnoz@hdfcbank',
     bank_name: companySettings.bankName || 'HDFC Bank',
     account_number: companySettings.accountNumber || '50200088991122',
     ifsc_code: companySettings.ifscCode || 'HDFC0000123',
@@ -184,7 +202,201 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
       e.preventDefault();
       handleToggleBold(channel);
+    } else if (channel === 'email' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      handleOpenLinkTool();
     }
+  };
+
+  const insertAtEmailCursor = (snippet: string, ensureOwnLine = false) => {
+    const el = emailBodyInputRef.current;
+    const text = currentTemplate.emailBody || '';
+    const start = el ? el.selectionStart ?? text.length : text.length;
+    const end = el ? el.selectionEnd ?? text.length : text.length;
+
+    let before = text.substring(0, start);
+    let after = text.substring(end);
+    let finalSnippet = snippet;
+
+    if (ensureOwnLine) {
+      if (before.length > 0 && !before.endsWith('\n')) {
+        finalSnippet = '\n' + finalSnippet;
+      }
+      if (after.length > 0 && !after.startsWith('\n')) {
+        finalSnippet = finalSnippet + '\n';
+      }
+    }
+
+    const updated = before + finalSnippet + after;
+    handleUpdateCurrentTemplate('emailBody', updated);
+    const cursorPos = before.length + finalSnippet.length;
+    setTimeout(() => {
+      if (el) {
+        el.focus();
+        el.setSelectionRange(cursorPos, cursorPos);
+      }
+    }, 30);
+  };
+
+  const handleOpenLinkTool = () => {
+    if (activeEmailTool === 'link') {
+      setActiveEmailTool('none');
+      return;
+    }
+    const el = emailBodyInputRef.current;
+    const text = currentTemplate.emailBody || '';
+    if (el && el.selectionStart !== el.selectionEnd) {
+      const selected = text.substring(el.selectionStart, el.selectionEnd).trim();
+      if (/^https?:\/\//i.test(selected)) {
+        setLinkUrl(selected);
+        setLinkLabel('');
+      } else {
+        setLinkLabel(selected);
+        setLinkUrl('');
+      }
+    } else {
+      setLinkLabel('');
+      setLinkUrl('');
+    }
+    setActiveEmailTool('link');
+  };
+
+  const handleInsertEmailLink = () => {
+    const rawUrl = linkUrl.trim();
+    if (!rawUrl) {
+      setFeedback({ type: 'error', message: 'Please enter a valid link URL (e.g., https://webtechnoz.com).' });
+      setTimeout(() => setFeedback(null), 3000);
+      return;
+    }
+    const normalizedUrl = /^(https?:\/\/|mailto:|tel:)/i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+    const displayLabel = linkLabel.trim() || normalizedUrl;
+    insertAtEmailCursor(`[${displayLabel}](${normalizedUrl})`);
+    setLinkLabel('');
+    setLinkUrl('');
+    setActiveEmailTool('none');
+  };
+
+  const compressImageFile = (file: File, maxDim = 480): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Failed to read image file.'));
+      reader.onload = () => {
+        const result = String(reader.result || '');
+        if (file.type === 'image/svg+xml') {
+          resolve(result);
+          return;
+        }
+        const img = new Image();
+        img.onerror = () => reject(new Error('Invalid image file.'));
+        img.onload = () => {
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const targetW = Math.max(1, Math.round(img.width * scale));
+          const targetH = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(result);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+          // Preserve transparency for PNG/WebP logos; use compressed JPEG for photos
+          const isTransparentType = file.type === 'image/png' || file.type === 'image/webp' || file.type === 'image/gif';
+          const dataUrl = isTransparentType
+            ? canvas.toDataURL('image/png')
+            : canvas.toDataURL('image/jpeg', 0.85);
+          resolve(dataUrl);
+        };
+        img.src = result;
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const handleUploadEmailImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setFeedback({ type: 'error', message: 'Please select a valid image file (PNG, JPG, WebP, or SVG).' });
+      setTimeout(() => setFeedback(null), 3500);
+      return;
+    }
+
+    try {
+      setUploadingImage(true);
+      const dataUrl = await compressImageFile(file, 480);
+      if (dataUrl.length > 350_000) {
+        setFeedback({ type: 'error', message: 'Image is too large for email templates. Please use a smaller logo or image.' });
+        setTimeout(() => setFeedback(null), 4000);
+        return;
+      }
+
+      const imgId = `img_${Date.now().toString(36)}`;
+      const alt = (imageAltInput.trim() || file.name.replace(/\.[^.]+$/, '') || 'Logo').replace(/[|\[\]()]/g, '');
+      const newImage: EmailTemplateImage = {
+        id: imgId,
+        dataUrl,
+        alt,
+        width: imageWidthPreset,
+      };
+
+      const nextImages: Record<string, EmailTemplateImage> = {
+        ...(currentTemplate.emailImages || {}),
+        [imgId]: newImage,
+      };
+
+      setTemplates((prev) => ({
+        ...prev,
+        [selectedOpId]: {
+          ...prev[selectedOpId],
+          emailImages: nextImages,
+        },
+      }));
+
+      insertAtEmailCursor(`![${alt}|${imageWidthPreset}](image:${imgId})`, true);
+      setActiveEmailTool('none');
+      setFeedback({ type: 'success', message: `Inserted "${alt}" into email body. Remember to save template!` });
+      setTimeout(() => setFeedback(null), 3500);
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: err?.message || 'Could not process image.' });
+      setTimeout(() => setFeedback(null), 4000);
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  const handleInsertImageUrl = () => {
+    const rawUrl = imageUrlInput.trim();
+    if (!rawUrl) {
+      setFeedback({ type: 'error', message: 'Please paste an image URL or upload an image file.' });
+      setTimeout(() => setFeedback(null), 3000);
+      return;
+    }
+    const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+    const alt = (imageAltInput.trim() || 'Image').replace(/[|\[\]()]/g, '');
+    insertAtEmailCursor(`![${alt}|${imageWidthPreset}](${normalizedUrl})`, true);
+    setImageUrlInput('');
+    setActiveEmailTool('none');
+  };
+
+  const handleRemoveUploadedImage = (imgId: string) => {
+    const existing = { ...(currentTemplate.emailImages || {}) };
+    delete existing[imgId];
+    const cleanedBody = (currentTemplate.emailBody || '').replace(
+      new RegExp(`\\n?!\\[[^\\]]*\\]\\(image:${imgId}\\)\\n?`, 'g'),
+      '\n'
+    );
+    setTemplates((prev) => ({
+      ...prev,
+      [selectedOpId]: {
+        ...prev[selectedOpId],
+        emailImages: existing,
+        emailBody: cleanedBody,
+      },
+    }));
   };
 
   const handleSaveCurrent = async () => {
@@ -233,25 +445,6 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
       setTimeout(() => setFeedback(null), 5000);
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleResetCurrent = async () => {
-    if (confirm(`Reset "${currentTemplate.title}" back to default text?`)) {
-      try {
-        setSaving(true);
-        const restored = await resetMessageTemplateToDefault(selectedOpId);
-        setTemplates((prev) => ({
-          ...prev,
-          [selectedOpId]: restored,
-        }));
-        setFeedback({ type: 'success', message: `"${currentTemplate.title}" restored to factory defaults.` });
-        setTimeout(() => setFeedback(null), 3500);
-      } catch (err: any) {
-        setFeedback({ type: 'error', message: err?.message || 'Reset failed.' });
-      } finally {
-        setSaving(false);
-      }
     }
   };
 
@@ -308,16 +501,6 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto [&>button]:flex-1 sm:[&>button]:flex-initial">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<RotateCcw className="w-3.5 h-3.5" />}
-            onClick={handleResetCurrent}
-            disabled={saving}
-          >
-            Reset Current
-          </Button>
-
           <Button
             variant="primary"
             size="sm"
@@ -397,7 +580,9 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
               return (
                 <button
                   key={tpl.id}
-                  onClick={() => setSelectedOpId(tpl.id)}
+                  onClick={() => {
+                    setSelectedOpId(tpl.id);
+                  }}
                   className={`w-full p-3 text-left transition-all flex items-start gap-3 cursor-pointer ${
                     isSelected
                       ? 'bg-[#EFF6FF] border-l-4 border-l-[#2563EB]'
@@ -553,7 +738,7 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
 
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                         <label className="text-sm sm:text-xs font-bold text-[#0F172A]">Email Body Text</label>
                         <button
                           type="button"
@@ -564,11 +749,264 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
                           <Bold className="w-3.5 h-3.5" />
                           <span>Bold</span>
                         </button>
+                        <button
+                          type="button"
+                          onClick={handleOpenLinkTool}
+                          className={`min-h-[36px] sm:min-h-0 px-2.5 sm:px-2 py-1 sm:py-0.5 text-xs font-bold rounded flex items-center gap-1 cursor-pointer transition-colors shadow-2xs border ${
+                            activeEmailTool === 'link'
+                              ? 'bg-[#1155CC] text-white border-[#1155CC]'
+                              : 'text-[#1155CC] bg-[#EFF6FF] hover:bg-[#DBEAFE] border-[#BFDBFE]'
+                          }`}
+                          title="Insert clickable blue link (Ctrl+K)"
+                        >
+                          <Link2 className="w-3.5 h-3.5" />
+                          <span>Link</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveEmailTool(activeEmailTool === 'image' ? 'none' : 'image')}
+                          className={`min-h-[36px] sm:min-h-0 px-2.5 sm:px-2 py-1 sm:py-0.5 text-xs font-bold rounded flex items-center gap-1 cursor-pointer transition-colors shadow-2xs border ${
+                            activeEmailTool === 'image'
+                              ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                              : 'text-[#334155] bg-[#F8FAFC] hover:bg-[#E2E8F0] border-[#CBD5E1]'
+                          }`}
+                          title="Insert logo or image into email body"
+                        >
+                          <ImagePlus className="w-3.5 h-3.5" />
+                          <span>Logo / Image</span>
+                        </button>
                       </div>
                       <span className="text-[11px] text-[#64748B] font-mono">
                         {currentTemplate.emailBody?.length || 0} chars
                       </span>
                     </div>
+
+                    {/* Inline Clickable Blue Link Inserter */}
+                    {activeEmailTool === 'link' && (
+                      <div className="mb-2.5 p-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-[#1E3A8A] flex items-center gap-1.5">
+                            <Link2 className="w-3.5 h-3.5 text-[#1155CC]" />
+                            Insert Clickable Blue Link
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveEmailTool('none')}
+                            className="text-[#64748B] hover:text-[#0F172A] p-0.5 cursor-pointer"
+                            title="Close"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[#334155] mb-1">
+                              Link Text (optional)
+                            </label>
+                            <input
+                              type="text"
+                              value={linkLabel}
+                              onChange={(e) => setLinkLabel(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleInsertEmailLink();
+                                }
+                              }}
+                              placeholder="e.g., View Our Portfolio"
+                              className="w-full px-2.5 py-1.5 bg-white border border-[#93C5FD] rounded-lg text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[#334155] mb-1">
+                              Link URL
+                            </label>
+                            <input
+                              type="url"
+                              value={linkUrl}
+                              onChange={(e) => setLinkUrl(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleInsertEmailLink();
+                                }
+                              }}
+                              placeholder="https://webtechnoz.com"
+                              className="w-full px-2.5 py-1.5 bg-white border border-[#93C5FD] rounded-lg text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                            />
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <span className="text-[11px] text-[#475569]">
+                            Renders as:{' '}
+                            <span className="text-[#1155CC] underline font-medium">
+                              {linkLabel.trim() || linkUrl.trim() || 'View Our Portfolio'}
+                            </span>
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => setActiveEmailTool('none')}
+                            >
+                              Cancel
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              icon={<Link2 className="w-3.5 h-3.5" />}
+                              onClick={handleInsertEmailLink}
+                            >
+                              Insert Link
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Inline Logo / Image Inserter */}
+                    {activeEmailTool === 'image' && (
+                      <div className="mb-2.5 p-3 bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
+                            <ImagePlus className="w-3.5 h-3.5 text-[#2563EB]" />
+                            Add Logo or Image to Email
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveEmailTool('none')}
+                            className="text-[#64748B] hover:text-[#0F172A] p-0.5 cursor-pointer"
+                            title="Close"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[#334155] mb-1">
+                              Alt Text / Label
+                            </label>
+                            <input
+                              type="text"
+                              value={imageAltInput}
+                              onChange={(e) => setImageAltInput(e.target.value)}
+                              placeholder="e.g., WebTechnoz Logo"
+                              className="w-full px-2.5 py-1.5 bg-white border border-[#CBD5E1] rounded-lg text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[#334155] mb-1">
+                              Display Size
+                            </label>
+                            <div className="flex items-center gap-1.5">
+                              {[
+                                { label: 'Logo (140px)', value: 140 },
+                                { label: 'Medium (220px)', value: 220 },
+                                { label: 'Banner (380px)', value: 380 },
+                              ].map((preset) => (
+                                <button
+                                  key={preset.value}
+                                  type="button"
+                                  onClick={() => setImageWidthPreset(preset.value)}
+                                  className={`flex-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                                    imageWidthPreset === preset.value
+                                      ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                                      : 'bg-white text-[#475569] border-[#CBD5E1] hover:bg-[#F1F5F9]'
+                                  }`}
+                                >
+                                  {preset.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-0.5">
+                          <input
+                            ref={imageFileInputRef}
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                            onChange={handleUploadEmailImage}
+                            className="hidden"
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            icon={<Upload className="w-3.5 h-3.5" />}
+                            loading={uploadingImage}
+                            onClick={() => imageFileInputRef.current?.click()}
+                            className="shrink-0"
+                          >
+                            Upload Logo / Image
+                          </Button>
+
+                          <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                            <input
+                              type="url"
+                              value={imageUrlInput}
+                              onChange={(e) => setImageUrlInput(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleInsertImageUrl();
+                                }
+                              }}
+                              placeholder="Or paste public image URL (https://...)"
+                              className="w-full min-w-0 px-2.5 py-1.5 bg-white border border-[#CBD5E1] rounded-lg text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                            />
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              onClick={handleInsertImageUrl}
+                              className="shrink-0"
+                            >
+                              Insert URL
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Uploaded Logos / Images attached to this email template */}
+                    {currentTemplate.emailImages && Object.keys(currentTemplate.emailImages).length > 0 && (
+                      <div className="mb-2 flex flex-wrap items-center gap-2">
+                        {Object.values(currentTemplate.emailImages).map((img) => (
+                          <div
+                            key={img.id}
+                            className="inline-flex items-center gap-2 px-2 py-1 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[11px] text-[#334155]"
+                          >
+                            <img
+                              src={img.dataUrl}
+                              alt={img.alt || 'Logo'}
+                              className="w-6 h-6 object-contain rounded bg-white border border-[#E2E8F0]"
+                            />
+                            <span className="font-medium max-w-[120px] truncate">{img.alt || img.id}</span>
+                            <button
+                              type="button"
+                              onClick={() => insertAtEmailCursor(`![${img.alt || 'Image'}|${img.width || 160}](image:${img.id})`, true)}
+                              className="text-[#2563EB] hover:underline font-semibold cursor-pointer"
+                              title="Insert into email body at cursor"
+                            >
+                              Insert
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveUploadedImage(img.id)}
+                              className="text-[#94A3B8] hover:text-[#DC2626] cursor-pointer"
+                              title="Remove image from template"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
                     <textarea
                       ref={emailBodyInputRef}
                       rows={10}
@@ -581,62 +1019,14 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
                     <p className="text-xs sm:text-[11px] text-[#64748B] mt-1.5 flex items-start sm:items-center gap-1.5">
                       <Info className="w-3.5 h-3.5 text-[#2563EB] shrink-0 mt-0.5 sm:mt-0" />
                       <span>
-                        Tip: Wrap words in double asterisks like <code className="text-[#0F172A] font-bold bg-[#F1F5F9] px-1 py-0.5 rounded">**bold text**</code> or click the <strong className="font-bold">Bold</strong> button (or press Ctrl+B) to make text bold in emails.
+                        Tip: Use <strong className="font-bold">Bold</strong> (<code className="text-[#0F172A] font-bold bg-[#F1F5F9] px-1 py-0.5 rounded">**text**</code>), <strong className="font-bold text-[#1155CC]">Link</strong> (<code className="text-[#1155CC] bg-[#F1F5F9] px-1 py-0.5 rounded">[Label](https://...)</code>) for clickable blue links, or <strong className="font-bold">Logo / Image</strong> to embed images in your email.
                       </span>
                     </p>
                   </div>
-
-                  {/* Dedicated Invoice Attachment Section for New Invoice Issued */}
-                  {currentTemplate.id === 'invoice_new' && (
-                    <div className="p-3.5 bg-[#F0FDF4] border border-[#86EFAC] rounded-xl text-xs space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-start sm:items-center gap-2">
-                          <div className="w-7 h-7 rounded-lg bg-[#DCFCE7] flex items-center justify-center text-[#16A34A] shrink-0">
-                            <Paperclip className="w-4 h-4" />
-                          </div>
-                          <div>
-                            <div className="font-bold text-[#14532D] flex flex-wrap items-center gap-1.5">
-                              <span>Invoice Attachment Configuration</span>
-                              <Badge variant="success" size="sm">Auto-Attach Active</Badge>
-                            </div>
-                            <p className="text-[11px] text-[#166534]">
-                              Automatically attaches the generated CRM invoice PDF when sending this email.
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="bg-white p-3 rounded-lg border border-[#BBF7D0] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-8 h-8 rounded-lg bg-[#FEE2E2] flex items-center justify-center text-[#EF4444] shrink-0">
-                            <FileText className="w-4 h-4" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-[#0F172A] truncate">
-                              [Invoice_Number]_Invoice.pdf
-                            </div>
-                            <div className="text-[11px] text-[#64748B] flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                              <span>Auto-fetched from CRM Invoices</span>
-                              <span className="hidden sm:inline">•</span>
-                              <span className="text-[#16A34A] font-medium">Manual replacement supported</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <span className="text-[11px] font-medium text-[#15803D] bg-[#DCFCE7] px-2.5 py-1 rounded-md border border-[#86EFAC] self-start sm:self-auto shrink-0">
-                          CRM PDF Generator Active
-                        </span>
-                      </div>
-
-                      <p className="text-[11px] text-[#166534] leading-relaxed">
-                        <strong>Workflow:</strong> When you issue a new invoice or click <em>Send Email / Gmail</em> in the Invoices section, the CRM automatically compiles the official PDF invoice for that client and attaches it. Before dispatching, you can preview the invoice, or manually change/replace it with any custom document.
-                      </p>
-                    </div>
-                  )}
                 </div>
               )}
 
-              {/* Save & Reset buttons */}
+              {/* Save button */}
               <div className="pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-[#E2E8F0]">
                 <button
                   type="button"
@@ -648,17 +1038,6 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
                 </button>
 
                 <div className="flex flex-col-reverse sm:flex-row items-center gap-2 w-full sm:w-auto [&>button]:w-full sm:[&>button]:w-auto">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    icon={<RotateCcw className="w-3.5 h-3.5" />}
-                    onClick={handleResetCurrent}
-                    disabled={saving}
-                  >
-                    Reset This Template
-                  </Button>
-
                   <Button
                     type="button"
                     variant="primary"
@@ -713,30 +1092,8 @@ export const MessageTemplatesSettings: React.FC<MessageTemplatesSettingsProps> =
                       </p>
                     </div>
                     <div className="text-[#1E293B] leading-relaxed font-sans pt-1">
-                      {renderFormattedTextToReact(previewEmailBody)}
+                      {renderFormattedTextToReact(previewEmailBody, currentTemplate.emailImages)}
                     </div>
-
-                    {currentTemplate.id === 'invoice_new' && (
-                      <div className="mt-3 pt-3 border-t border-[#E2E8F0]">
-                        <p className="text-[10px] font-bold text-[#64748B] uppercase tracking-wider mb-1.5 flex items-center gap-1">
-                          <Paperclip className="w-3 h-3 text-[#2563EB]" />
-                          1 Auto-Attached Document
-                        </p>
-                        <div className="inline-flex items-center gap-2.5 px-3 py-2 bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg">
-                          <div className="w-7 h-7 rounded bg-[#FEE2E2] flex items-center justify-center text-[#EF4444]">
-                            <FileText className="w-4 h-4" />
-                          </div>
-                          <div className="text-left">
-                            <span className="text-xs font-bold text-[#0F172A] block">
-                              WT-1042_Invoice_Apex_Logistics.pdf
-                            </span>
-                            <span className="text-[10px] text-[#64748B]">
-                              Auto-generated from CRM Invoices • ~38 KB • PDF
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    )}
                   </div>
                 )}
               </div>

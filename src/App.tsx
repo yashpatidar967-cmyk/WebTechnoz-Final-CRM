@@ -297,7 +297,11 @@ function CRMContent() {
 
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B1120] flex flex-col text-[#0F172A] dark:text-[#F8FAFC] transition-colors overflow-x-hidden">
+    <div
+      className={`min-h-screen bg-[#F8FAFC] dark:bg-[#0B1120] flex flex-col text-[#0F172A] dark:text-[#F8FAFC] transition-colors overflow-x-hidden ${
+        activeModule === 'proposal-generator' ? 'xl:h-screen xl:overflow-hidden print:h-auto print:overflow-visible' : ''
+      }`}
+    >
       {/* Top Header */}
       <Header
         clients={clients}
@@ -312,7 +316,7 @@ function CRMContent() {
       />
 
       {/* Main Body with Sidebar + Workspace */}
-      <div className="flex-1 flex min-w-0 overflow-hidden">
+      <div className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
         {/* Left Sidebar (Desktop Persistent + Mobile Drawer) */}
         <Sidebar
           activeModule={activeModule}
@@ -334,7 +338,13 @@ function CRMContent() {
         />
 
         {/* Workspace Content Area */}
-        <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3.5 sm:p-5 md:p-6 lg:p-8 pb-24 lg:pb-8 print:p-0 print:overflow-visible">
+        <main
+          className={`flex-1 min-w-0 min-h-0 overflow-x-hidden print:p-0 print:overflow-visible ${
+            activeModule === 'proposal-generator'
+              ? 'flex flex-col overflow-y-auto xl:overflow-hidden p-2 sm:p-3 lg:p-3 pb-24 lg:pb-3'
+              : 'overflow-y-auto p-3.5 sm:p-5 md:p-6 lg:p-8 pb-24 lg:pb-8'
+          }`}
+        >
           {/* App Notification Banner */}
           {appNotification && (
             <div

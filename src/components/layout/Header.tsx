@@ -115,7 +115,7 @@ export const Header: React.FC<HeaderProps> = ({
             {isMobileMenuOpen ? <X className="w-5 h-5 text-[#0F172A] dark:text-white" /> : <Menu className="w-5 h-5" />}
           </button>
         )}
-        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#2563EB] flex items-center justify-center text-white shadow-xs font-bold text-sm sm:text-base shrink-0">
+        <div className="hidden sm:flex w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#2563EB] items-center justify-center text-white shadow-xs font-bold text-sm sm:text-base shrink-0">
           WT
         </div>
         <div className="hidden sm:block">
@@ -273,7 +273,7 @@ export const Header: React.FC<HeaderProps> = ({
         {onOpenChatbot && (
           <button
             onClick={onOpenChatbot}
-            className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-[36px] flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#2563EB] bg-[#EFF6FF] hover:bg-[#DBEAFE] dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-900/60 border border-[#BFDBFE]/60 transition-colors cursor-pointer shadow-xs"
+            className="hidden sm:flex min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-[36px] items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#2563EB] bg-[#EFF6FF] hover:bg-[#DBEAFE] dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-900/60 border border-[#BFDBFE]/60 transition-colors cursor-pointer shadow-xs"
             title="Ask WebTechnoz AI Assistant"
             aria-label="Ask WebTechnoz AI Assistant"
           >
