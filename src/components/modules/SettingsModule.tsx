@@ -29,6 +29,7 @@ import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
 import { ThemeToggle } from '../ui/ThemeToggle';
+import { DesignStyleSwitcher } from '../ui/DesignStyleSwitcher';
 import {
   updateCompanySettings,
   addServiceCategory,
@@ -304,6 +305,35 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const [isExportingJson, setIsExportingJson] = useState(false);
   const [isRestoringJson, setIsRestoringJson] = useState(false);
   const [restoreFeedback, setRestoreFeedback] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [checkingConnectionType, setCheckingConnectionType] = useState<'verify' | 'test' | null>(null);
+  const [connectionTestFeedback, setConnectionTestFeedback] = useState<{
+    connected: boolean;
+    message: string;
+    latencyMs?: number;
+    checkedAt: string;
+    source: 'verify' | 'test';
+  } | null>(null);
+
+  const handleConnectionCheck = async (source: 'verify' | 'test') => {
+    if (checkingConnectionType) return;
+    setCheckingConnectionType(source);
+    try {
+      const result = await checkConnection();
+      setConnectionTestFeedback({
+        ...result,
+        source,
+      });
+    } catch (err: any) {
+      setConnectionTestFeedback({
+        connected: false,
+        message: err?.message || 'Unable to verify Firestore connection.',
+        checkedAt: new Date().toISOString(),
+        source,
+      });
+    } finally {
+      setCheckingConnectionType(null);
+    }
+  };
 
   const handleExportJsonBackup = async () => {
     try {
@@ -415,23 +445,29 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         <div className="p-3.5 sm:p-6">
           {activeTab === 'company' && (
             <form onSubmit={handleSaveSettings} className="max-w-3xl space-y-4 text-sm sm:text-xs">
-              {/* Interface Theme & Dark Mode Preference */}
-              <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#1E293B]/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-                <div className="flex items-start gap-3">
-                  <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-[#2563EB] dark:text-blue-400 shrink-0">
-                    <Palette className="w-4 h-4" />
+              {/* Interface Theme, Dark Mode & Design System Preference */}
+              <div className="p-4 sm:p-5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#1E293B]/70 space-y-4 mb-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-[#2563EB] dark:text-blue-400 shrink-0">
+                      <Palette className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="font-semibold text-sm text-[#0F172A] dark:text-[#F8FAFC] flex items-center gap-2">
+                        Interface Theme & Design System
+                      </h4>
+                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                        Switch between Light/Dark mode and transform the entire CRM across Classic, Glassmorphism, Neumorphism, and Bento Grid.
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h4 className="font-semibold text-sm text-[#0F172A] dark:text-[#F8FAFC] flex items-center gap-2">
-                      Interface Theme & Dark Mode
-                    </h4>
-                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-                      Toggle between crisp light mode and sleek eye-friendly dark mode. Switch is also accessible in the top header bar.
-                    </p>
+                  <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                    <ThemeToggle showLabel />
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                  <ThemeToggle showLabel />
+
+                <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155]">
+                  <DesignStyleSwitcher variant="panel" />
                 </div>
               </div>
 
@@ -735,15 +771,50 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <Button
+                    type="button"
                     variant="secondary"
                     size="sm"
-                    onClick={checkConnection}
+                    loading={checkingConnectionType === 'verify'}
+                    disabled={checkingConnectionType !== null}
+                    onClick={() => handleConnectionCheck('verify')}
                     icon={<RefreshCw className="w-3.5 h-3.5" />}
                   >
-                    Verify Live Link
+                    {checkingConnectionType === 'verify' ? 'Verifying...' : 'Verify Live Link'}
                   </Button>
                 </div>
               </div>
+
+              {connectionTestFeedback && (
+                <div
+                  className={`p-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 animate-in fade-in duration-200 ${
+                    connectionTestFeedback.connected
+                      ? 'bg-[#ECFDF5] dark:bg-emerald-950/50 border-[#A7F3D0] dark:border-emerald-800/70 text-[#065F46] dark:text-emerald-200'
+                      : 'bg-[#FEF2F2] dark:bg-red-950/50 border-[#FECACA] dark:border-red-800/70 text-[#991B1B] dark:text-red-200'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    {connectionTestFeedback.connected ? (
+                      <CheckCircle2 className="w-4 h-4 text-[#059669] dark:text-emerald-400 shrink-0" />
+                    ) : (
+                      <AlertTriangle className="w-4 h-4 text-[#DC2626] dark:text-red-400 shrink-0" />
+                    )}
+                    <span className="break-words">
+                      {connectionTestFeedback.message}{' '}
+                      <span className="font-normal opacity-80">
+                        (Checked at {new Date(connectionTestFeedback.checkedAt).toLocaleTimeString()})
+                      </span>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setConnectionTestFeedback(null)}
+                    className="px-1.5 py-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer shrink-0"
+                    aria-label="Dismiss connection result"
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
 
               {/* Firestore Configuration Details */}
               <div className="p-5 rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-[#F8FAFC] dark:bg-[#1E293B]/50 space-y-4">
@@ -760,12 +831,15 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
 
                   <div className="flex items-center gap-2">
                     <Button
+                      type="button"
                       variant="secondary"
                       size="sm"
+                      loading={checkingConnectionType === 'test'}
+                      disabled={checkingConnectionType !== null}
                       icon={<RefreshCw className="w-3.5 h-3.5" />}
-                      onClick={checkConnection}
+                      onClick={() => handleConnectionCheck('test')}
                     >
-                      Test Connection
+                      {checkingConnectionType === 'test' ? 'Testing...' : 'Test Connection'}
                     </Button>
                   </div>
                 </div>
@@ -801,9 +875,15 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                   <div className="p-3 bg-white dark:bg-[#0F172A] rounded-lg border border-[#E2E8F0] dark:border-slate-800">
                     <span className="text-[#64748B] dark:text-slate-400 block">Connection Health:</span>
                     <div className="flex items-center gap-1.5 mt-0.5">
-                      <span className={`w-2 h-2 rounded-full ${dbConnected ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${checkingConnectionType ? 'bg-blue-500 animate-pulse' : dbConnected ? 'bg-emerald-500' : 'bg-amber-500'}`} />
                       <span className="font-semibold text-[#0F172A] dark:text-white">
-                        {dbConnected ? 'Active & Persistent (Cloud Firestore)' : connectionStatusText}
+                        {checkingConnectionType
+                          ? 'Verifying live server link...'
+                          : dbConnected
+                          ? connectionTestFeedback?.latencyMs
+                            ? `Active & Persistent (${connectionTestFeedback.latencyMs} ms)`
+                            : 'Active & Persistent (Cloud Firestore)'
+                          : connectionStatusText}
                       </span>
                     </div>
                   </div>

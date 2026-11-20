@@ -31,6 +31,7 @@ export const Badge: React.FC<BadgeProps> = ({
 
   return (
     <span
+      data-crm-badge={variant}
       className={`inline-flex items-center gap-1 font-medium rounded-full ${sizeClasses[size]} ${variantClasses[variant]} ${className}`}
     >
       {children}

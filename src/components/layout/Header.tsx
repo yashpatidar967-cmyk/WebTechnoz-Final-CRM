@@ -12,10 +12,10 @@ import {
   Clock,
   Menu,
   X,
-  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ThemeToggle } from '../ui/ThemeToggle';
+import { DesignStyleSwitcher } from '../ui/DesignStyleSwitcher';
 import { Client, ClientService, Invoice } from '../../types';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 
@@ -42,7 +42,7 @@ export const Header: React.FC<HeaderProps> = ({
   isMobileMenuOpen = false,
   onOpenChatbot,
 }) => {
-  const { logout, dbConnected, authMode, loginGoogle, isFirebaseAuthed } = useAuth();
+  const { logout, isFirebaseAuthed } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
@@ -103,7 +103,10 @@ export const Header: React.FC<HeaderProps> = ({
   const totalResults = matchingClients.length + matchingServices.length + matchingInvoices.length;
 
   return (
-    <header className="print:hidden h-14 sm:h-16 bg-white dark:bg-[#0F172A] border-b border-[#E2E8F0] dark:border-[#1E293B] px-2.5 sm:px-4 md:px-6 flex items-center justify-between gap-1.5 sm:gap-3 sticky top-0 z-30 shrink-0 transition-colors">
+    <header
+      data-crm-header="true"
+      className="print:hidden h-14 sm:h-16 bg-white dark:bg-[#0F172A] border-b border-[#E2E8F0] dark:border-[#1E293B] px-2.5 sm:px-4 md:px-6 flex items-center justify-between gap-1.5 sm:gap-3 sticky top-0 z-30 shrink-0 transition-colors"
+    >
       {/* Brand Title & Mobile Menu Toggle */}
       <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
         {onToggleMobileMenu && (
@@ -150,7 +153,10 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Search Results Dropdown */}
         {isSearchOpen && queryLower && (
-          <div className="fixed left-3 right-3 top-[60px] sm:absolute sm:left-0 sm:right-0 sm:top-full sm:mt-1.5 bg-white dark:bg-[#1E293B] rounded-xl shadow-xl border border-[#E2E8F0] dark:border-[#334155] py-2 max-h-[70dvh] sm:max-h-96 overflow-y-auto z-50">
+          <div
+            data-crm-dropdown="true"
+            className="fixed left-3 right-3 top-[60px] sm:absolute sm:left-0 sm:right-0 sm:top-full sm:mt-1.5 bg-white dark:bg-[#1E293B] rounded-xl shadow-xl border border-[#E2E8F0] dark:border-[#334155] py-2 max-h-[70dvh] sm:max-h-96 overflow-y-auto z-50"
+          >
             {totalResults === 0 ? (
               <div className="px-4 py-6 text-center text-sm sm:text-xs text-[#64748B] dark:text-[#94A3B8]">
                 No records found matching "{searchQuery}"
@@ -240,47 +246,18 @@ export const Header: React.FC<HeaderProps> = ({
         )}
       </div>
 
-      {/* Right Actions: Database Status, AI Assistant, Dark Mode Toggle, Reminders Bell, Sign Out */}
+      {/* Right Actions: Storage Badge, Design Switcher, Dark Mode Toggle, Reminders Bell, Sign Out */}
       <div className="flex items-center gap-1 sm:gap-2 md:gap-3 shrink-0">
         {/* Dynamic Storage & Auth Status Badge */}
-        {isFirebaseAuthed ? (
+        {isFirebaseAuthed && (
           <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
             <span>Firestore Synced</span>
           </div>
-        ) : (
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                await loginGoogle();
-                window.location.reload();
-              } catch (e: any) {
-                if (e?.code !== 'auth/popup-closed-by-user') {
-                  alert(e?.message || 'Google sign-in could not be completed.');
-                }
-              }
-            }}
-            className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 transition-colors shadow-2xs cursor-pointer"
-            title="Sign in with Google to enable Cloud Firestore sync"
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Connect Google (Cloud Sync)</span>
-          </button>
         )}
 
-        {/* AI Assistant Quick Launcher */}
-        {onOpenChatbot && (
-          <button
-            onClick={onOpenChatbot}
-            className="hidden sm:flex min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-[36px] items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#2563EB] bg-[#EFF6FF] hover:bg-[#DBEAFE] dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-900/60 border border-[#BFDBFE]/60 transition-colors cursor-pointer shadow-xs"
-            title="Ask WebTechnoz AI Assistant"
-            aria-label="Ask WebTechnoz AI Assistant"
-          >
-            <Sparkles className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#2563EB] dark:text-blue-400 shrink-0" />
-            <span className="hidden md:inline">AI Assistant</span>
-          </button>
-        )}
+        {/* CRM Design Concept Switcher */}
+        <DesignStyleSwitcher variant="header" />
 
         {/* Dark Mode Toggle Switch */}
         <ThemeToggle />

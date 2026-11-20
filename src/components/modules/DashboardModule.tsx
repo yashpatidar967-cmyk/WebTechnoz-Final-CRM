@@ -46,6 +46,7 @@ import {
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
+import { useTheme } from '../../context/ThemeContext';
 
 interface DashboardModuleProps {
   clients: Client[];
@@ -107,6 +108,9 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
   onOpenAddClient,
   onOpenCreateInvoice,
 }) => {
+  const { designStyle } = useTheme();
+  const isBento = designStyle === 'bento';
+
   // -------------------------------------------------------------
   // OPERATIONAL KPI METRICS (TOP 5 CARDS)
   // -------------------------------------------------------------
@@ -649,7 +653,13 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
       {/* ============================================================ */}
       {/* PHASE 2: FIVE OPERATIONAL KPI CARDS ROW (EXACT 5 REQUIRED)  */}
       {/* ============================================================ */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+      <div
+        className={
+          isBento
+            ? 'grid grid-cols-2 lg:grid-cols-12 lg:grid-rows-2 gap-4'
+            : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5'
+        }
+      >
         {/* KPI 1: Total Clients */}
         <div
           role="button"
@@ -657,22 +667,49 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           onClick={() => onNavigate('clients')}
           onKeyDown={(e) => handleKeyTrigger(e, () => onNavigate('clients'))}
           title="Click to view all active clients in directory"
-          className="group relative cursor-pointer select-none bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs hover:border-[#BFDBFE] dark:hover:border-blue-500/50 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all text-left outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          data-crm-card="kpi"
+          data-bento-hero={isBento ? 'true' : undefined}
+          className={`group relative cursor-pointer select-none bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs hover:border-[#BFDBFE] dark:hover:border-blue-500/50 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all text-left outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+            isBento
+              ? 'col-span-2 lg:col-span-4 lg:row-span-2 p-5 sm:p-6 flex flex-col justify-between overflow-hidden'
+              : 'p-4'
+          }`}
         >
           <div className="flex items-center justify-between gap-1">
             <span className="text-xs sm:text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] tracking-wider uppercase">
               Total Clients
             </span>
-            <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center text-[#2563EB] dark:text-blue-400 transition-transform group-hover:scale-110 shrink-0">
-              <Users className="w-4 h-4" />
+            <div
+              className={`rounded-lg bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center text-[#2563EB] dark:text-blue-400 transition-transform group-hover:scale-110 shrink-0 ${
+                isBento ? 'w-10 h-10 rounded-xl' : 'w-7 h-7'
+              }`}
+            >
+              <Users className={isBento ? 'w-5 h-5' : 'w-4 h-4'} />
             </div>
           </div>
-          <p className="text-2xl font-bold text-[#0F172A] dark:text-[#F8FAFC] mt-2.5">
-            {totalClients}
-          </p>
+          <div className={isBento ? 'my-4' : ''}>
+            <p
+              className={`font-bold text-[#0F172A] dark:text-[#F8FAFC] tabular-nums ${
+                isBento ? 'text-4xl lg:text-5xl tracking-tight font-extrabold' : 'text-2xl mt-2.5'
+              }`}
+            >
+              {totalClients}
+            </p>
+            {isBento && (
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-2 leading-relaxed">
+                {services.length} active services tracked across your client roster.
+              </p>
+            )}
+          </div>
           <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs sm:text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-            <span>Active directory</span>
-            <ArrowRight className="w-3.5 h-3.5 text-[#2563EB] dark:text-blue-400 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0" />
+            <span className={isBento ? 'font-semibold text-[#2563EB] dark:text-blue-400' : ''}>
+              {isBento ? 'Open client directory' : 'Active directory'}
+            </span>
+            <ArrowRight
+              className={`w-3.5 h-3.5 text-[#2563EB] dark:text-blue-400 transition-opacity shrink-0 ${
+                isBento ? 'opacity-100' : 'sm:opacity-0 sm:group-hover:opacity-100'
+              }`}
+            />
           </div>
         </div>
 
@@ -683,7 +720,10 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           onClick={() => onNavigate('reminders', { tab: 'due_1d', remindersTab: 'due_1d' })}
           onKeyDown={(e) => handleKeyTrigger(e, () => onNavigate('reminders', { tab: 'due_1d', remindersTab: 'due_1d' }))}
           title="Click to view renewals due in 1 day or today"
-          className="group relative cursor-pointer select-none bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs hover:border-orange-300 dark:hover:border-orange-500/50 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all text-left outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+          data-crm-card="kpi"
+          className={`group relative cursor-pointer select-none bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs hover:border-orange-300 dark:hover:border-orange-500/50 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all text-left outline-none focus-visible:ring-2 focus-visible:ring-orange-500 ${
+            isBento ? 'lg:col-span-4 p-5 flex flex-col justify-between' : ''
+          }`}
         >
           <div className="flex items-center justify-between gap-1">
             <span className="text-xs sm:text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] tracking-wider uppercase">
@@ -693,7 +733,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               <Clock className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-bold text-orange-600 dark:text-orange-400 mt-2.5">
+          <p className={`font-bold text-orange-600 dark:text-orange-400 tabular-nums mt-2.5 ${isBento ? 'text-3xl' : 'text-2xl'}`}>
             {renewalsDueIn1Day.length}
           </p>
           <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs sm:text-[11px] text-[#64748B] dark:text-[#94A3B8]">
@@ -709,7 +749,10 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           onClick={() => onNavigate('reminders', { tab: 'due_7d', remindersTab: 'due_7d' })}
           onKeyDown={(e) => handleKeyTrigger(e, () => onNavigate('reminders', { tab: 'due_7d', remindersTab: 'due_7d' }))}
           title="Click to view renewals due in the next 7 days"
-          className="group relative cursor-pointer select-none bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs hover:border-amber-300 dark:hover:border-amber-500/50 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all text-left outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+          data-crm-card="kpi"
+          className={`group relative cursor-pointer select-none bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs hover:border-amber-300 dark:hover:border-amber-500/50 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all text-left outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
+            isBento ? 'lg:col-span-4 p-5 flex flex-col justify-between' : ''
+          }`}
         >
           <div className="flex items-center justify-between gap-1">
             <span className="text-xs sm:text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] tracking-wider uppercase">
@@ -719,7 +762,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               <CalendarClock className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-2.5">
+          <p className={`font-bold text-amber-600 dark:text-amber-400 tabular-nums mt-2.5 ${isBento ? 'text-3xl' : 'text-2xl'}`}>
             {renewalsDueNext7Days.length}
           </p>
           <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs sm:text-[11px] text-[#64748B] dark:text-[#94A3B8]">
@@ -735,7 +778,10 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           onClick={() => onNavigate('reminders', { tab: 'overdue', remindersTab: 'overdue' })}
           onKeyDown={(e) => handleKeyTrigger(e, () => onNavigate('reminders', { tab: 'overdue', remindersTab: 'overdue' }))}
           title="Click to view overdue service renewals"
-          className="group relative cursor-pointer select-none bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs hover:border-red-300 dark:hover:border-red-500/50 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all text-left outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+          data-crm-card="kpi"
+          className={`group relative cursor-pointer select-none bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs hover:border-red-300 dark:hover:border-red-500/50 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all text-left outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
+            isBento ? 'lg:col-span-4 p-5 flex flex-col justify-between' : ''
+          }`}
         >
           <div className="flex items-center justify-between gap-1">
             <span className="text-xs sm:text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] tracking-wider uppercase">
@@ -745,7 +791,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               <AlertCircle className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-bold text-red-600 dark:text-red-400 mt-2.5">
+          <p className={`font-bold text-red-600 dark:text-red-400 tabular-nums mt-2.5 ${isBento ? 'text-3xl' : 'text-2xl'}`}>
             {overdueRenewals.length}
           </p>
           <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs sm:text-[11px] text-[#64748B] dark:text-[#94A3B8]">
@@ -761,7 +807,10 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           onClick={() => onNavigate('prospects')}
           onKeyDown={(e) => handleKeyTrigger(e, () => onNavigate('prospects'))}
           title="Click to view prospect pipeline and scheduled follow-ups"
-          className="col-span-2 sm:col-span-1 group relative cursor-pointer select-none bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs hover:border-purple-300 dark:hover:border-purple-500/50 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all text-left outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
+          data-crm-card="kpi"
+          className={`group relative cursor-pointer select-none bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs hover:border-purple-300 dark:hover:border-purple-500/50 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all text-left outline-none focus-visible:ring-2 focus-visible:ring-purple-500 ${
+            isBento ? 'lg:col-span-4 p-5 flex flex-col justify-between' : 'col-span-2 sm:col-span-1'
+          }`}
         >
           <div className="flex items-center justify-between gap-1">
             <span className="text-xs sm:text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] tracking-wider uppercase">
@@ -771,7 +820,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               <PhoneCall className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-bold text-purple-600 dark:text-purple-400 mt-2.5">
+          <p className={`font-bold text-purple-600 dark:text-purple-400 tabular-nums mt-2.5 ${isBento ? 'text-3xl' : 'text-2xl'}`}>
             {pendingFollowups.length}
           </p>
           <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs sm:text-[11px] text-[#64748B] dark:text-[#94A3B8]">
@@ -784,9 +833,22 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
       {/* ============================================================ */}
       {/* BUSINESS ANALYTICS SECTION: HEADER & GLOBAL FILTERS         */}
       {/* ============================================================ */}
-      <div className="bg-white dark:bg-[#1E293B] rounded-2xl border border-[#E2E8F0] dark:border-[#334155] p-4 sm:p-5 md:p-6 shadow-2xs space-y-5 sm:space-y-6">
+      <div
+        data-crm-analytics-shell={isBento ? 'bento' : 'standard'}
+        className={
+          isBento
+            ? 'space-y-4'
+            : 'bg-white dark:bg-[#1E293B] rounded-2xl border border-[#E2E8F0] dark:border-[#334155] p-4 sm:p-5 md:p-6 shadow-2xs space-y-5 sm:space-y-6'
+        }
+      >
         {/* Section Top Controls Bar */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-[#E2E8F0] dark:border-[#334155]">
+        <div
+          className={
+            isBento
+              ? 'bg-white dark:bg-[#1E293B] rounded-2xl border border-[#E2E8F0] dark:border-[#334155] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4'
+              : 'flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-[#E2E8F0] dark:border-[#334155]'
+          }
+        >
           <div>
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center text-[#2563EB] dark:text-blue-400 shrink-0">
@@ -872,8 +934,20 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         </div>
 
         {/* Analytics Top Highlight Banner */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50 dark:bg-[#111827]/70 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800/80">
-          <div>
+        <div
+          className={
+            isBento
+              ? 'grid grid-cols-2 lg:grid-cols-12 gap-4'
+              : 'grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50 dark:bg-[#111827]/70 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800/80'
+          }
+        >
+          <div
+            className={
+              isBento
+                ? 'col-span-2 lg:col-span-4 bg-white dark:bg-[#1E293B] p-4 sm:p-5 rounded-2xl border border-[#E2E8F0] dark:border-[#334155]'
+                : ''
+            }
+          >
             <span className="text-xs sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               {calcMethod === 'collected'
                 ? 'Total Collected'
@@ -881,45 +955,67 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                 ? 'Total Invoiced'
                 : 'Total Contracted'}
             </span>
-            <p className="text-xl md:text-2xl font-bold text-[#0F172A] dark:text-white mt-1">
+            <p className={`font-bold text-[#0F172A] dark:text-white tabular-nums mt-1 ${isBento ? 'text-2xl md:text-3xl font-extrabold' : 'text-xl md:text-2xl'}`}>
               {formatCurrency(analyticsData.totalBusinessValue)}
             </p>
           </div>
-          <div>
+          <div
+            className={
+              isBento
+                ? 'lg:col-span-3 bg-white dark:bg-[#1E293B] p-4 sm:p-5 rounded-2xl border border-[#E2E8F0] dark:border-[#334155]'
+                : ''
+            }
+          >
             <span className="text-xs sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               Active Contributing Clients
             </span>
-            <p className="text-xl md:text-2xl font-bold text-blue-600 dark:text-blue-400 mt-1">
+            <p className="text-xl md:text-2xl font-bold text-blue-600 dark:text-blue-400 tabular-nums mt-1">
               {analyticsData.contributingClientsCount}
               <span className="text-xs font-normal text-slate-400 ml-1">/ {totalClients}</span>
             </p>
           </div>
-          <div>
+          <div
+            className={
+              isBento
+                ? 'lg:col-span-2 bg-white dark:bg-[#1E293B] p-4 sm:p-5 rounded-2xl border border-[#E2E8F0] dark:border-[#334155]'
+                : ''
+            }
+          >
             <span className="text-xs sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              Total Transactions / Items
+              Transactions
             </span>
-            <p className="text-xl md:text-2xl font-bold text-[#0F172A] dark:text-white mt-1">
+            <p className="text-xl md:text-2xl font-bold text-[#0F172A] dark:text-white tabular-nums mt-1">
               {analyticsData.totalRecordsCount}
             </p>
           </div>
-          <div>
+          <div
+            className={
+              isBento
+                ? 'col-span-2 lg:col-span-3 bg-white dark:bg-[#1E293B] p-4 sm:p-5 rounded-2xl border border-[#E2E8F0] dark:border-[#334155]'
+                : ''
+            }
+          >
             <span className="text-xs sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              Average Deal / Record Size
+              Average Deal Size
             </span>
-            <p className="text-xl md:text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+            <p className="text-xl md:text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums mt-1">
               {formatCurrency(analyticsData.averageDealSize)}
             </p>
           </div>
         </div>
 
         {/* ============================================================ */}
-        {/* ROW 1: TWO 50% WIDGETS (CLIENT BAR & SERVICE DONUT)          */}
+        {/* ROW 1: TWO WIDGETS (50/50 DEFAULT OR 7/5 ASYMMETRIC BENTO)   */}
         {/* ============================================================ */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className={isBento ? 'grid grid-cols-1 lg:grid-cols-12 gap-4' : 'grid grid-cols-1 lg:grid-cols-2 gap-6'}>
           {/* ---------------------------------------------------------- */}
           {/* WIDGET 1: BUSINESS BY CLIENT (HORIZONTAL BAR CHART)        */}
           {/* ---------------------------------------------------------- */}
-          <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] p-4 sm:p-5 shadow-2xs flex flex-col justify-between">
+          <div
+            className={`bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] p-4 sm:p-5 shadow-2xs flex flex-col justify-between ${
+              isBento ? 'lg:col-span-7' : ''
+            }`}
+          >
             <div>
               <div className="flex items-center justify-between gap-2 mb-4">
                 <div>
@@ -1043,7 +1139,11 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           {/* ---------------------------------------------------------- */}
           {/* WIDGET 2: BUSINESS BY SERVICE (DONUT CHART)               */}
           {/* ---------------------------------------------------------- */}
-          <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] p-4 sm:p-5 shadow-2xs flex flex-col justify-between">
+          <div
+            className={`bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] p-4 sm:p-5 shadow-2xs flex flex-col justify-between ${
+              isBento ? 'lg:col-span-5' : ''
+            }`}
+          >
             <div>
               <div className="flex items-center justify-between gap-2 mb-4">
                 <div>

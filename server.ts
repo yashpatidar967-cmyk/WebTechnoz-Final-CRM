@@ -6,6 +6,7 @@ import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
 
 import crypto from 'crypto';
+import QRCode from 'qrcode';
 
 dotenv.config();
 
@@ -24,12 +25,22 @@ if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
+interface TotpConfig {
+  enabled: boolean;
+  secret?: string;
+  pendingSecret?: string;
+  backupCodeHashes?: string[];
+  enrolledAt?: string;
+  lastUsedCounter?: number;
+}
+
 interface AdminAuthConfig {
   adminEmail: string;
   salt: string;
   passwordHash: string;
   isConfigured: boolean;
   updatedAt: string;
+  totp?: TotpConfig;
 }
 
 function readAuthConfig(): AdminAuthConfig | null {
@@ -52,8 +63,170 @@ function hashPassword(password: string, salt: string): string {
   return crypto.scryptSync(password, salt, 64).toString('hex');
 }
 
-// In-memory rate limiting and active session store
+// =========================================================================
+// RFC 6238 TOTP AUTHENTICATOR ENGINE (Google Authenticator / Authy / MS Auth)
+// =========================================================================
+const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const TOTP_ISSUER = 'WebTechnoz CRM';
+const TOTP_STEP_SECONDS = 30;
+
+function base32Encode(buffer: Buffer): string {
+  let bits = 0;
+  let value = 0;
+  let output = '';
+  for (let i = 0; i < buffer.length; i++) {
+    value = (value << 8) | buffer[i];
+    bits += 8;
+    while (bits >= 5) {
+      output += BASE32_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) {
+    output += BASE32_ALPHABET[(value << (5 - bits)) & 31];
+  }
+  return output;
+}
+
+function base32Decode(input: string): Buffer {
+  const cleaned = input.toUpperCase().replace(/[^A-Z2-7]/g, '');
+  let bits = 0;
+  let value = 0;
+  const bytes: number[] = [];
+  for (let i = 0; i < cleaned.length; i++) {
+    const idx = BASE32_ALPHABET.indexOf(cleaned[i]);
+    if (idx === -1) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(bytes);
+}
+
+function generateTotpSecret(): string {
+  // 20 bytes = 160 bits (RFC 4226 recommended key length)
+  return base32Encode(crypto.randomBytes(20));
+}
+
+function computeTotpAtCounter(secretBase32: string, counter: number): string {
+  const key = base32Decode(secretBase32);
+  const counterBuf = Buffer.alloc(8);
+  const high = Math.floor(counter / 0x100000000);
+  const low = counter >>> 0;
+  counterBuf.writeUInt32BE(high, 0);
+  counterBuf.writeUInt32BE(low, 4);
+
+  const hmac = crypto.createHmac('sha1', key).update(counterBuf).digest();
+  const offset = hmac[hmac.length - 1] & 0x0f;
+  const binary =
+    ((hmac[offset] & 0x7f) << 24) |
+    ((hmac[offset + 1] & 0xff) << 16) |
+    ((hmac[offset + 2] & 0xff) << 8) |
+    (hmac[offset + 3] & 0xff);
+  const otp = binary % 1_000_000;
+  return otp.toString().padStart(6, '0');
+}
+
+function verifyTotpToken(
+  secretBase32: string,
+  rawCode: string,
+  lastUsedCounter?: number
+): { valid: boolean; counter?: number; replayed?: boolean } {
+  const cleanCode = (rawCode || '').replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(cleanCode)) {
+    return { valid: false };
+  }
+  const currentCounter = Math.floor(Date.now() / 1000 / TOTP_STEP_SECONDS);
+  const codeBuf = Buffer.from(cleanCode, 'utf8');
+
+  // Allow ±1 time step (±30s) for minor clock drift
+  for (let delta = -1; delta <= 1; delta++) {
+    const testCounter = currentCounter + delta;
+    const expected = computeTotpAtCounter(secretBase32, testCounter);
+    const expectedBuf = Buffer.from(expected, 'utf8');
+    if (codeBuf.length === expectedBuf.length && crypto.timingSafeEqual(codeBuf, expectedBuf)) {
+      if (typeof lastUsedCounter === 'number' && testCounter <= lastUsedCounter) {
+        return { valid: false, replayed: true };
+      }
+      return { valid: true, counter: testCounter };
+    }
+  }
+  return { valid: false };
+}
+
+function hashBackupCode(code: string): string {
+  const normalized = (code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return crypto.createHash('sha256').update(`wt_backup:${normalized}`).digest('hex');
+}
+
+function generateBackupCodes(count = 8): { plainCodes: string[]; hashes: string[] } {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const plainCodes: string[] = [];
+  const hashes: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const bytes = crypto.randomBytes(8);
+    let raw = '';
+    for (let j = 0; j < 8; j++) {
+      raw += chars[bytes[j] % chars.length];
+    }
+    const formatted = `${raw.slice(0, 4)}-${raw.slice(4, 8)}`;
+    plainCodes.push(formatted);
+    hashes.push(hashBackupCode(formatted));
+  }
+  return { plainCodes, hashes };
+}
+
+function verifyTotpOrBackupCode(
+  config: AdminAuthConfig,
+  rawCode: string
+): { valid: boolean; usedBackupCode?: boolean; replayed?: boolean } {
+  if (!config.totp?.enabled || !config.totp.secret) {
+    return { valid: false };
+  }
+  const trimmed = (rawCode || '').trim();
+  const digitsOnly = trimmed.replace(/\s+/g, '');
+
+  // 1. Check 6-digit TOTP code
+  if (/^\d{6}$/.test(digitsOnly)) {
+    const result = verifyTotpToken(config.totp.secret, digitsOnly, config.totp.lastUsedCounter);
+    if (result.valid && typeof result.counter === 'number') {
+      config.totp.lastUsedCounter = result.counter;
+      writeAuthConfig(config);
+      return { valid: true, usedBackupCode: false };
+    }
+    if (result.replayed) {
+      return { valid: false, replayed: true };
+    }
+    return { valid: false };
+  }
+
+  // 2. Check 8-character one-time backup recovery code
+  const hashes = config.totp.backupCodeHashes || [];
+  if (hashes.length > 0) {
+    const candidateHash = hashBackupCode(trimmed);
+    const matchIndex = hashes.findIndex((h) => {
+      try {
+        return crypto.timingSafeEqual(Buffer.from(h, 'hex'), Buffer.from(candidateHash, 'hex'));
+      } catch {
+        return false;
+      }
+    });
+    if (matchIndex !== -1) {
+      config.totp.backupCodeHashes = hashes.filter((_, idx) => idx !== matchIndex);
+      writeAuthConfig(config);
+      return { valid: true, usedBackupCode: true };
+    }
+  }
+
+  return { valid: false };
+}
+
+// In-memory rate limiting, pending MFA challenges, and active session store
 const failedLoginAttempts = new Map<string, { count: number; lockUntil: number }>();
+const pendingMfaChallenges = new Map<string, { email: string; createdAt: number; expiresAt: number; attempts: number }>();
 const activeSessions = new Map<string, { email: string; createdAt: number; expiresAt: number }>();
 
 async function startServer() {
@@ -123,6 +296,7 @@ async function startServer() {
       return;
     }
 
+    const existing = readAuthConfig();
     const salt = crypto.randomBytes(16).toString('hex');
     const passwordHash = hashPassword(password, salt);
 
@@ -132,6 +306,7 @@ async function startServer() {
       passwordHash,
       isConfigured: true,
       updatedAt: new Date().toISOString(),
+      totp: existing?.totp,
     });
 
     const token = crypto.randomBytes(32).toString('hex');
@@ -173,7 +348,7 @@ async function startServer() {
 
     const config = readAuthConfig();
     if (!config || !config.isConfigured) {
-      // Auto-initialize first password securely
+      // Auto-initialize first password securely (preserving any enrolled TOTP config)
       const salt = crypto.randomBytes(16).toString('hex');
       const passwordHash = hashPassword(password, salt);
       writeAuthConfig({
@@ -182,6 +357,7 @@ async function startServer() {
         passwordHash,
         isConfigured: true,
         updatedAt: new Date().toISOString(),
+        totp: config?.totp,
       });
     }
 
@@ -205,22 +381,304 @@ async function startServer() {
       return;
     }
 
-    // Reset rate limiter upon success
+    // Reset rate limiter upon password success
     failedLoginAttempts.delete(clientIp);
 
-    // Create session token
+    // ENFORCE TOTP 2FA: If Authenticator App 2FA is enabled, withhold session token until verified
+    if (currentConfig.totp?.enabled && currentConfig.totp.secret) {
+      const challengeToken = crypto.randomBytes(32).toString('hex');
+      pendingMfaChallenges.set(challengeToken, {
+        email: MASTER_ADMIN_EMAIL,
+        createdAt: now,
+        expiresAt: now + 5 * 60 * 1000, // 5 minute challenge window
+        attempts: 0,
+      });
+      res.json({
+        success: false,
+        requiresTotp: true,
+        challengeToken,
+        email: MASTER_ADMIN_EMAIL,
+        message: 'Password verified. Enter the 6-digit code from your Authenticator App.',
+      });
+      return;
+    }
+
+    // Create session token (only when TOTP is not enrolled yet)
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = now + 7 * 24 * 60 * 60 * 1000; // 7 days
     activeSessions.set(token, { email: MASTER_ADMIN_EMAIL, createdAt: now, expiresAt });
 
     res.json({
       success: true,
+      requiresTotp: false,
       token,
       user: {
         email: MASTER_ADMIN_EMAIL,
         displayName: 'Master Administrator',
         role: 'admin',
       },
+    });
+  });
+
+  // =========================================================================
+  // TOTP AUTHENTICATOR APP 2FA ROUTES (RFC 6238)
+  // =========================================================================
+
+  // Public TOTP status (never exposes secrets)
+  app.get(['/api/auth/totp/status', '/api/auth/totp/status/'], (_req, res) => {
+    const config = readAuthConfig();
+    res.json({
+      enabled: !!(config?.totp?.enabled && config?.totp?.secret),
+      enrolledAt: config?.totp?.enrolledAt || null,
+      remainingBackupCodes: config?.totp?.backupCodeHashes?.length || 0,
+      issuer: TOTP_ISSUER,
+      accountEmail: MASTER_ADMIN_EMAIL,
+    });
+  });
+
+  // Step 2 of Server Login: Verify 6-digit Authenticator App code or Backup Code
+  app.post(['/api/auth/verify-totp', '/api/auth/verify-totp/'], (req, res) => {
+    const { challengeToken, code } = req.body || {};
+    if (!challengeToken || !code) {
+      res.status(400).json({ error: 'Verification challenge and 6-digit authenticator code are required.' });
+      return;
+    }
+
+    const challenge = pendingMfaChallenges.get(challengeToken);
+    const now = Date.now();
+    if (!challenge || challenge.expiresAt < now) {
+      if (challenge) pendingMfaChallenges.delete(challengeToken);
+      res.status(401).json({ error: 'Verification session expired. Please sign in with your password again.' });
+      return;
+    }
+
+    if (challenge.attempts >= 5) {
+      pendingMfaChallenges.delete(challengeToken);
+      res.status(429).json({ error: 'Too many invalid authenticator attempts. Please sign in again.' });
+      return;
+    }
+
+    const config = readAuthConfig();
+    if (!config || !config.totp?.enabled || !config.totp.secret) {
+      res.status(400).json({ error: 'Authenticator 2FA is not currently enabled.' });
+      return;
+    }
+
+    const check = verifyTotpOrBackupCode(config, String(code));
+    if (!check.valid) {
+      challenge.attempts += 1;
+      pendingMfaChallenges.set(challengeToken, challenge);
+      res.status(401).json({
+        error: check.replayed
+          ? 'This 6-digit code was already used. Please wait for the next code in your Authenticator App.'
+          : 'Invalid authenticator code. Please check your Authenticator App and try again.',
+      });
+      return;
+    }
+
+    pendingMfaChallenges.delete(challengeToken);
+    const token = crypto.randomBytes(32).toString('hex');
+    const expiresAt = now + 7 * 24 * 60 * 60 * 1000;
+    activeSessions.set(token, { email: challenge.email, createdAt: now, expiresAt });
+
+    const latestConfig = readAuthConfig();
+    res.json({
+      success: true,
+      token,
+      usedBackupCode: !!check.usedBackupCode,
+      remainingBackupCodes: latestConfig?.totp?.backupCodeHashes?.length || 0,
+      user: {
+        email: challenge.email,
+        displayName: 'Master Administrator',
+        role: 'admin',
+      },
+    });
+  });
+
+  // Direct TOTP Verification (for Firebase/Google Sign-In 2FA gate & Settings live code test)
+  app.post(['/api/auth/verify-totp-direct', '/api/auth/verify-totp-direct/'], (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const rate = failedLoginAttempts.get(`totp:${clientIp}`);
+    if (rate && rate.lockUntil > now) {
+      const waitMins = Math.ceil((rate.lockUntil - now) / 60000);
+      res.status(429).json({ error: `Too many invalid authenticator attempts. Please wait ${waitMins} minute(s).` });
+      return;
+    }
+
+    const { code } = req.body || {};
+    if (!code) {
+      res.status(400).json({ error: 'Please enter the 6-digit code from your Authenticator App.' });
+      return;
+    }
+
+    const config = readAuthConfig();
+    if (!config || !config.totp?.enabled || !config.totp.secret) {
+      res.status(400).json({ error: 'Authenticator 2FA is not currently enabled.' });
+      return;
+    }
+
+    const check = verifyTotpOrBackupCode(config, String(code));
+    if (!check.valid) {
+      const nextCount = (rate?.count || 0) + 1;
+      failedLoginAttempts.set(`totp:${clientIp}`, {
+        count: nextCount,
+        lockUntil: nextCount >= 5 ? now + 15 * 60 * 1000 : 0,
+      });
+      res.status(401).json({
+        error: check.replayed
+          ? 'This 6-digit code was already used. Please wait for the next 30-second code.'
+          : 'Invalid 6-digit code or backup code. Please check your Authenticator App.',
+      });
+      return;
+    }
+
+    failedLoginAttempts.delete(`totp:${clientIp}`);
+    const latestConfig = readAuthConfig();
+    res.json({
+      success: true,
+      verified: true,
+      usedBackupCode: !!check.usedBackupCode,
+      remainingBackupCodes: latestConfig?.totp?.backupCodeHashes?.length || 0,
+    });
+  });
+
+  // Begin TOTP Authenticator Enrollment: Generates 160-bit secret + local PNG QR Code Data URL
+  app.post(['/api/auth/totp/setup', '/api/auth/totp/setup/'], async (req, res) => {
+    try {
+      const accountEmail = (req.body?.email || MASTER_ADMIN_EMAIL).toLowerCase().trim();
+      const pendingSecret = generateTotpSecret();
+      const existing = readAuthConfig();
+
+      const nextConfig: AdminAuthConfig = existing
+        ? {
+            ...existing,
+            totp: {
+              ...(existing.totp || { enabled: false }),
+              pendingSecret,
+            },
+          }
+        : {
+            adminEmail: MASTER_ADMIN_EMAIL,
+            salt: '',
+            passwordHash: '',
+            isConfigured: false,
+            updatedAt: new Date().toISOString(),
+            totp: {
+              enabled: false,
+              pendingSecret,
+            },
+          };
+
+      writeAuthConfig(nextConfig);
+
+      const label = encodeURIComponent(`${TOTP_ISSUER}:${accountEmail}`);
+      const issuerParam = encodeURIComponent(TOTP_ISSUER);
+      const otpauthUri = `otpauth://totp/${label}?secret=${pendingSecret}&issuer=${issuerParam}&algorithm=SHA1&digits=6&period=${TOTP_STEP_SECONDS}`;
+
+      const qrCodeDataUrl = await QRCode.toDataURL(otpauthUri, {
+        width: 240,
+        margin: 2,
+        errorCorrectionLevel: 'M',
+        color: {
+          dark: '#0F172A',
+          light: '#FFFFFF',
+        },
+      });
+
+      const formattedKey = pendingSecret.match(/.{1,4}/g)?.join(' ') || pendingSecret;
+
+      res.json({
+        success: true,
+        qrCodeDataUrl,
+        manualKey: pendingSecret,
+        formattedKey,
+        otpauthUri,
+        issuer: TOTP_ISSUER,
+        accountEmail,
+      });
+    } catch (err: any) {
+      console.error('TOTP setup generation failed:', err);
+      res.status(500).json({ error: 'Failed to generate Authenticator QR code.' });
+    }
+  });
+
+  // Complete TOTP Enrollment: Verifies first live 6-digit code & issues 8 one-time Backup Codes
+  app.post(['/api/auth/totp/enable', '/api/auth/totp/enable/'], (req, res) => {
+    const { code } = req.body || {};
+    if (!code) {
+      res.status(400).json({ error: 'Please enter the 6-digit code displayed in your Authenticator App.' });
+      return;
+    }
+
+    const config = readAuthConfig();
+    const pendingSecret = config?.totp?.pendingSecret;
+    if (!config || !pendingSecret) {
+      res.status(400).json({ error: 'No pending Authenticator setup found. Please generate a new QR code first.' });
+      return;
+    }
+
+    const check = verifyTotpToken(pendingSecret, String(code));
+    if (!check.valid) {
+      res.status(400).json({
+        error: 'Code did not match. Verify that your phone time is synced automatically and try the latest 6-digit code.',
+      });
+      return;
+    }
+
+    const { plainCodes, hashes } = generateBackupCodes(8);
+    const enrolledAt = new Date().toISOString();
+
+    config.totp = {
+      enabled: true,
+      secret: pendingSecret,
+      backupCodeHashes: hashes,
+      enrolledAt,
+      lastUsedCounter: check.counter,
+    };
+    writeAuthConfig(config);
+
+    res.json({
+      success: true,
+      enabled: true,
+      enrolledAt,
+      backupCodes: plainCodes,
+      remainingBackupCodes: hashes.length,
+    });
+  });
+
+  // Disable TOTP 2FA: Strictly requires a valid current 6-digit TOTP code or Backup Code
+  app.post(['/api/auth/totp/disable', '/api/auth/totp/disable/'], (req, res) => {
+    const { code } = req.body || {};
+    if (!code) {
+      res.status(400).json({ error: 'Enter a valid 6-digit Authenticator code or Backup Code to disable 2FA.' });
+      return;
+    }
+
+    const config = readAuthConfig();
+    if (!config || !config.totp?.enabled || !config.totp.secret) {
+      res.status(400).json({ error: 'Authenticator 2FA is already disabled.' });
+      return;
+    }
+
+    const check = verifyTotpOrBackupCode(config, String(code));
+    if (!check.valid) {
+      res.status(401).json({
+        error: check.replayed
+          ? 'Code already used. Please wait for the next 6-digit code.'
+          : 'Invalid code. You must enter a valid Authenticator code or backup code to disable 2FA.',
+      });
+      return;
+    }
+
+    const freshConfig = readAuthConfig()!;
+    freshConfig.totp = { enabled: false };
+    writeAuthConfig(freshConfig);
+
+    res.json({
+      success: true,
+      enabled: false,
+      message: 'Authenticator App 2FA has been disabled.',
     });
   });
 
@@ -286,6 +744,7 @@ async function startServer() {
       passwordHash: newHash,
       isConfigured: true,
       updatedAt: new Date().toISOString(),
+      totp: config.totp,
     });
 
     res.json({ success: true, message: 'Password updated permanently.' });

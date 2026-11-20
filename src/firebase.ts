@@ -21,6 +21,7 @@ import {
 import {
   getFirestore,
   doc,
+  getDocFromServer,
   setDoc,
   collection,
   query,
@@ -131,14 +132,73 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
   throw new Error(JSON.stringify(errInfo));
 }
 
-export async function verifyFirestoreConnection(): Promise<{ connected: boolean; message: string }> {
+export interface ConnectionCheckResult {
+  connected: boolean;
+  message: string;
+  latencyMs?: number;
+  checkedAt: string;
+}
+
+export async function verifyFirestoreConnection(): Promise<ConnectionCheckResult> {
+  const checkedAt = new Date().toISOString();
   try {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      return { connected: false, message: 'Offline mode active (no internet connection).' };
+      return {
+        connected: false,
+        message: 'Offline mode active (no internet connection).',
+        checkedAt,
+      };
     }
-    return { connected: true, message: 'Database online & synchronized.' };
-  } catch {
-    return { connected: false, message: 'Offline fallback active.' };
+
+    const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new Error('Connection check timed out after 8 seconds.')), 8000);
+    });
+
+    await Promise.race([
+      getDocFromServer(doc(db, 'test', 'connection')),
+      timeoutPromise,
+    ]);
+
+    const end = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const latencyMs = Math.max(1, Math.round(end - start));
+
+    return {
+      connected: true,
+      message: `Live Cloud Firestore link verified (${latencyMs} ms).`,
+      latencyMs,
+      checkedAt: new Date().toISOString(),
+    };
+  } catch (error: any) {
+    const code = error?.code || '';
+    const msg = error instanceof Error ? error.message : String(error);
+
+    if (
+      msg.includes('the client is offline') ||
+      msg.includes('offline') ||
+      code === 'unavailable' ||
+      msg.includes('timed out')
+    ) {
+      return {
+        connected: false,
+        message: 'Unable to reach Cloud Firestore server (client offline or network unavailable).',
+        checkedAt: new Date().toISOString(),
+      };
+    }
+
+    if (code === 'permission-denied' || msg.includes('Missing or insufficient permissions')) {
+      return {
+        connected: false,
+        message: 'Firestore server reachable, but read access was denied by security rules.',
+        checkedAt: new Date().toISOString(),
+      };
+    }
+
+    return {
+      connected: false,
+      message: `Firestore connection test failed: ${msg}`,
+      checkedAt: new Date().toISOString(),
+    };
   }
 }
 

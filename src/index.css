@@ -252,3 +252,555 @@ h2, h3, h4, h5, h6 {
 .dark ::-webkit-scrollbar-thumb:hover {
   background: #475569;
 }
+
+/* ==========================================================================
+   MULTI-DESIGN SYSTEM ARCHITECTURE
+   Applies ONLY when html[data-design="glass" | "neumorphism" | "bento"].
+   Default (data-design="default") stays 100% untouched.
+   Print / A4 Proposal / PDF capture stages are strictly excluded.
+   ========================================================================== */
+
+html[data-design="glass"] body,
+html[data-design="neumorphism"] body,
+html[data-design="bento"] body {
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.a4-page,
+.a4-page *,
+.pdf-capture-stage,
+.pdf-capture-stage *,
+#printable-payslip,
+#printable-payslip * {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+/* --------------------------------------------------------------------------
+   1. GLASSMORPHISM DESIGN SYSTEM (Light & Dark)
+   -------------------------------------------------------------------------- */
+
+html[data-design="glass"] {
+  --glass-canvas: linear-gradient(135deg, #e7effd 0%, #eef2ff 46%, #dff2fe 100%);
+  --glass-surface: rgba(255, 255, 255, 0.62);
+  --glass-surface-strong: rgba(255, 255, 255, 0.84);
+  --glass-surface-sub: rgba(248, 250, 252, 0.52);
+  --glass-chrome: rgba(255, 255, 255, 0.58);
+  --glass-border: rgba(255, 255, 255, 0.78);
+  --glass-border-subtle: rgba(148, 163, 184, 0.28);
+  --glass-shadow: 0 10px 30px -10px rgba(30, 58, 138, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --glass-shadow-hover: 0 16px 36px -10px rgba(30, 58, 138, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  --glass-input-bg: rgba(255, 255, 255, 0.64);
+  --glass-row-hover: rgba(37, 99, 235, 0.06);
+}
+
+html[data-design="glass"].dark {
+  --glass-canvas: linear-gradient(135deg, #050a16 0%, #0a1428 48%, #071222 100%);
+  --glass-surface: rgba(17, 26, 46, 0.56);
+  --glass-surface-strong: rgba(14, 22, 40, 0.84);
+  --glass-surface-sub: rgba(10, 17, 33, 0.54);
+  --glass-chrome: rgba(10, 17, 32, 0.66);
+  --glass-border: rgba(148, 163, 184, 0.22);
+  --glass-border-subtle: rgba(148, 163, 184, 0.16);
+  --glass-shadow: 0 14px 36px -12px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.11);
+  --glass-shadow-hover: 0 20px 42px -12px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --glass-input-bg: rgba(15, 23, 42, 0.56);
+  --glass-row-hover: rgba(59, 130, 246, 0.12);
+}
+
+html[data-design="glass"] body {
+  background: var(--glass-canvas);
+  background-attachment: fixed;
+}
+
+html[data-design="glass"] [data-crm-shell],
+html[data-design="glass"] [data-crm-login-bg] {
+  background: transparent !important;
+}
+
+/* Atmospheric Soft Mesh Orbs behind Frosted Glass Panels */
+.crm-glass-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(88px);
+  will-change: transform;
+}
+
+.crm-glass-orb-1 {
+  width: 520px;
+  height: 520px;
+  top: -140px;
+  left: -100px;
+  background: radial-gradient(circle, rgba(59, 130, 246, 0.24) 0%, rgba(59, 130, 246, 0) 72%);
+}
+
+.crm-glass-orb-2 {
+  width: 560px;
+  height: 560px;
+  top: 22%;
+  right: -140px;
+  background: radial-gradient(circle, rgba(14, 165, 233, 0.20) 0%, rgba(14, 165, 233, 0) 72%);
+}
+
+.crm-glass-orb-3 {
+  width: 480px;
+  height: 480px;
+  bottom: -140px;
+  left: 32%;
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.16) 0%, rgba(99, 102, 241, 0) 72%);
+}
+
+.dark .crm-glass-orb-1 {
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.30) 0%, rgba(37, 99, 235, 0) 72%);
+}
+
+.dark .crm-glass-orb-2 {
+  background: radial-gradient(circle, rgba(14, 165, 233, 0.22) 0%, rgba(14, 165, 233, 0) 72%);
+}
+
+.dark .crm-glass-orb-3 {
+  background: radial-gradient(circle, rgba(79, 70, 229, 0.20) 0%, rgba(79, 70, 229, 0) 72%);
+}
+
+/* Glass Chrome: Header, Sidebar, Mobile Nav */
+html[data-design="glass"] [data-crm-header],
+html[data-design="glass"] [data-crm-sidebar],
+html[data-design="glass"] [data-crm-mobile-nav] {
+  background-color: var(--glass-chrome) !important;
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-color: var(--glass-border) !important;
+  box-shadow: var(--glass-shadow);
+}
+
+html[data-design="glass"] [data-crm-nav-item][data-active="true"] {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.16), rgba(59, 130, 246, 0.08)) !important;
+  border: 1px solid rgba(59, 130, 246, 0.30);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 4px 12px -4px rgba(37, 99, 235, 0.22);
+}
+
+html[data-design="glass"].dark [data-crm-nav-item][data-active="true"] {
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.24), rgba(37, 99, 235, 0.12)) !important;
+  border: 1px solid rgba(96, 165, 250, 0.32);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 16px -4px rgba(37, 99, 235, 0.35);
+}
+
+/* Glass Cards, Panels, Table Containers, Login Card */
+html[data-design="glass"] main :is(.bg-white, .bg-\[\#FFFFFF\]):not(.a4-page):not(.a4-page *):not(.pdf-capture-stage):not(.pdf-capture-stage *):not(#printable-payslip):not(#printable-payslip *):not([data-crm-btn]):not([data-crm-style-option]),
+html[data-design="glass"] [data-crm-login-card] {
+  background-color: var(--glass-surface);
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+html[data-design="glass"] main [data-crm-card]:not(.a4-page *) {
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  box-shadow: var(--glass-shadow);
+  border-radius: 18px;
+}
+
+html[data-design="glass"] main [data-crm-card]:hover {
+  box-shadow: var(--glass-shadow-hover);
+}
+
+/* Glass Sub-Surfaces, Tab Bars & Table Headers */
+html[data-design="glass"] main :is(.bg-slate-50, .bg-\[\#F8FAFC\], .bg-slate-100, .bg-\[\#F1F5F9\], thead):not(.a4-page):not(.a4-page *):not(.pdf-capture-stage):not(.pdf-capture-stage *):not(#printable-payslip):not(#printable-payslip *) {
+  background-color: var(--glass-surface-sub);
+  border-color: var(--glass-border-subtle);
+}
+
+html[data-design="glass"] main tbody tr:hover:not(.a4-page *) {
+  background-color: var(--glass-row-hover);
+}
+
+/* Glass Overlays: Modals, Dropdowns, Mobile Drawer, Chatbot */
+html[data-design="glass"] [data-crm-modal-backdrop] {
+  background-color: rgba(15, 23, 42, 0.36) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+html[data-design="glass"] [data-crm-modal],
+html[data-design="glass"] [data-crm-dropdown],
+html[data-design="glass"] [data-crm-drawer],
+html[data-design="glass"] [data-crm-chatbot-window] {
+  background-color: var(--glass-surface-strong) !important;
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  border-color: var(--glass-border) !important;
+  box-shadow: 0 24px 60px -16px rgba(15, 23, 42, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+html[data-design="glass"].dark [data-crm-modal],
+html[data-design="glass"].dark [data-crm-dropdown],
+html[data-design="glass"].dark [data-crm-drawer],
+html[data-design="glass"].dark [data-crm-chatbot-window] {
+  box-shadow: 0 28px 70px -16px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+html[data-design="glass"] [data-crm-modal-header] {
+  background-color: transparent !important;
+  border-color: var(--glass-border-subtle) !important;
+}
+
+/* Glass Inputs, Selects & Textareas (exclude inline transparent inputs) */
+html[data-design="glass"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="submit"]):not([type="button"]), select, textarea):not(.bg-transparent):not(.a4-page *):not(.pdf-capture-stage *):not(#printable-payslip *) {
+  background-color: var(--glass-input-bg);
+  border-color: var(--glass-border-subtle);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+/* Glass Buttons & Badges */
+html[data-design="glass"] [data-crm-btn="primary"] {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.92), rgba(29, 78, 216, 0.96));
+  border: 1px solid rgba(147, 197, 253, 0.45);
+  box-shadow: 0 8px 20px -6px rgba(37, 99, 235, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+html[data-design="glass"] [data-crm-btn="secondary"],
+html[data-design="glass"] [data-crm-design-trigger] {
+  background-color: var(--glass-surface);
+  border-color: var(--glass-border);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+html[data-design="glass"].dark [data-crm-btn="secondary"],
+html[data-design="glass"].dark [data-crm-design-trigger] {
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+html[data-design="glass"] [data-crm-badge] {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+html[data-design="glass"] [data-crm-chatbot-fab] {
+  backdrop-filter: blur(16px);
+  box-shadow: 0 14px 32px -8px rgba(37, 99, 235, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* --------------------------------------------------------------------------
+   2. NEUMORPHISM (SOFT UI) DESIGN SYSTEM (Light & Dark)
+   -------------------------------------------------------------------------- */
+
+html[data-design="neumorphism"] {
+  --neu-bg: #e6ecf4;
+  --neu-bg-alt: #dde5f0;
+  --neu-dark: rgba(163, 177, 198, 0.62);
+  --neu-light: rgba(255, 255, 255, 0.92);
+  --neu-rim: rgba(255, 255, 255, 0.45);
+  --neu-divider: rgba(148, 163, 184, 0.24);
+  --neu-out: 7px 7px 16px var(--neu-dark), -7px -7px 16px var(--neu-light);
+  --neu-out-lg: 10px 10px 22px var(--neu-dark), -10px -10px 22px var(--neu-light);
+  --neu-out-sm: 4px 4px 9px var(--neu-dark), -4px -4px 9px var(--neu-light);
+  --neu-in: inset 4px 4px 8px var(--neu-dark), inset -4px -4px 8px var(--neu-light);
+  --neu-in-sm: inset 2.5px 2.5px 6px var(--neu-dark), inset -2.5px -2.5px 6px var(--neu-light);
+}
+
+html[data-design="neumorphism"].dark {
+  --neu-bg: #171f2e;
+  --neu-bg-alt: #131a27;
+  --neu-dark: rgba(6, 9, 16, 0.86);
+  --neu-light: rgba(45, 58, 83, 0.52);
+  --neu-rim: rgba(255, 255, 255, 0.04);
+  --neu-divider: rgba(148, 163, 184, 0.12);
+  --neu-out: 8px 8px 18px var(--neu-dark), -6px -6px 14px var(--neu-light);
+  --neu-out-lg: 12px 12px 26px var(--neu-dark), -8px -8px 18px var(--neu-light);
+  --neu-out-sm: 4px 4px 10px var(--neu-dark), -3px -3px 8px var(--neu-light);
+  --neu-in: inset 4px 4px 9px var(--neu-dark), inset -3px -3px 7px var(--neu-light);
+  --neu-in-sm: inset 3px 3px 6px var(--neu-dark), inset -2px -2px 5px var(--neu-light);
+}
+
+html[data-design="neumorphism"] body,
+html[data-design="neumorphism"] [data-crm-shell],
+html[data-design="neumorphism"] [data-crm-login-bg] {
+  background-color: var(--neu-bg) !important;
+}
+
+/* Sculpted Header, Sidebar, Mobile Drawer & Bottom Nav */
+html[data-design="neumorphism"] [data-crm-header] {
+  background-color: var(--neu-bg) !important;
+  border-bottom-color: transparent !important;
+  box-shadow: 0 6px 16px var(--neu-dark);
+}
+
+html[data-design="neumorphism"] [data-crm-sidebar] {
+  background-color: var(--neu-bg) !important;
+  border-right-color: transparent !important;
+  box-shadow: 6px 0 16px var(--neu-dark);
+}
+
+html[data-design="neumorphism"] [data-crm-mobile-nav] {
+  background-color: var(--neu-bg) !important;
+  border-top-color: transparent !important;
+  box-shadow: 0 -6px 18px var(--neu-dark);
+}
+
+html[data-design="neumorphism"] [data-crm-drawer] {
+  background-color: var(--neu-bg) !important;
+  border-color: transparent !important;
+  box-shadow: var(--neu-out-lg);
+}
+
+html[data-design="neumorphism"] [data-crm-drawer] > div {
+  background-color: var(--neu-bg) !important;
+  border-color: var(--neu-divider) !important;
+}
+
+/* Tactile Debossed Active Nav Item & Switches */
+html[data-design="neumorphism"] [data-crm-nav-item] {
+  border-radius: 12px;
+}
+
+html[data-design="neumorphism"] [data-crm-nav-item][data-active="true"] {
+  background-color: var(--neu-bg) !important;
+  box-shadow: var(--neu-in-sm);
+}
+
+html[data-design="neumorphism"] [data-crm-nav-item]:not([data-active="true"]):hover {
+  background-color: var(--neu-bg) !important;
+  box-shadow: var(--neu-out-sm);
+}
+
+html[data-design="neumorphism"] [role="switch"] {
+  background-color: var(--neu-bg) !important;
+  border-color: transparent !important;
+  box-shadow: var(--neu-in-sm);
+}
+
+/* Extruded Cards, KPI Tiles, Panels, Tables & Login Card */
+html[data-design="neumorphism"] main :is(.bg-white, .bg-\[\#FFFFFF\]):not(.a4-page):not(.a4-page *):not(.pdf-capture-stage):not(.pdf-capture-stage *):not(#printable-payslip):not(#printable-payslip *):not([data-crm-btn]):not([data-crm-style-option]),
+html[data-design="neumorphism"] [data-crm-login-card] {
+  background-color: var(--neu-bg);
+  border-color: var(--neu-rim);
+  box-shadow: var(--neu-out);
+  border-radius: 18px;
+}
+
+html[data-design="neumorphism"] main [data-crm-card]:not(.a4-page *) {
+  box-shadow: var(--neu-out);
+  border-radius: 18px;
+}
+
+html[data-design="neumorphism"] main [data-crm-card]:hover {
+  box-shadow: var(--neu-out-lg);
+}
+
+html[data-design="neumorphism"] main [data-crm-card]:active,
+html[data-design="neumorphism"] main button[role="tab"][aria-selected="true"] {
+  box-shadow: var(--neu-in);
+}
+
+/* Debossed Sub-Panels, Filter Tracks & Table Headers */
+html[data-design="neumorphism"] main :is(.bg-slate-50, .bg-\[\#F8FAFC\], .bg-slate-100, .bg-\[\#F1F5F9\]):not(.a4-page):not(.a4-page *):not(.pdf-capture-stage):not(.pdf-capture-stage *):not(#printable-payslip):not(#printable-payslip *):not(tr):not(td):not(th) {
+  background-color: var(--neu-bg);
+  border-color: transparent;
+  box-shadow: var(--neu-in-sm);
+}
+
+html[data-design="neumorphism"] main thead:not(.a4-page *) {
+  background-color: var(--neu-bg-alt);
+  border-color: var(--neu-divider);
+}
+
+html[data-design="neumorphism"] main :is(tbody, tr, td, th):not(.a4-page *) {
+  border-color: var(--neu-divider);
+}
+
+/* Debossed Inputs, Selects & Textareas (exclude inline transparent inputs) */
+html[data-design="neumorphism"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="submit"]):not([type="button"]), select, textarea):not(.bg-transparent):not(.a4-page *):not(.pdf-capture-stage *):not(#printable-payslip *) {
+  background-color: var(--neu-bg) !important;
+  border-color: transparent !important;
+  box-shadow: var(--neu-in-sm);
+  border-radius: 12px;
+}
+
+html[data-design="neumorphism"] :is(input, select, textarea):not(.bg-transparent):focus:not(.a4-page *) {
+  box-shadow: var(--neu-in-sm), 0 0 0 2px rgba(37, 99, 235, 0.45);
+}
+
+/* Tactile Neumorphic Buttons & Badges */
+html[data-design="neumorphism"] [data-crm-btn="primary"] {
+  border-radius: 12px;
+  box-shadow: 5px 5px 12px var(--neu-dark), -4px -4px 10px var(--neu-light), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+html[data-design="neumorphism"] [data-crm-btn="primary"]:active {
+  box-shadow: inset 3px 3px 7px rgba(15, 23, 42, 0.45);
+}
+
+html[data-design="neumorphism"] [data-crm-btn="secondary"],
+html[data-design="neumorphism"] [data-crm-design-trigger] {
+  background-color: var(--neu-bg) !important;
+  border-color: var(--neu-rim) !important;
+  border-radius: 12px;
+  box-shadow: var(--neu-out-sm);
+}
+
+html[data-design="neumorphism"] [data-crm-btn="secondary"]:active,
+html[data-design="neumorphism"] [data-crm-design-trigger]:active {
+  box-shadow: var(--neu-in-sm);
+}
+
+html[data-design="neumorphism"] [data-crm-badge] {
+  box-shadow: var(--neu-out-sm);
+  border-color: transparent;
+}
+
+/* Sculpted Modals, Dropdowns & Chatbot */
+html[data-design="neumorphism"] [data-crm-modal],
+html[data-design="neumorphism"] [data-crm-dropdown],
+html[data-design="neumorphism"] [data-crm-chatbot-window] {
+  background-color: var(--neu-bg) !important;
+  border-color: var(--neu-rim) !important;
+  box-shadow: var(--neu-out-lg);
+  border-radius: 22px;
+}
+
+html[data-design="neumorphism"] [data-crm-modal-header] {
+  background-color: var(--neu-bg) !important;
+  border-color: var(--neu-divider) !important;
+}
+
+html[data-design="neumorphism"] [data-crm-chatbot-fab] {
+  box-shadow: 6px 6px 14px var(--neu-dark), -4px -4px 10px var(--neu-light);
+}
+
+/* --------------------------------------------------------------------------
+   3. BENTO GRID DESIGN SYSTEM (Light & Dark)
+   -------------------------------------------------------------------------- */
+
+html[data-design="bento"] {
+  --bento-canvas: #eef1f6;
+  --bento-tile: #ffffff;
+  --bento-tile-sub: #f6f8fb;
+  --bento-border: rgba(15, 23, 42, 0.08);
+  --bento-border-hover: rgba(37, 99, 235, 0.32);
+  --bento-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 26px -14px rgba(15, 23, 42, 0.09);
+  --bento-shadow-hover: 0 4px 10px rgba(15, 23, 42, 0.05), 0 18px 36px -14px rgba(37, 99, 235, 0.14);
+  --bento-hero-bg: linear-gradient(145deg, #ffffff 0%, #f1f6ff 100%);
+}
+
+html[data-design="bento"].dark {
+  --bento-canvas: #060a13;
+  --bento-tile: #0f1624;
+  --bento-tile-sub: #151f33;
+  --bento-border: rgba(148, 163, 184, 0.15);
+  --bento-border-hover: rgba(96, 165, 250, 0.42);
+  --bento-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 14px 32px -16px rgba(0, 0, 0, 0.65);
+  --bento-shadow-hover: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 20px 42px -14px rgba(0, 0, 0, 0.78);
+  --bento-hero-bg: linear-gradient(145deg, #141f36 0%, #0d1526 100%);
+}
+
+html[data-design="bento"] body,
+html[data-design="bento"] [data-crm-shell],
+html[data-design="bento"] [data-crm-login-bg] {
+  background-color: var(--bento-canvas) !important;
+}
+
+/* Bento Top Header & Floating Rounded Sidebar Rail */
+html[data-design="bento"] [data-crm-header] {
+  background-color: var(--bento-tile) !important;
+  border-bottom-color: var(--bento-border) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+html[data-design="bento"] [data-crm-sidebar] {
+  background-color: var(--bento-tile) !important;
+  border: 1px solid var(--bento-border) !important;
+  border-radius: 22px;
+  box-shadow: var(--bento-shadow);
+  overflow: hidden;
+}
+
+html[data-design="bento"] [data-crm-nav-item] {
+  border-radius: 12px;
+}
+
+html[data-design="bento"] [data-crm-nav-item][data-active="true"] {
+  background-color: #2563eb !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 16px -6px rgba(37, 99, 235, 0.55);
+}
+
+html[data-design="bento"] [data-crm-nav-item][data-active="true"] svg {
+  color: #ffffff !important;
+}
+
+/* Modular Bento Tiles across All CRM Modules */
+html[data-design="bento"] main :is(.bg-white, .bg-\[\#FFFFFF\]):not(.a4-page):not(.a4-page *):not(.pdf-capture-stage):not(.pdf-capture-stage *):not(#printable-payslip):not(#printable-payslip *):not([data-crm-btn]):not([data-crm-style-option]),
+html[data-design="bento"] [data-crm-login-card] {
+  background-color: var(--bento-tile);
+  border-color: var(--bento-border);
+  border-radius: 22px;
+  box-shadow: var(--bento-shadow);
+}
+
+html[data-design="bento"] main [data-crm-card]:not(.a4-page *) {
+  border-radius: 22px;
+  box-shadow: var(--bento-shadow);
+}
+
+html[data-design="bento"] main [data-bento-hero="true"]:is(.bg-white, .bg-\[\#FFFFFF\]) {
+  background: var(--bento-hero-bg);
+  border-color: rgba(37, 99, 235, 0.24);
+}
+
+html[data-design="bento"].dark main [data-bento-hero="true"]:is(.bg-white, .bg-\[\#FFFFFF\]) {
+  border-color: rgba(96, 165, 250, 0.28);
+}
+
+html[data-design="bento"] main [data-crm-card]:hover {
+  border-color: var(--bento-border-hover);
+  box-shadow: var(--bento-shadow-hover);
+}
+
+/* Bento Typography & Concentric Inner Radius */
+html[data-design="bento"] main h1,
+html[data-design="bento"] main h2 {
+  letter-spacing: -0.028em;
+}
+
+html[data-design="bento"] [data-crm-btn="primary"],
+html[data-design="bento"] [data-crm-btn="secondary"],
+html[data-design="bento"] [data-crm-design-trigger] {
+  border-radius: 12px;
+}
+
+html[data-design="bento"] [data-crm-badge] {
+  border-radius: 8px;
+}
+
+html[data-design="bento"] [data-crm-modal],
+html[data-design="bento"] [data-crm-dropdown],
+html[data-design="bento"] [data-crm-chatbot-window] {
+  background-color: var(--bento-tile) !important;
+  border-color: var(--bento-border) !important;
+  border-radius: 24px;
+  box-shadow: 0 24px 56px -16px rgba(15, 23, 42, 0.22);
+}
+
+html[data-design="bento"].dark [data-crm-modal],
+html[data-design="bento"].dark [data-crm-dropdown],
+html[data-design="bento"].dark [data-crm-chatbot-window] {
+  box-shadow: 0 28px 64px -16px rgba(0, 0, 0, 0.72);
+}
+
+html[data-design="bento"] [data-crm-modal-header] {
+  background-color: var(--bento-tile) !important;
+  border-color: var(--bento-border) !important;
+}
+
+html[data-design="bento"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="submit"]):not([type="button"]), select, textarea):not(.bg-transparent):not(.a4-page *):not(.pdf-capture-stage *):not(#printable-payslip *) {
+  border-radius: 12px;
+}
+
+html[data-design="bento"] [data-crm-mobile-nav] {
+  background-color: var(--bento-tile) !important;
+  border-top-color: var(--bento-border) !important;
+}
+

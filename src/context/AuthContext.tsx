@@ -14,6 +14,7 @@ import {
   AUTHORIZED_ADMIN_EMAIL,
   DEFAULT_ADMIN_EMAIL,
   verifyFirestoreConnection,
+  ConnectionCheckResult,
   recordSecurityAudit,
 } from '../firebase';
 
@@ -26,6 +27,13 @@ export interface AdminUser {
 
 export type AuthMode = 'server' | 'firebase' | 'demo';
 
+export interface PendingMfaChallenge {
+  challengeToken?: string;
+  email: string;
+  method: 'server' | 'firebase' | 'google';
+  pendingUser?: User | AdminUser;
+}
+
 interface AuthContextType {
   currentUser: User | AdminUser | null;
   loading: boolean;
@@ -33,6 +41,8 @@ interface AuthContextType {
   authMode: AuthMode;
   isFirebaseAuthed: boolean;
   isMfaVerified: boolean;
+  totpEnabled: boolean;
+  pendingMfa: PendingMfaChallenge | null;
   isSessionLocked: boolean;
   inactivityMinutes: number;
   setInactivityMinutes: (minutes: number) => void;
@@ -40,11 +50,14 @@ interface AuthContextType {
   unlockSession: (password: string) => Promise<boolean>;
   dbConnected: boolean;
   connectionStatusText: string;
-  loginEmail: (email: string, password: string) => Promise<void>;
-  loginGoogle: () => Promise<void>;
+  loginEmail: (email: string, password: string) => Promise<{ requiresTotp: boolean }>;
+  loginGoogle: () => Promise<{ requiresTotp: boolean }>;
   loginDemo: () => Promise<void>;
+  verifyTotpLogin: (code: string) => Promise<{ usedBackupCode?: boolean; remainingBackupCodes?: number }>;
+  cancelPendingMfa: () => void;
+  refreshTotpStatus: () => Promise<boolean>;
   logout: () => Promise<void>;
-  checkConnection: () => Promise<void>;
+  checkConnection: () => Promise<ConnectionCheckResult>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -54,6 +67,8 @@ const AuthContext = createContext<AuthContextType>({
   authMode: 'demo',
   isFirebaseAuthed: false,
   isMfaVerified: false,
+  totpEnabled: false,
+  pendingMfa: null,
   isSessionLocked: false,
   inactivityMinutes: 30,
   setInactivityMinutes: () => {},
@@ -61,20 +76,44 @@ const AuthContext = createContext<AuthContextType>({
   unlockSession: async () => false,
   dbConnected: false,
   connectionStatusText: 'Connecting...',
-  loginEmail: async () => {},
-  loginGoogle: async () => {},
+  loginEmail: async () => ({ requiresTotp: false }),
+  loginGoogle: async () => ({ requiresTotp: false }),
   loginDemo: async () => {},
+  verifyTotpLogin: async () => ({}),
+  cancelPendingMfa: () => {},
+  refreshTotpStatus: async () => false,
   logout: async () => {},
-  checkConnection: async () => {},
+  checkConnection: async () => ({
+    connected: false,
+    message: 'Not initialized',
+    checkedAt: new Date().toISOString(),
+  }),
 });
 
 const TOKEN_KEY = 'wt_auth_session_token';
 const DEMO_AUTH_KEY = 'wt_demo_authenticated';
+const MFA_SESSION_KEY = 'wt_mfa_verified_uid';
+
+async function fetchServerTotpEnabled(): Promise<boolean> {
+  try {
+    const res = await fetch('/api/auth/totp/status');
+    if (res.ok) {
+      const data = await res.json();
+      return !!data?.enabled;
+    }
+  } catch {
+    // server unreachable
+  }
+  return false;
+}
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<User | AdminUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [authMode, setAuthMode] = useState<AuthMode>('demo');
+  const [isMfaVerified, setIsMfaVerified] = useState(false);
+  const [totpEnabled, setTotpEnabled] = useState(false);
+  const [pendingMfa, setPendingMfa] = useState<PendingMfaChallenge | null>(null);
   const [isSessionLocked, setIsSessionLocked] = useState(false);
   const [inactivityMinutes, setInactivityMinutesState] = useState<number>(() => {
     if (typeof window !== 'undefined') {
@@ -94,12 +133,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const markMfaSatisfied = (_satisfied: boolean) => {};
+  const markMfaSatisfied = (satisfied: boolean) => {
+    setIsMfaVerified(satisfied);
+  };
 
-  const checkConnection = useCallback(async () => {
+  const refreshTotpStatus = useCallback(async (): Promise<boolean> => {
+    const enabled = await fetchServerTotpEnabled();
+    setTotpEnabled(enabled);
+    return enabled;
+  }, []);
+
+  const checkConnection = useCallback(async (): Promise<ConnectionCheckResult> => {
+    setConnectionStatusText('Verifying Cloud Firestore connection...');
     const res = await verifyFirestoreConnection();
     setDbConnected(res.connected);
     setConnectionStatusText(res.message);
+    return res;
   }, []);
 
   // Multi-tier Authentication Initialization
@@ -107,7 +156,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let isMounted = true;
 
     async function initAuth() {
-      // 1. First Priority: Check Server-Side Session (Phase 6 Permanent Authentication)
+      const serverTotpActive = await fetchServerTotpEnabled();
+      if (isMounted) setTotpEnabled(serverTotpActive);
+
+      // 1. First Priority: Check Server-Side Session (Server tokens are ONLY issued after TOTP verification passes)
       const token = typeof window !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
       if (token) {
         try {
@@ -117,7 +169,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (res.ok) {
             const data = await res.json();
             if (data.authenticated && data.user && isMounted) {
-              const email = data.user.email || (typeof window !== 'undefined' ? localStorage.getItem('wt_last_admin_email') : null) || DEFAULT_ADMIN_EMAIL;
+              const email =
+                data.user.email ||
+                (typeof window !== 'undefined' ? localStorage.getItem('wt_last_admin_email') : null) ||
+                DEFAULT_ADMIN_EMAIL;
               setCurrentUser({
                 uid: data.user.uid || 'master-admin',
                 email,
@@ -125,19 +180,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 role: 'admin',
               });
               setAuthMode('server');
+              setIsMfaVerified(true);
+              setPendingMfa(null);
               setLoading(false);
+              void checkConnection();
               return;
             }
+          } else {
+            // Expired or invalid server token
+            localStorage.removeItem(TOKEN_KEY);
           }
         } catch {
           // Server endpoint not reachable or network offline, proceed to fallback
         }
       }
 
-      // 2. Check Demo Mode Authentication
+      // 2. Check Demo Mode Authentication (Blocked if TOTP 2FA is enabled!)
       const demoAuth = typeof window !== 'undefined' ? localStorage.getItem(DEMO_AUTH_KEY) : null;
-      if (demoAuth === 'true' && isMounted) {
-        const savedEmail = typeof window !== 'undefined' ? (localStorage.getItem('wt_last_admin_email') || DEFAULT_ADMIN_EMAIL) : DEFAULT_ADMIN_EMAIL;
+      if (demoAuth === 'true' && !serverTotpActive && isMounted) {
+        const savedEmail =
+          typeof window !== 'undefined'
+            ? localStorage.getItem('wt_last_admin_email') || DEFAULT_ADMIN_EMAIL
+            : DEFAULT_ADMIN_EMAIL;
         setCurrentUser({
           uid: 'demo-admin',
           email: savedEmail,
@@ -145,7 +209,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           role: 'admin',
         });
         setAuthMode('demo');
+        setIsMfaVerified(true);
         setLoading(false);
+        void checkConnection();
         return;
       }
 
@@ -158,12 +224,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (fbUser.email && typeof window !== 'undefined') {
               localStorage.setItem('wt_last_admin_email', fbUser.email);
             }
-            setCurrentUser(fbUser);
-            setAuthMode('firebase');
-            await checkConnection();
+            const latestTotpActive = await fetchServerTotpEnabled();
+            if (!isMounted) return;
+            setTotpEnabled(latestTotpActive);
+
+            const mfaVerifiedUid =
+              typeof window !== 'undefined' ? sessionStorage.getItem(MFA_SESSION_KEY) : null;
+
+            if (latestTotpActive && mfaVerifiedUid !== fbUser.uid) {
+              // Require Authenticator App 6-digit code before unlocking dashboard
+              setCurrentUser(null);
+              setIsMfaVerified(false);
+              setPendingMfa({
+                email: fbUser.email || DEFAULT_ADMIN_EMAIL,
+                method: 'firebase',
+                pendingUser: fbUser,
+              });
+            } else {
+              setCurrentUser(fbUser);
+              setAuthMode('firebase');
+              setIsMfaVerified(true);
+              setPendingMfa(null);
+              await checkConnection();
+            }
           } else {
-            // No authenticated user
             setCurrentUser(null);
+            setIsMfaVerified(false);
           }
           setLoading(false);
         });
@@ -182,7 +268,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const unlockSession = async (password: string): Promise<boolean> => {
     if (!password) return false;
     try {
-      const email = currentUser?.email || (typeof window !== 'undefined' ? localStorage.getItem('wt_last_admin_email') : null) || DEFAULT_ADMIN_EMAIL;
+      const email =
+        currentUser?.email ||
+        (typeof window !== 'undefined' ? localStorage.getItem('wt_last_admin_email') : null) ||
+        DEFAULT_ADMIN_EMAIL;
       await loginEmail(email, password);
       setIsSessionLocked(false);
       return true;
@@ -191,9 +280,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // Unified Login Handler: Attempts Server-side first, then Firebase, then Demo
-  const loginEmail = async (emailInput: string, password: string) => {
-    const cleanEmail = (emailInput || (typeof window !== 'undefined' ? localStorage.getItem('wt_last_admin_email') : null) || DEFAULT_ADMIN_EMAIL).toLowerCase().trim();
+  // Unified Login Handler: Enforces Server TOTP 2FA whenever enabled
+  const loginEmail = async (emailInput: string, password: string): Promise<{ requiresTotp: boolean }> => {
+    const cleanEmail = (
+      emailInput ||
+      (typeof window !== 'undefined' ? localStorage.getItem('wt_last_admin_email') : null) ||
+      DEFAULT_ADMIN_EMAIL
+    )
+      .toLowerCase()
+      .trim();
 
     if (!cleanEmail) {
       throw new Error('Please enter your administrator email address.');
@@ -204,6 +299,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     setLoading(true);
+    const serverTotpActive = await fetchServerTotpEnabled();
+    setTotpEnabled(serverTotpActive);
 
     // 1. Try Server-Side Permanent Verification (/api/auth/login)
     try {
@@ -215,6 +312,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (resp.ok) {
         const result = await resp.json();
+
+        // STEP 2 REQUIRED: Authenticator App TOTP challenge
+        if (result.requiresTotp && result.challengeToken) {
+          localStorage.setItem('wt_last_admin_email', cleanEmail);
+          localStorage.removeItem(DEMO_AUTH_KEY);
+          setCurrentUser(null);
+          setIsMfaVerified(false);
+          setPendingMfa({
+            challengeToken: result.challengeToken,
+            email: result.email || cleanEmail,
+            method: 'server',
+          });
+          setLoading(false);
+          return { requiresTotp: true };
+        }
+
         if (result.success && result.token) {
           localStorage.setItem(TOKEN_KEY, result.token);
           localStorage.setItem('wt_last_admin_email', cleanEmail);
@@ -226,11 +339,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             role: 'admin',
           });
           setAuthMode('server');
+          setIsMfaVerified(true);
+          setPendingMfa(null);
           setIsSessionLocked(false);
           setLoading(false);
-          return;
+          void checkConnection();
+          return { requiresTotp: false };
         }
-      } else if (resp.status === 401 || resp.status === 429) {
+      } else if (resp.status === 401 || resp.status === 429 || resp.status === 400) {
         const errJson = await resp.json().catch(() => ({}));
         throw new Error(errJson.error || 'Incorrect administrator password.');
       }
@@ -251,12 +367,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         localStorage.setItem('wt_last_admin_email', cleanEmail);
         localStorage.removeItem(DEMO_AUTH_KEY);
       }
+
+      // Enforce Authenticator App 2FA even when authenticated through Firebase Auth
+      const latestTotpActive = await fetchServerTotpEnabled();
+      setTotpEnabled(latestTotpActive);
+      if (latestTotpActive) {
+        setCurrentUser(null);
+        setIsMfaVerified(false);
+        setPendingMfa({
+          email: user.email || cleanEmail,
+          method: 'firebase',
+          pendingUser: user,
+        });
+        setLoading(false);
+        return { requiresTotp: true };
+      }
+
       setCurrentUser(user);
       setAuthMode('firebase');
+      setIsMfaVerified(true);
+      setPendingMfa(null);
       setIsSessionLocked(false);
       await checkConnection();
       setLoading(false);
-      return;
+      return { requiresTotp: false };
     } catch (fbErr: any) {
       const code = fbErr?.code || '';
       if (
@@ -270,11 +404,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       if (code === 'auth/operation-not-allowed') {
         setLoading(false);
-        throw new Error('Email/Password provider is disabled in Firebase. Enable it in Firebase Console under Authentication > Sign-in method.');
+        throw new Error(
+          'Email/Password provider is disabled in Firebase. Enable it in Firebase Console under Authentication > Sign-in method.'
+        );
       }
     }
 
-    // 3. Fallback: Development / Demo Session (clearly indicated)
+    // 3. Fallback: Only allow demo session when TOTP 2FA is NOT enabled
+    if (serverTotpActive) {
+      setLoading(false);
+      throw new Error('Two-Factor Authentication is enabled. Please sign in with valid administrator credentials.');
+    }
+
     localStorage.setItem(DEMO_AUTH_KEY, 'true');
     localStorage.setItem('wt_last_admin_email', cleanEmail);
     setCurrentUser({
@@ -284,12 +425,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       role: 'admin',
     });
     setAuthMode('demo');
+    setIsMfaVerified(true);
+    setPendingMfa(null);
     setIsSessionLocked(false);
     setLoading(false);
+    return { requiresTotp: false };
   };
 
-  // Google Sign-In (Firebase Auth popup with GoogleAuthProvider)
-  const loginGoogle = async () => {
+  // Google Sign-In (Firebase Auth popup with GoogleAuthProvider) + TOTP 2FA Gate
+  const loginGoogle = async (): Promise<{ requiresTotp: boolean }> => {
     try {
       setLoading(true);
       await setPersistence(auth, browserLocalPersistence).catch(() => {});
@@ -302,12 +446,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         localStorage.setItem('wt_last_admin_email', user.email);
         localStorage.removeItem(DEMO_AUTH_KEY);
       }
+
+      const latestTotpActive = await fetchServerTotpEnabled();
+      setTotpEnabled(latestTotpActive);
+
+      if (latestTotpActive) {
+        setCurrentUser(null);
+        setIsMfaVerified(false);
+        setPendingMfa({
+          email: user.email || DEFAULT_ADMIN_EMAIL,
+          method: 'google',
+          pendingUser: user,
+        });
+        return { requiresTotp: true };
+      }
+
       setCurrentUser(user);
       setAuthMode('firebase');
+      setIsMfaVerified(true);
+      setPendingMfa(null);
       setIsSessionLocked(false);
       await checkConnection();
-      await recordSecurityAudit('successful_login_password', user?.email || 'google_user', 'success', 'Google authenticated admin session');
-      return;
+      await recordSecurityAudit(
+        'successful_login_google',
+        user?.email || 'google_user',
+        'success',
+        'Google authenticated admin session'
+      );
+      return { requiresTotp: false };
     } catch (err: any) {
       console.warn('Google Sign-In note:', err);
       throw err;
@@ -316,10 +482,136 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // Demo Login Simulation
+  // Step 2: Verify 6-digit Authenticator App Code (or Backup Recovery Code) on backend
+  const verifyTotpLogin = async (
+    code: string
+  ): Promise<{ usedBackupCode?: boolean; remainingBackupCodes?: number }> => {
+    if (!pendingMfa) {
+      throw new Error('No active two-factor verification challenge. Please sign in again.');
+    }
+
+    const cleanCode = code.trim();
+    if (!cleanCode) {
+      throw new Error('Please enter the 6-digit code from your Authenticator App.');
+    }
+
+    if (pendingMfa.method === 'server') {
+      const resp = await fetch('/api/auth/verify-totp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          challengeToken: pendingMfa.challengeToken,
+          code: cleanCode,
+        }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.success || !data.token) {
+        await recordSecurityAudit(
+          'mfa_failed',
+          pendingMfa.email,
+          'failure',
+          data.error || 'Invalid Authenticator App code during login'
+        );
+        throw new Error(data.error || 'Invalid authenticator code. Please try again.');
+      }
+
+      localStorage.setItem(TOKEN_KEY, data.token);
+      localStorage.setItem('wt_last_admin_email', pendingMfa.email);
+      localStorage.removeItem(DEMO_AUTH_KEY);
+
+      setCurrentUser({
+        uid: 'master-admin',
+        email: pendingMfa.email,
+        displayName: 'Administrator',
+        role: 'admin',
+      });
+      setAuthMode('server');
+      setIsMfaVerified(true);
+      setPendingMfa(null);
+      setIsSessionLocked(false);
+      void checkConnection();
+      await recordSecurityAudit(
+        'mfa_verified',
+        pendingMfa.email,
+        'success',
+        data.usedBackupCode
+          ? `Signed in with Backup Recovery Code (${data.remainingBackupCodes} remaining)`
+          : 'Signed in with Authenticator App (TOTP)'
+      );
+      return {
+        usedBackupCode: !!data.usedBackupCode,
+        remainingBackupCodes: data.remainingBackupCodes,
+      };
+    }
+
+    // Firebase / Google login 2FA verification
+    const resp = await fetch('/api/auth/verify-totp-direct', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: cleanCode }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.verified) {
+      await recordSecurityAudit(
+        'mfa_failed',
+        pendingMfa.email,
+        'failure',
+        data.error || 'Invalid Authenticator App code during Firebase/Google login'
+      );
+      throw new Error(data.error || 'Invalid authenticator code. Please try again.');
+    }
+
+    const verifiedUser = pendingMfa.pendingUser || {
+      uid: 'firebase-admin',
+      email: pendingMfa.email,
+      displayName: 'Administrator',
+      role: 'admin' as const,
+    };
+
+    if (typeof window !== 'undefined' && verifiedUser.uid) {
+      sessionStorage.setItem(MFA_SESSION_KEY, verifiedUser.uid);
+    }
+
+    setCurrentUser(verifiedUser);
+    setAuthMode('firebase');
+    setIsMfaVerified(true);
+    setPendingMfa(null);
+    setIsSessionLocked(false);
+    await checkConnection();
+    await recordSecurityAudit(
+      'mfa_verified',
+      pendingMfa.email,
+      'success',
+      data.usedBackupCode
+        ? `Signed in via ${pendingMfa.method} + Backup Recovery Code`
+        : `Signed in via ${pendingMfa.method} + Authenticator App (TOTP)`
+    );
+    return {
+      usedBackupCode: !!data.usedBackupCode,
+      remainingBackupCodes: data.remainingBackupCodes,
+    };
+  };
+
+  const cancelPendingMfa = () => {
+    setPendingMfa(null);
+    setIsMfaVerified(false);
+    setCurrentUser(null);
+    if (typeof window !== 'undefined') {
+      sessionStorage.removeItem(MFA_SESSION_KEY);
+    }
+    void signOut(auth).catch(() => {});
+  };
+
+  // Demo Login Simulation (blocked if TOTP 2FA is active)
   const loginDemo = async () => {
+    const serverTotpActive = await fetchServerTotpEnabled();
+    if (serverTotpActive) {
+      throw new Error('Demo login is disabled while Two-Factor Authentication is enforced.');
+    }
     localStorage.setItem(DEMO_AUTH_KEY, 'true');
-    const demoEmail = (typeof window !== 'undefined' ? localStorage.getItem('wt_last_admin_email') : null) || DEFAULT_ADMIN_EMAIL;
+    const demoEmail =
+      (typeof window !== 'undefined' ? localStorage.getItem('wt_last_admin_email') : null) ||
+      DEFAULT_ADMIN_EMAIL;
     setCurrentUser({
       uid: 'demo-admin',
       email: demoEmail,
@@ -327,6 +619,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       role: 'admin',
     });
     setAuthMode('demo');
+    setIsMfaVerified(true);
+    setPendingMfa(null);
     setIsSessionLocked(false);
   };
 
@@ -343,8 +637,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         localStorage.removeItem(TOKEN_KEY);
       }
       localStorage.removeItem(DEMO_AUTH_KEY);
+      if (typeof window !== 'undefined') {
+        sessionStorage.removeItem(MFA_SESSION_KEY);
+      }
       await signOut(auth).catch(() => {});
       setCurrentUser(null);
+      setIsMfaVerified(false);
+      setPendingMfa(null);
       setIsSessionLocked(false);
     } finally {
       setLoading(false);
@@ -362,7 +661,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAdmin,
         authMode,
         isFirebaseAuthed,
-        isMfaVerified: true,
+        isMfaVerified,
+        totpEnabled,
+        pendingMfa,
         isSessionLocked,
         inactivityMinutes,
         setInactivityMinutes,
@@ -373,6 +674,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginEmail,
         loginGoogle,
         loginDemo,
+        verifyTotpLogin,
+        cancelPendingMfa,
+        refreshTotpStatus,
         logout,
         checkConnection,
       }}

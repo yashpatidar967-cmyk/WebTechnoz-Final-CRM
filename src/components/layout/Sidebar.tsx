@@ -20,6 +20,7 @@ import {
   Sliders,
   FileText,
 } from 'lucide-react';
+import { DesignStyleSwitcher } from '../ui/DesignStyleSwitcher';
 
 interface SidebarProps {
   activeModule: string;
@@ -159,6 +160,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <button
                       key={item.id}
                       onClick={() => handleItemClick(item.id)}
+                      data-crm-nav-item="true"
+                      data-active={isActive ? 'true' : 'false'}
                       className={`w-full flex items-center gap-3 px-3 rounded-lg font-medium transition-all cursor-pointer relative ${
                         isMobile ? 'py-2.5 text-sm min-h-[44px]' : 'py-2 text-xs'
                       } ${
@@ -204,6 +207,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <>
       {/* 1. Desktop Persistent Sidebar (Only visible on lg: >= 1024px) */}
       <aside
+        data-crm-sidebar="true"
         className={`print:hidden hidden lg:flex bg-[#F8FAFC] dark:bg-[#0F172A] border-r border-[#E2E8F0] dark:border-[#1E293B] transition-all duration-200 flex-col justify-between shrink-0 select-none ${
           collapsed ? 'w-16' : 'w-60'
         }`}
@@ -239,7 +243,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           />
 
           {/* Drawer Sheet */}
-          <div className="fixed inset-y-0 left-0 w-72 max-w-[85vw] bg-white dark:bg-[#0F172A] z-50 shadow-2xl flex flex-col justify-between border-r border-[#E2E8F0] dark:border-[#1E293B] animate-in slide-in-from-left duration-200 select-none">
+          <div
+            data-crm-drawer="true"
+            className="fixed inset-y-0 left-0 w-72 max-w-[85vw] bg-white dark:bg-[#0F172A] z-50 shadow-2xl flex flex-col justify-between border-r border-[#E2E8F0] dark:border-[#1E293B] animate-in slide-in-from-left duration-200 select-none"
+          >
             {/* Mobile Drawer Header */}
             <div className="p-4 border-b border-[#E2E8F0] dark:border-[#1E293B] flex items-center justify-between bg-[#F8FAFC] dark:bg-[#0B1120]">
               <div className="flex items-center gap-2.5">
@@ -266,7 +273,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {renderNavList(true)}
 
             {/* Drawer Footer */}
-            <div className="p-4 border-t border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B1120] space-y-2 shrink-0">
+            <div className="p-4 border-t border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B1120] space-y-3 shrink-0">
+              <DesignStyleSwitcher variant="drawer" />
               <div className="px-3 py-2 rounded-lg bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-xs text-[#64748B] dark:text-[#94A3B8] flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                 <span className="truncate font-medium text-emerald-700 dark:text-emerald-400">Google Firebase Active</span>

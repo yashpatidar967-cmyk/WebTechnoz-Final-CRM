@@ -350,7 +350,7 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
       }
 
       return (
-        <p key={idx} className="text-sm sm:text-xs text-slate-700 leading-relaxed my-0.5">
+        <p key={idx} className="text-sm sm:text-xs text-slate-700 dark:text-slate-200 leading-relaxed my-0.5">
           {formattedParts}
         </p>
       );
@@ -363,6 +363,7 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
+          data-crm-chatbot-fab="true"
           className="fixed bottom-20 lg:bottom-6 right-5 z-40 p-3.5 sm:px-4 sm:py-3 rounded-full bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white shadow-xl shadow-blue-500/25 hover:shadow-blue-500/40 hover:scale-105 transition-all duration-200 flex items-center gap-2.5 cursor-pointer group border border-blue-400/30"
           title="Open AI CRM Assistant"
         >
@@ -380,7 +381,8 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
       {/* Main Chatbot Window */}
       {isOpen && (
         <div
-          className={`fixed z-50 transition-all duration-200 flex flex-col shadow-2xl rounded-2xl border border-slate-200/90 bg-white overflow-hidden ${
+          data-crm-chatbot-window="true"
+          className={`fixed z-50 transition-all duration-200 flex flex-col shadow-2xl rounded-2xl border border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-[#1E293B] overflow-hidden ${
             isMinimized
               ? 'bottom-[4.5rem] lg:bottom-6 right-3 sm:right-6 w-72 h-14'
               : 'inset-x-3 bottom-[4.5rem] lg:inset-auto lg:bottom-6 lg:right-6 w-auto sm:w-[420px] sm:left-auto max-w-[460px] h-[72dvh] sm:h-[580px] max-h-[78dvh]'
@@ -438,7 +440,7 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
           {!isMinimized && (
             <>
               {/* Message List */}
-              <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5 bg-[#F8FAFC]">
+              <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5 bg-[#F8FAFC] dark:bg-[#0F172A]/85">
                 {messages.map((msg) => {
                   const isUser = msg.role === 'user';
                   return (
@@ -447,7 +449,7 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
                       className={`flex gap-2.5 ${isUser ? 'justify-end' : 'justify-start'}`}
                     >
                       {!isUser && (
-                        <div className="w-7 h-7 rounded-lg bg-blue-50 text-[#2563EB] border border-blue-100 flex items-center justify-center shrink-0 mt-0.5">
+                        <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 border border-blue-100 dark:border-blue-500/30 flex items-center justify-center shrink-0 mt-0.5">
                           <Bot className="w-4 h-4" />
                         </div>
                       )}
@@ -456,7 +458,7 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
                         className={`group relative max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm sm:text-xs shadow-xs transition-all ${
                           isUser
                             ? 'bg-[#2563EB] text-white rounded-br-xs'
-                            : 'bg-white text-slate-800 border border-slate-200 rounded-bl-xs'
+                            : 'bg-white dark:bg-[#1E293B] text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-bl-xs'
                         }`}
                       >
                         {isUser ? (
@@ -477,13 +479,13 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
                           {!isUser && (
                             <button
                               onClick={() => handleCopyText(msg.text, msg.id)}
-                              className="sm:opacity-0 sm:group-hover:opacity-100 transition-opacity ml-2 px-1.5 py-1 hover:text-[#2563EB] cursor-pointer flex items-center gap-1"
+                              className="sm:opacity-0 sm:group-hover:opacity-100 transition-opacity ml-2 px-1.5 py-1 hover:text-[#2563EB] dark:hover:text-blue-400 cursor-pointer flex items-center gap-1"
                               title="Copy response"
                             >
                               {copiedId === msg.id ? (
                                 <>
-                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                  <span className="text-xs sm:text-[10px] text-emerald-600 font-medium">Copied</span>
+                                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                                  <span className="text-xs sm:text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">Copied</span>
                                 </>
                               ) : (
                                 <>
@@ -497,7 +499,7 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
                       </div>
 
                       {isUser && (
-                        <div className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0 mt-0.5">
+                        <div className="w-7 h-7 rounded-lg bg-slate-900 dark:bg-slate-700 text-white flex items-center justify-center shrink-0 mt-0.5">
                           <User className="w-4 h-4" />
                         </div>
                       )}
@@ -508,15 +510,15 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
                 {/* Loading state indicator */}
                 {loading && (
                   <div className="flex gap-2.5 justify-start">
-                    <div className="w-7 h-7 rounded-lg bg-blue-50 text-[#2563EB] border border-blue-100 flex items-center justify-center shrink-0">
+                    <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 border border-blue-100 dark:border-blue-500/30 flex items-center justify-center shrink-0">
                       <Bot className="w-4 h-4 animate-spin" />
                     </div>
-                    <div className="bg-white border border-slate-200 rounded-2xl rounded-bl-xs px-4 py-3 shadow-xs">
+                    <div className="bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 rounded-2xl rounded-bl-xs px-4 py-3 shadow-xs">
                       <div className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce" />
-                        <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce [animation-delay:0.2s]" />
-                        <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce [animation-delay:0.4s]" />
-                        <span className="text-[11px] text-slate-500 font-medium ml-2">
+                        <span className="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-400 animate-bounce" />
+                        <span className="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-400 animate-bounce [animation-delay:0.2s]" />
+                        <span className="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-400 animate-bounce [animation-delay:0.4s]" />
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium ml-2">
                           Analyzing CRM records...
                         </span>
                       </div>
@@ -529,16 +531,16 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
 
               {/* Quick suggestion chips (visible when only 1 or 2 messages) */}
               {messages.length <= 2 && !loading && (
-                <div className="p-3 bg-white border-t border-slate-100 shrink-0">
+                <div className="p-3 bg-white dark:bg-[#1E293B] border-t border-slate-100 dark:border-slate-700/70 shrink-0">
                   <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1">
-                    <Sparkles className="w-3 h-3 text-[#2563EB]" /> Suggested queries
+                    <Sparkles className="w-3 h-3 text-[#2563EB] dark:text-blue-400" /> Suggested queries
                   </p>
                   <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
                     {SUGGESTED_PROMPTS.map((prompt, i) => (
                       <button
                         key={i}
                         onClick={() => handleSendMessage(prompt)}
-                        className="text-xs sm:text-[11px] text-left px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-full bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-[#2563EB] border border-slate-200 hover:border-blue-200 transition-colors cursor-pointer flex items-center gap-1.5"
+                        className="text-xs sm:text-[11px] text-left px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-full bg-slate-50 dark:bg-[#0F172A]/70 hover:bg-blue-50 dark:hover:bg-blue-500/15 text-slate-700 dark:text-slate-200 hover:text-[#2563EB] dark:hover:text-blue-300 border border-slate-200 dark:border-slate-700 hover:border-blue-200 dark:hover:border-blue-500/40 transition-colors cursor-pointer flex items-center gap-1.5"
                       >
                         <ArrowRight className="w-3 h-3 opacity-60 shrink-0" />
                         <span>{prompt}</span>
@@ -549,15 +551,15 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
               )}
 
               {/* Input Area */}
-              <div className="p-3 bg-white border-t border-slate-200 shrink-0">
+              <div className="p-3 bg-white dark:bg-[#1E293B] border-t border-slate-200 dark:border-slate-700 shrink-0">
                 {error && (
-                  <div className="mb-2 px-2.5 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs sm:text-[11px] flex items-center gap-1.5">
+                  <div className="mb-2 px-2.5 py-1.5 rounded-lg bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/35 text-red-700 dark:text-red-300 text-xs sm:text-[11px] flex items-center gap-1.5">
                     <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                     <span className="truncate">{error}</span>
                   </div>
                 )}
 
-                <div className="flex items-end gap-2 bg-[#F8FAFC] border border-slate-300 focus-within:border-[#2563EB] focus-within:ring-2 focus-within:ring-blue-100 rounded-xl p-2 transition-all">
+                <div className="flex items-end gap-2 bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-300 dark:border-slate-700 focus-within:border-[#2563EB] focus-within:ring-2 focus-within:ring-blue-100 dark:focus-within:ring-blue-500/20 rounded-xl p-2 transition-all">
                   <textarea
                     ref={inputRef}
                     rows={1}
@@ -565,12 +567,12 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={handleKeyDown}
                     placeholder="Ask about clients, renewals, or draft reminders..."
-                    className="flex-1 bg-transparent text-base sm:text-xs text-slate-800 placeholder-slate-400 resize-none outline-none max-h-24 min-h-[24px] py-1 sm:py-0.5"
+                    className="flex-1 bg-transparent dark:!bg-transparent dark:!border-0 text-base sm:text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 resize-none outline-none max-h-24 min-h-[24px] py-1 sm:py-0.5"
                   />
                   <button
                     onClick={() => handleSendMessage()}
                     disabled={!input.trim() || loading}
-                    className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-2 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-slate-200 text-white disabled:text-slate-400 transition-colors shrink-0 cursor-pointer disabled:cursor-not-allowed shadow-xs"
+                    className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-2 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-slate-200 dark:disabled:bg-slate-700 text-white disabled:text-slate-400 transition-colors shrink-0 cursor-pointer disabled:cursor-not-allowed shadow-xs"
                     title="Send message"
                   >
                     <Send className="w-4 h-4 sm:w-3.5 sm:h-3.5" />

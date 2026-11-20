@@ -41,6 +41,7 @@ export const Button: React.FC<ButtonProps> = ({
 
   return (
     <button
+      data-crm-btn={variant}
       className={`${baseClasses} ${sizeClasses[size]} ${variantClasses[variant]} ${className}`}
       disabled={disabled || loading}
       {...props}

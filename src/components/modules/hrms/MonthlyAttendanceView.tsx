@@ -28,6 +28,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { Button } from '../../ui/Button';
+import { useTheme } from '../../../context/ThemeContext';
 
 interface MonthlyAttendanceViewProps {
   employees: HRMSEmployee[];
@@ -129,6 +130,9 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
   holidays,
   onRefresh,
 }) => {
+  const { designStyle } = useTheme();
+  const isBento = designStyle === 'bento';
+
   // Current date in Asia/Kolkata timezone
   const todayKolkata = useMemo(() => getKolkataDateString(), []);
 
@@ -508,8 +512,13 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
       )}
 
       {/* 2.6 Attendance Summary for the Selected Month */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <div className="bg-[#FFFFFF] dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
+      <div className={isBento ? 'grid grid-cols-2 lg:grid-cols-12 gap-3.5' : 'grid grid-cols-2 sm:grid-cols-5 gap-3'}>
+        <div
+          data-crm-card="kpi"
+          className={`bg-[#FFFFFF] dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs ${
+            isBento ? 'lg:col-span-2 p-4' : ''
+          }`}
+        >
           <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
             Total Employees
           </span>
@@ -519,11 +528,17 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
           <span className="text-[10px] text-slate-400 dark:text-slate-400">Active roster</span>
         </div>
 
-        <div className="bg-[#FFFFFF] dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
+        <div
+          data-crm-card="kpi"
+          data-bento-hero={isBento ? 'true' : undefined}
+          className={`bg-[#FFFFFF] dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs ${
+            isBento ? 'lg:col-span-4 p-4' : ''
+          }`}
+        >
           <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">
             Present Days
           </span>
-          <div className="text-xl font-bold text-emerald-700 dark:text-emerald-300 tabular-nums mt-1">
+          <div className={`font-bold text-emerald-700 dark:text-emerald-300 tabular-nums mt-1 ${isBento ? 'text-2xl' : 'text-xl'}`}>
             {attendanceSummary.presentDays}
           </div>
           <span className="text-[10px] text-slate-400 dark:text-slate-400 tabular-nums">
@@ -533,7 +548,12 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
           </span>
         </div>
 
-        <div className="bg-[#FFFFFF] dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
+        <div
+          data-crm-card="kpi"
+          className={`bg-[#FFFFFF] dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs ${
+            isBento ? 'lg:col-span-2 p-4' : ''
+          }`}
+        >
           <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 uppercase tracking-wider block">
             Absent Days
           </span>
@@ -543,7 +563,12 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
           <span className="text-[10px] text-slate-400 dark:text-slate-400">Unpaid absence</span>
         </div>
 
-        <div className="bg-[#FFFFFF] dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs">
+        <div
+          data-crm-card="kpi"
+          className={`bg-[#FFFFFF] dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs ${
+            isBento ? 'lg:col-span-2 p-4' : ''
+          }`}
+        >
           <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wider block">
             Half Days
           </span>
@@ -553,7 +578,12 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
           <span className="text-[10px] text-slate-400 dark:text-slate-400">50% daily salary</span>
         </div>
 
-        <div className="bg-[#FFFFFF] dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs col-span-2 sm:col-span-1">
+        <div
+          data-crm-card="kpi"
+          className={`bg-[#FFFFFF] dark:bg-[#1E293B] p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-xs col-span-2 sm:col-span-1 ${
+            isBento ? 'lg:col-span-2 p-4' : ''
+          }`}
+        >
           <span className="text-[11px] font-semibold text-purple-600 dark:text-purple-400 uppercase tracking-wider block">
             Overtime Hours
           </span>

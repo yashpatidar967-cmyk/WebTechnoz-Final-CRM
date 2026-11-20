@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { ThemeProvider } from './context/ThemeContext';
+import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { Header } from './components/layout/Header';
 import { Sidebar } from './components/layout/Sidebar';
 import { DashboardModule } from './components/modules/DashboardModule';
@@ -66,6 +66,7 @@ function CRMContent() {
     connectionStatusText,
     checkConnection,
   } = useAuth();
+  const { designStyle } = useTheme();
 
   // Navigation state
   const [activeModule, setActiveModule] = useState<string>('dashboard');
@@ -200,7 +201,7 @@ function CRMContent() {
     );
   }
 
-  if (!currentUser || !isAdmin || isSessionLocked) {
+  if (!currentUser || !isAdmin || !isMfaVerified || isSessionLocked) {
     return (
       <AdminLoginPortal
         onSuccess={(_user, mfaSatisfied) => {
@@ -298,10 +299,24 @@ function CRMContent() {
 
   return (
     <div
-      className={`min-h-screen bg-[#F8FAFC] dark:bg-[#0B1120] flex flex-col text-[#0F172A] dark:text-[#F8FAFC] transition-colors overflow-x-hidden ${
+      data-crm-shell="true"
+      className={`min-h-screen bg-[#F8FAFC] dark:bg-[#0B1120] flex flex-col text-[#0F172A] dark:text-[#F8FAFC] transition-colors overflow-x-hidden relative ${
         activeModule === 'proposal-generator' ? 'xl:h-screen xl:overflow-hidden print:h-auto print:overflow-visible' : ''
       }`}
     >
+      {/* Atmospheric Ambient Mesh Backdrop for Glassmorphism */}
+      {designStyle === 'glass' && (
+        <div
+          aria-hidden="true"
+          data-crm-glass-backdrop="true"
+          className="print:hidden pointer-events-none fixed inset-0 z-0 overflow-hidden"
+        >
+          <div className="crm-glass-orb crm-glass-orb-1" />
+          <div className="crm-glass-orb crm-glass-orb-2" />
+          <div className="crm-glass-orb crm-glass-orb-3" />
+        </div>
+      )}
+
       {/* Top Header */}
       <Header
         clients={clients}
@@ -316,7 +331,12 @@ function CRMContent() {
       />
 
       {/* Main Body with Sidebar + Workspace */}
-      <div className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
+      <div
+        data-crm-body="true"
+        className={`flex-1 flex min-w-0 min-h-0 overflow-hidden relative z-10 ${
+          designStyle === 'bento' ? 'lg:p-3 lg:gap-3' : ''
+        }`}
+      >
         {/* Left Sidebar (Desktop Persistent + Mobile Drawer) */}
         <Sidebar
           activeModule={activeModule}
@@ -339,9 +359,12 @@ function CRMContent() {
 
         {/* Workspace Content Area */}
         <main
+          data-crm-main="true"
           className={`flex-1 min-w-0 min-h-0 overflow-x-hidden print:p-0 print:overflow-visible ${
             activeModule === 'proposal-generator'
               ? 'flex flex-col overflow-y-auto xl:overflow-hidden p-2 sm:p-3 lg:p-3 pb-24 lg:pb-3'
+              : designStyle === 'bento'
+              ? 'overflow-y-auto p-3.5 sm:p-5 md:p-6 lg:p-4 pb-24 lg:pb-6'
               : 'overflow-y-auto p-3.5 sm:p-5 md:p-6 lg:p-8 pb-24 lg:pb-8'
           }`}
         >
@@ -574,7 +597,10 @@ function CRMContent() {
       </div>
 
       {/* Mobile Sticky Bottom Navigation (Screens < 1024px) */}
-      <nav className="print:hidden lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-[#1E293B] px-1.5 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] flex items-center justify-around shadow-lg select-none">
+      <nav
+        data-crm-mobile-nav="true"
+        className="print:hidden lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-[#1E293B] px-1.5 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] flex items-center justify-around shadow-lg select-none"
+      >
         <button
           onClick={() => { setActiveModule('dashboard'); setSelectedClientId(null); setIsMobileMenuOpen(false); }}
           className={`flex flex-col items-center justify-center flex-1 py-1 rounded-lg transition-colors cursor-pointer min-h-[44px] ${

@@ -45,17 +45,24 @@ export const Modal: React.FC<ModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/50 backdrop-blur-xs">
+    <div
+      data-crm-modal-backdrop="true"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/50 backdrop-blur-xs"
+    >
       <div
         className="fixed inset-0"
         onClick={onClose}
         aria-hidden="true"
       />
       <div
+        data-crm-modal="true"
         className={`relative w-full ${maxWidthClasses[maxWidth]} bg-white dark:bg-[#1E293B] rounded-xl sm:rounded-2xl shadow-xl border border-[#E2E8F0] dark:border-[#334155] overflow-hidden z-10 flex flex-col max-h-[92dvh] sm:max-h-[90vh] animate-in fade-in zoom-in-95 duration-150`}
       >
         {/* Header */}
-        <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between bg-white dark:bg-[#1E293B] shrink-0">
+        <div
+          data-crm-modal-header="true"
+          className="px-4 sm:px-6 py-3 sm:py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between bg-white dark:bg-[#1E293B] shrink-0"
+        >
           <div className="pr-2 min-w-0">
             <h3 className="text-lg font-bold text-[#0F172A] dark:text-[#F8FAFC] tracking-tight leading-snug">{title}</h3>
             {description && (
