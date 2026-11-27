@@ -19,6 +19,8 @@ import {
   CalendarCheck,
   Sliders,
   FileText,
+  CheckSquare,
+  Layers,
 } from 'lucide-react';
 import { DesignStyleSwitcher } from '../ui/DesignStyleSwitcher';
 
@@ -28,10 +30,13 @@ interface SidebarProps {
   collapsed: boolean;
   onToggleCollapse: () => void;
   clientsCount?: number;
+  funnelCrossSellCount?: number;
   servicesCount?: number;
   invoicesCount?: number;
   urgentRemindersCount?: number;
   prospectsCount?: number;
+  tasksBadgeCount?: number;
+  tasksHasOverdue?: boolean;
   isDemoMode?: boolean;
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
@@ -43,10 +48,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   collapsed,
   onToggleCollapse,
   clientsCount = 0,
+  funnelCrossSellCount = 0,
   servicesCount = 0,
   invoicesCount = 0,
   urgentRemindersCount = 0,
   prospectsCount = 0,
+  tasksBadgeCount = 0,
+  tasksHasOverdue = false,
   isDemoMode = true,
   mobileOpen = false,
   onCloseMobile,
@@ -54,6 +62,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   // Collapsible category states (all expanded by default)
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     dashboard: true,
+    tasks: true,
     prospects: true,
     proposals: true,
     clients: true,
@@ -80,6 +89,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
       items: [{ id: 'dashboard', label: 'Overview', icon: LayoutDashboard }],
     },
     {
+      key: 'tasks',
+      label: 'Productivity',
+      items: [
+        {
+          id: 'tasks',
+          label: 'Task Manager',
+          icon: CheckSquare,
+          badge: tasksBadgeCount > 0 ? tasksBadgeCount : undefined,
+          badgeStyle: tasksHasOverdue ? 'danger' : 'neutral',
+        },
+      ],
+    },
+    {
       key: 'prospects',
       label: 'Prospect Management',
       items: [{ id: 'prospects', label: 'Prospects', icon: UserPlus, badge: prospectsCount > 0 ? prospectsCount : undefined, badgeStyle: 'neutral' }],
@@ -94,6 +116,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'Client Management',
       items: [
         { id: 'clients', label: 'Clients', icon: Users, badge: clientsCount > 0 ? clientsCount : undefined, badgeStyle: 'neutral' },
+        { id: 'client-funnel', label: 'Funnel', icon: Layers, badge: funnelCrossSellCount > 0 ? funnelCrossSellCount : undefined, badgeStyle: 'neutral' },
         { id: 'services', label: 'Services', icon: Briefcase, badge: servicesCount > 0 ? servicesCount : undefined, badgeStyle: 'neutral' },
         { id: 'reminders', label: 'Reminders', icon: BellRing, badge: urgentRemindersCount > 0 ? urgentRemindersCount : undefined, badgeStyle: 'danger' },
       ],

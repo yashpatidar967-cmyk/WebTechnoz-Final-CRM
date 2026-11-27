@@ -13,6 +13,11 @@ import { ProfitLossModule } from './components/modules/ProfitLossModule';
 import { ProspectsModule } from './components/modules/ProspectsModule';
 import { HRMSModule } from './components/modules/HRMSModule';
 import { ProposalGeneratorModule } from './components/modules/ProposalGeneratorModule';
+import { TaskManagerModule } from './components/modules/TaskManagerModule';
+import { ClientFunnelModule } from './components/modules/ClientFunnelModule';
+import { getCachedClientFunnels, subscribeClientFunnels } from './modules/clientFunnel/service';
+import { ClientFunnelRecord } from './modules/clientFunnel/types';
+import { TaskManagerProvider, useTaskManager } from './modules/tasks/context/TaskManagerContext';
 import { HRMSSubTab } from './modules/hrms/types';
 import {
   Client,
@@ -67,6 +72,7 @@ function CRMContent() {
     checkConnection,
   } = useAuth();
   const { designStyle } = useTheme();
+  const { sidebarBadgeCount: tasksBadgeCount, hasOverdue: tasksHasOverdue } = useTaskManager();
 
   // Navigation state
   const [activeModule, setActiveModule] = useState<string>('dashboard');
@@ -94,6 +100,9 @@ function CRMContent() {
   const [categories, setCategories] = useState<ServiceCategory[]>([]);
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
   const [companySettings, setCompanySettings] = useState<CompanySettings>(DEFAULT_COMPANY_SETTINGS);
+  const [clientFunnels, setClientFunnels] = useState<Record<string, ClientFunnelRecord>>(() =>
+    getCachedClientFunnels()
+  );
 
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -178,8 +187,19 @@ function CRMContent() {
   useEffect(() => {
     if (currentUser && isAdmin && isMfaVerified && !isSessionLocked) {
       loadAllData();
+      const unsubFunnels = subscribeClientFunnels((data) => {
+        setClientFunnels(data);
+      });
+      return () => unsubFunnels();
     }
   }, [currentUser, isAdmin, isMfaVerified, isSessionLocked, loadAllData]);
+
+  // Total mapped cross-sell opportunities across active onboarded clients
+  const activeClientIdSet = new Set(clients.filter((c) => c.status !== 'archived').map((c) => c.id));
+  const funnelCrossSellCount = Object.values(clientFunnels).reduce((sum, funnel) => {
+    if (activeClientIdSet.size > 0 && !activeClientIdSet.has(funnel.clientId)) return sum;
+    return sum + (funnel.selectedServices?.length || 0);
+  }, 0);
 
   // Urgent reminders count (overdue + due in next 7 days, excluding dismissed cycle)
   const urgentRemindersCount = services.filter((s) => {
@@ -348,10 +368,13 @@ function CRMContent() {
           collapsed={sidebarCollapsed}
           onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
           clientsCount={clients.length}
+          funnelCrossSellCount={funnelCrossSellCount}
           servicesCount={services.length}
           invoicesCount={invoices.length}
           urgentRemindersCount={urgentRemindersCount}
           prospectsCount={prospects.filter(p => p.status !== 'closed' && p.status !== 'converted').length}
+          tasksBadgeCount={tasksBadgeCount}
+          tasksHasOverdue={tasksHasOverdue}
           isDemoMode={false}
           mobileOpen={isMobileMenuOpen}
           onCloseMobile={() => setIsMobileMenuOpen(false)}
@@ -391,7 +414,7 @@ function CRMContent() {
 
 
           {/* Clean Initial Client Guidance (Safe & Non-Destructive) */}
-          {!loading && clients.length === 0 && !fetchError && (
+          {!loading && clients.length === 0 && !fetchError && activeModule !== 'tasks' && (
             <div className="mb-6 p-4 sm:p-5 bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="flex items-start gap-3">
                 <div className="p-2.5 rounded-lg bg-[#EFF6FF] dark:bg-blue-950/60 text-[#2563EB] dark:text-blue-400 shrink-0">
@@ -471,6 +494,14 @@ function CRMContent() {
               prefillProspect={convertProspectTarget}
               onProspectConverted={handleProspectConverted}
               companySettings={companySettings}
+            />
+          )}
+
+          {activeModule === 'client-funnel' && (
+            <ClientFunnelModule
+              clients={clients}
+              services={services}
+              onFunnelsChange={setClientFunnels}
             />
           )}
 
@@ -574,6 +605,8 @@ function CRMContent() {
 
 
 
+          {activeModule === 'tasks' && <TaskManagerModule />}
+
           {activeModule === 'proposal-generator' && <ProposalGeneratorModule />}
 
           {(activeModule === 'settings' || activeModule === 'message-templates') && (
@@ -673,7 +706,9 @@ export default function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <CRMContent />
+        <TaskManagerProvider>
+          <CRMContent />
+        </TaskManagerProvider>
       </AuthProvider>
     </ThemeProvider>
   );

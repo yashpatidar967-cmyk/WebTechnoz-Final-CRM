@@ -113,10 +113,65 @@ export const getFormattedTodayDate = (): string => {
   return `${day}${getOrdinalSuffix(day)} ${month}, ${year}`;
 };
 
+export type ProposalCurrency = 'INR' | 'USD';
+
+export type PaymentStructureMode = '50_30_20' | '100_upfront' | 'none';
+
+export type TechnologyStackMode = 'wordpress' | 'react' | 'none';
+
+export const PROPOSAL_CURRENCIES: Record<
+  ProposalCurrency,
+  { code: ProposalCurrency; symbol: string; name: string; shortLabel: string; locale: string }
+> = {
+  INR: {
+    code: 'INR',
+    symbol: '₹',
+    name: 'Indian Rupees',
+    shortLabel: 'INR (₹)',
+    locale: 'en-IN',
+  },
+  USD: {
+    code: 'USD',
+    symbol: '$',
+    name: 'US Dollars',
+    shortLabel: 'USD ($)',
+    locale: 'en-US',
+  },
+};
+
 export const formatINR = (amount: number | string): string => {
   const num = Number(amount);
   if (Number.isNaN(num) || num < 0) return '0';
   return num.toLocaleString('en-IN');
+};
+
+export const formatCurrencyNumber = (
+  amount: number | string,
+  currency: ProposalCurrency = 'INR'
+): string => {
+  const num = Number(amount);
+  if (Number.isNaN(num) || num < 0) return '0';
+  const hasFraction = Math.abs(num - Math.trunc(num)) > 0.0001;
+  return num.toLocaleString(PROPOSAL_CURRENCIES[currency].locale, {
+    minimumFractionDigits: hasFraction ? 2 : 0,
+    maximumFractionDigits: hasFraction ? 2 : 0,
+  });
+};
+
+export const formatProposalAmount = (
+  amount: number | string,
+  currency: ProposalCurrency = 'INR',
+  options?: { withSuffix?: boolean; withCode?: boolean }
+): string => {
+  const meta = PROPOSAL_CURRENCIES[currency];
+  const formatted = formatCurrencyNumber(amount, currency);
+  if (currency === 'INR') {
+    if (options?.withCode) return `${meta.symbol}${formatted}/- INR`;
+    if (options?.withSuffix) return `${meta.symbol}${formatted}/-`;
+    return `${meta.symbol}${formatted}`;
+  }
+  if (options?.withCode) return `${meta.symbol}${formatted} USD`;
+  return `${meta.symbol}${formatted}`;
 };
 
 export const WebTechnozLogo: React.FC<{ customLogoUrl?: string | null; className?: string }> = ({

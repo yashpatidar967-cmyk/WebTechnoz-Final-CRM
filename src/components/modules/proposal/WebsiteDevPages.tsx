@@ -5,13 +5,16 @@ import {
   AgencyCredentialsStrip,
   BulletItem,
   CompactPhaseStrip,
+  PaymentStructureMode,
+  ProposalCurrency,
   ProposalTemplateConfig,
   SectionHeading,
   ServicesShowcaseBlock,
   SvgNumberBadge,
   SvgPillBadge,
+  TechnologyStackMode,
   WebTechnozLogo,
-  formatINR,
+  formatProposalAmount,
 } from './proposalShared';
 
 interface DevPagesProps {
@@ -22,6 +25,9 @@ interface DevPagesProps {
   safeCount: number;
   safeBasePrice: number;
   safePrice: number;
+  currency: ProposalCurrency;
+  paymentStructure: PaymentStructureMode;
+  technologyStack: TechnologyStackMode;
   safeDuration: string;
   safeAmcPrice: number;
   safeAmcDuration: string;
@@ -46,6 +52,9 @@ export const WebsiteDevPages: React.FC<DevPagesProps> = ({
   safeCount,
   safeBasePrice,
   safePrice,
+  currency,
+  paymentStructure,
+  technologyStack,
   safeDuration,
   safeAmcPrice,
   safeAmcDuration,
@@ -139,10 +148,13 @@ export const WebsiteDevPages: React.FC<DevPagesProps> = ({
         </div>
         <div className="text-right">
           <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#F7931E] leading-[1.3]">Total Investment</p>
-          <p className="text-[15px] font-extrabold text-[#F7931E] mt-1 leading-[1.3]">₹{formatINR(safePrice)}/- INR</p>
+          <p className="text-[15px] font-extrabold text-[#F7931E] mt-1 leading-[1.3]">
+            {formatProposalAmount(safePrice, currency, { withCode: true })}
+          </p>
           {hasDomainOrHosting && (
             <p className="text-[10.5px] text-gray-300 mt-0.5 leading-[1.3]">
-              ₹{formatINR(safeBasePrice)} Service + ₹{formatINR(safeDomainHostingCost)} {domainHostingLabel}
+              {formatProposalAmount(safeBasePrice, currency)} Service + {formatProposalAmount(safeDomainHostingCost, currency)}{' '}
+              {domainHostingLabel}
             </p>
           )}
         </div>
@@ -303,30 +315,34 @@ export const WebsiteDevPages: React.FC<DevPagesProps> = ({
           {hasDomainOrHosting && (
             <div className="flex flex-wrap items-center gap-2 mt-2 text-[11.5px] font-semibold">
               <span className="px-2.5 py-0.5 rounded-md bg-white/10 text-gray-100 border border-white/10">
-                Website Development: ₹{formatINR(safeBasePrice)}/-
+                Website Development: {formatProposalAmount(safeBasePrice, currency, { withSuffix: true })}
               </span>
               <span className="text-[#F7931E] font-bold">+</span>
               {includeDomain && (
                 <span className="px-2.5 py-0.5 rounded-md bg-[#F7931E]/20 text-[#F7931E] border border-[#F7931E]/30">
-                  Domain (1 Yr): ₹{formatINR(safeDomainCost)}/-
+                  Domain (1 Yr): {formatProposalAmount(safeDomainCost, currency, { withSuffix: true })}
                 </span>
               )}
               {includeDomain && includeHosting && <span className="text-[#F7931E] font-bold">+</span>}
               {includeHosting && (
                 <span className="px-2.5 py-0.5 rounded-md bg-[#F7931E]/20 text-[#F7931E] border border-[#F7931E]/30">
-                  Hosting (1 Yr): ₹{formatINR(safeHostingCost)}/-
+                  Hosting (1 Yr): {formatProposalAmount(safeHostingCost, currency, { withSuffix: true })}
                 </span>
               )}
             </div>
           )}
         </div>
         <div className="text-right shrink-0">
-          <p className="text-[21px] font-extrabold text-[#F7931E] leading-[1.2]">₹{formatINR(safePrice)}/-</p>
+          <p className="text-[21px] font-extrabold text-[#F7931E] leading-[1.2]">
+            {formatProposalAmount(safePrice, currency, { withSuffix: true })}
+          </p>
           <p className="text-[11px] text-gray-300 mt-0.5">
             {includeGst
-              ? `+ ₹${formatINR(gstAmount)} GST = ₹${formatINR(totalWithGst)}/-`
+              ? `+ ${formatProposalAmount(gstAmount, currency)} GST = ${formatProposalAmount(totalWithGst, currency, { withSuffix: true })}`
               : hasDomainOrHosting
-              ? `₹${formatINR(safeBasePrice)} + ₹${formatINR(safeDomainHostingCost)} (${domainHostingLabel})`
+              ? `${formatProposalAmount(safeBasePrice, currency)} + ${formatProposalAmount(safeDomainHostingCost, currency)} (${domainHostingLabel})`
+              : currency === 'USD'
+              ? 'Complete Package Cost (USD)'
               : 'Complete Package Cost'}
           </p>
         </div>
@@ -420,7 +436,13 @@ export const WebsiteDevPages: React.FC<DevPagesProps> = ({
         <SectionHeading
           number="6"
           title="Website Development Investment & Timeline"
-          subtitle={`Transparent turnkey pricing with milestone-based payment structure and ${safeDuration} delivery.`}
+          subtitle={
+            paymentStructure === '50_30_20'
+              ? `Transparent turnkey pricing with milestone-based payment structure and ${safeDuration} delivery.`
+              : paymentStructure === '100_upfront'
+              ? `Transparent turnkey pricing with 100% upfront payment and ${safeDuration} delivery.`
+              : `Transparent turnkey pricing with all-inclusive deliverables and ${safeDuration} delivery.`
+          }
         />
 
         <div className="overflow-hidden rounded-xl border border-[#E5E7EB] mt-3 shadow-xs">
@@ -435,15 +457,19 @@ export const WebsiteDevPages: React.FC<DevPagesProps> = ({
               <tr className="bg-white">
                 <td className="py-3 px-6 font-semibold text-[#374151]">Total Website Development Cost</td>
                 <td className="py-3 px-6">
-                  <span className="text-[19px] font-extrabold text-[#F7931E]">₹{formatINR(safePrice)}/- INR</span>
+                  <span className="text-[19px] font-extrabold text-[#F7931E]">
+                    {formatProposalAmount(safePrice, currency, { withCode: true })}
+                  </span>
                   {hasDomainOrHosting && safeDomainHostingCost > 0 && (
                     <span className="text-[12px] text-[#4B5563] font-medium ml-2">
-                      (Base ₹{formatINR(safeBasePrice)} + ₹{formatINR(safeDomainHostingCost)} {domainHostingLabel})
+                      (Base {formatProposalAmount(safeBasePrice, currency)} +{' '}
+                      {formatProposalAmount(safeDomainHostingCost, currency)} {domainHostingLabel})
                     </span>
                   )}
                   {includeGst && (
                     <span className="text-[12px] text-[#6B7280] font-medium ml-2">
-                      (+ ₹{formatINR(gstAmount)} GST = ₹{formatINR(totalWithGst)}/-)
+                      (+ {formatProposalAmount(gstAmount, currency)} GST ={' '}
+                      {formatProposalAmount(totalWithGst, currency, { withSuffix: true })})
                     </span>
                   )}
                 </td>
@@ -452,9 +478,9 @@ export const WebsiteDevPages: React.FC<DevPagesProps> = ({
                 <tr className="bg-[#F8F9FA]">
                   <td className="py-3 px-6 font-semibold text-[#374151]">Cost Breakdown (Service + {domainHostingLabel})</td>
                   <td className="py-3 px-6 font-bold text-[#111111]">
-                    Website Dev: ₹{formatINR(safeBasePrice)}/-
-                    {includeDomain ? ` + Domain (1 Yr): ₹${formatINR(safeDomainCost)}/-` : ''}
-                    {includeHosting ? ` + Hosting (1 Yr): ₹${formatINR(safeHostingCost)}/-` : ''}
+                    Website Dev: {formatProposalAmount(safeBasePrice, currency, { withSuffix: true })}
+                    {includeDomain ? ` + Domain (1 Yr): ${formatProposalAmount(safeDomainCost, currency, { withSuffix: true })}` : ''}
+                    {includeHosting ? ` + Hosting (1 Yr): ${formatProposalAmount(safeHostingCost, currency, { withSuffix: true })}` : ''}
                   </td>
                 </tr>
               )}
@@ -462,7 +488,8 @@ export const WebsiteDevPages: React.FC<DevPagesProps> = ({
                 <tr className="bg-[#F8F9FA]">
                   <td className="py-3 px-6 font-semibold text-[#374151]">Web Hosting Server (1 Year)</td>
                   <td className="py-3 px-6 font-bold text-[#111111]">
-                    Complimentary Web Hosting for 1 Year <span className="text-[#16A34A]">(FREE — ₹0)</span>
+                    Complimentary Web Hosting for 1 Year{' '}
+                    <span className="text-[#16A34A]">(FREE — {formatProposalAmount(0, currency)})</span>
                   </td>
                 </tr>
               )}
@@ -474,14 +501,30 @@ export const WebsiteDevPages: React.FC<DevPagesProps> = ({
                 <td className="py-3 px-6 font-semibold text-[#374151]">Project Duration</td>
                 <td className="py-3 px-6 font-bold text-[#111111]">{safeDuration}</td>
               </tr>
-              <tr className={hasDomainOrHosting || showComplimentaryHosting ? 'bg-white' : 'bg-[#F8F9FA]'}>
-                <td className="py-3 px-6 font-semibold text-[#374151]">Website Language &amp; Technology</td>
-                <td className="py-3 px-6 font-semibold text-[#111111]">HTML5, CSS3, JavaScript &amp; PHP (WordPress CMS)</td>
-              </tr>
-              <tr className={hasDomainOrHosting || showComplimentaryHosting ? 'bg-[#F8F9FA]' : 'bg-white'}>
+              {technologyStack !== 'none' && (
+                <tr className={hasDomainOrHosting || showComplimentaryHosting ? 'bg-white' : 'bg-[#F8F9FA]'}>
+                  <td className="py-3 px-6 font-semibold text-[#374151]">Website Language &amp; Technology</td>
+                  <td className="py-3 px-6 font-semibold text-[#111111]">
+                    {technologyStack === 'react'
+                      ? 'React.js, TypeScript, HTML5, CSS3 & Modern JavaScript'
+                      : 'HTML5, CSS3, JavaScript & PHP (WordPress CMS)'}
+                  </td>
+                </tr>
+              )}
+              <tr
+                className={
+                  technologyStack !== 'none'
+                    ? hasDomainOrHosting || showComplimentaryHosting
+                      ? 'bg-[#F8F9FA]'
+                      : 'bg-white'
+                    : hasDomainOrHosting || showComplimentaryHosting
+                    ? 'bg-white'
+                    : 'bg-[#F8F9FA]'
+                }
+              >
                 <td className="py-3 px-6 font-semibold text-[#374151]">Post-Launch Maintenance &amp; AMC</td>
                 <td className="py-3 px-6 font-semibold text-[#111111]">
-                  {safeAmcDuration} Support Included (Renewal AMC: ₹{formatINR(safeAmcPrice)}/- per {safeAmcDuration})
+                  {safeAmcDuration} Support Included (Renewal AMC: {formatProposalAmount(safeAmcPrice, currency, { withSuffix: true })} per {safeAmcDuration})
                 </td>
               </tr>
             </tbody>
@@ -490,31 +533,54 @@ export const WebsiteDevPages: React.FC<DevPagesProps> = ({
       </div>
 
       <div className="pt-3 border-t border-[#E5E7EB]">
-        <SectionHeading number="7" title="Payment Structure & Remittance Details" />
+        <SectionHeading
+          number="7"
+          title={paymentStructure === 'none' ? 'Remittance Details' : 'Payment Structure & Remittance Details'}
+        />
 
-        <div className="grid grid-cols-3 gap-3.5 mt-3">
-          <div className="px-4 py-3 rounded-xl bg-[#111111] text-white">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#F7931E]">Milestone 01</span>
-            <p className="text-[16.5px] font-extrabold mt-0.5">50% Advance</p>
-            <p className="text-[11.5px] text-gray-300 mt-1 leading-[1.45]">
-              Payable upon proposal approval to initiate design &amp; development.
-            </p>
+        {paymentStructure === '50_30_20' && (
+          <div className="grid grid-cols-3 gap-3.5 mt-3">
+            <div className="px-4 py-3 rounded-xl bg-[#111111] text-white">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#F7931E]">Milestone 01</span>
+              <p className="text-[16.5px] font-extrabold mt-0.5">50% Advance</p>
+              <p className="text-[11.5px] text-gray-300 mt-1 leading-[1.45]">
+                Payable upon proposal approval to initiate design &amp; development.
+              </p>
+            </div>
+            <div className="px-4 py-3 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB]">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#F7931E]">Milestone 02</span>
+              <p className="text-[16.5px] font-extrabold text-[#111111] mt-0.5">30% First Draft</p>
+              <p className="text-[11.5px] text-[#4B5563] mt-1 leading-[1.45]">
+                Payable after delivery &amp; review of the first website draft.
+              </p>
+            </div>
+            <div className="px-4 py-3 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB]">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#F7931E]">Milestone 03</span>
+              <p className="text-[16.5px] font-extrabold text-[#111111] mt-0.5">20% Completion</p>
+              <p className="text-[11.5px] text-[#4B5563] mt-1 leading-[1.45]">
+                Payable post completion of remaining development work prior to handover.
+              </p>
+            </div>
           </div>
-          <div className="px-4 py-3 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB]">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#F7931E]">Milestone 02</span>
-            <p className="text-[16.5px] font-extrabold text-[#111111] mt-0.5">30% First Draft</p>
-            <p className="text-[11.5px] text-[#4B5563] mt-1 leading-[1.45]">
-              Payable after delivery &amp; review of the first website draft.
-            </p>
+        )}
+
+        {paymentStructure === '100_upfront' && (
+          <div className="mt-3 px-5 py-3.5 rounded-xl bg-[#111111] text-white border-l-4 border-[#F7931E] flex items-center justify-between gap-4">
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#F7931E]">Single Payment Term</span>
+              <p className="text-[16.5px] font-extrabold mt-0.5">100% Upfront Payment</p>
+              <p className="text-[11.5px] text-gray-300 mt-1 leading-[1.45]">
+                Full project investment payable upon proposal approval to initiate design, development, and end-to-end delivery.
+              </p>
+            </div>
+            <div className="text-right shrink-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Amount Due</p>
+              <p className="text-[17px] font-extrabold text-[#F7931E] mt-0.5">
+                {formatProposalAmount(includeGst ? totalWithGst : safePrice, currency, { withCode: true })}
+              </p>
+            </div>
           </div>
-          <div className="px-4 py-3 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB]">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#F7931E]">Milestone 03</span>
-            <p className="text-[16.5px] font-extrabold text-[#111111] mt-0.5">20% Completion</p>
-            <p className="text-[11.5px] text-[#4B5563] mt-1 leading-[1.45]">
-              Payable post completion of remaining development work prior to handover.
-            </p>
-          </div>
-        </div>
+        )}
 
         <div className="grid grid-cols-2 gap-4 mt-3.5">
           <div className="px-5 py-3.5 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB]">
@@ -565,13 +631,26 @@ export const WebsiteDevPages: React.FC<DevPagesProps> = ({
             <span className="font-semibold text-[#111111]">Credential &amp; Asset Handover:</span> Website admin dashboard login credentials, source code, and database will be surrendered immediately upon completion of final payments.
           </BulletItem>
           <BulletItem>
-            <span className="font-semibold text-[#111111]">Annual Maintenance Charges (AMC):</span> Applicable after the complimentary first {safeAmcDuration} from the onboarding date at <span className="font-bold text-[#111111]">₹{formatINR(safeAmcPrice)}/- INR per {safeAmcDuration}</span>.
+            <span className="font-semibold text-[#111111]">Annual Maintenance Charges (AMC):</span> Applicable after the complimentary first {safeAmcDuration} from the onboarding date at{' '}
+            <span className="font-bold text-[#111111]">
+              {formatProposalAmount(safeAmcPrice, currency, { withCode: true })} per {safeAmcDuration}
+            </span>
+            .
           </BulletItem>
           <BulletItem>
-            <span className="font-semibold text-[#111111]">Scope of Annual Maintenance (AMC):</span> Includes weekly backups, plugin updates, theme updates, PHP version updates, database optimization, regular security patches, and SSL certificate renewal to keep your website secure and running 24×7.
+            <span className="font-semibold text-[#111111]">Scope of Annual Maintenance (AMC):</span>{' '}
+            {technologyStack === 'react'
+              ? 'Includes weekly backups, dependency & package updates, build & performance monitoring, server optimization, regular security patches, and SSL certificate renewal to keep your website secure and running 24×7.'
+              : technologyStack === 'none'
+              ? 'Includes weekly backups, core software & platform updates, performance & database optimization, regular security patches, and SSL certificate renewal to keep your website secure and running 24×7.'
+              : 'Includes weekly backups, plugin updates, theme updates, PHP version updates, database optimization, regular security patches, and SSL certificate renewal to keep your website secure and running 24×7.'}
           </BulletItem>
           <BulletItem>
-            <span className="font-semibold text-[#111111]">Additional Web Pages:</span> Cost per additional web page beyond the {safeCount}-page scope is <span className="font-bold text-[#111111]">₹999/- to ₹1,999/-</span> depending on the length and design complexity of the page.
+            <span className="font-semibold text-[#111111]">Additional Web Pages:</span> Cost per additional web page beyond the {safeCount}-page scope is{' '}
+            <span className="font-bold text-[#111111]">
+              {currency === 'USD' ? '$25 to $50 USD' : '₹999/- to ₹1,999/-'}
+            </span>{' '}
+            depending on the length and design complexity of the page.
           </BulletItem>
           <BulletItem>
             <span className="font-semibold text-[#111111]">Custom Scope Expansion:</span> If additional custom modules or third-party integrations are requested beyond the features listed in this quotation, pricing will be revised mutually accordingly.

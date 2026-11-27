@@ -6,13 +6,16 @@ import {
   BulletItem,
   CompactPhaseStrip,
   OutcomeBanner,
+  PaymentStructureMode,
+  ProposalCurrency,
   ProposalTemplateConfig,
   SectionHeading,
   ServicesShowcaseBlock,
   SvgNumberBadge,
   SvgPillBadge,
+  TechnologyStackMode,
   WebTechnozLogo,
-  formatINR,
+  formatProposalAmount,
 } from './proposalShared';
 
 interface EcommerceDevPagesProps {
@@ -22,6 +25,9 @@ interface EcommerceDevPagesProps {
   customLogoUrl: string | null;
   safeBasePrice: number;
   safePrice: number;
+  currency: ProposalCurrency;
+  paymentStructure: PaymentStructureMode;
+  technologyStack: TechnologyStackMode;
   safeDuration: string;
   safeAmcPrice: number;
   safeAmcDuration: string;
@@ -45,6 +51,9 @@ export const EcommerceDevPages: React.FC<EcommerceDevPagesProps> = ({
   customLogoUrl,
   safeBasePrice,
   safePrice,
+  currency,
+  paymentStructure,
+  technologyStack,
   safeDuration,
   safeAmcPrice,
   safeAmcDuration,
@@ -125,7 +134,13 @@ export const EcommerceDevPages: React.FC<EcommerceDevPagesProps> = ({
       <div className="px-6 py-4 rounded-xl bg-[#111111] text-white grid grid-cols-3 gap-4 border-l-4 border-[#F7931E]">
         <div>
           <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#F7931E] leading-[1.3]">Storefront Platform</p>
-          <p className="text-[15px] font-extrabold mt-1 leading-[1.3]">Custom WooCommerce</p>
+          <p className="text-[15px] font-extrabold mt-1 leading-[1.3]">
+            {technologyStack === 'react'
+              ? 'Custom React Store'
+              : technologyStack === 'none'
+              ? 'Custom Online Store'
+              : 'Custom WooCommerce'}
+          </p>
         </div>
         <div>
           <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#F7931E] leading-[1.3]">Project Duration</p>
@@ -133,10 +148,13 @@ export const EcommerceDevPages: React.FC<EcommerceDevPagesProps> = ({
         </div>
         <div className="text-right">
           <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#F7931E] leading-[1.3]">Total Investment</p>
-          <p className="text-[15px] font-extrabold text-[#F7931E] mt-1 leading-[1.3]">₹{formatINR(safePrice)}/- INR</p>
+          <p className="text-[15px] font-extrabold text-[#F7931E] mt-1 leading-[1.3]">
+            {formatProposalAmount(safePrice, currency, { withCode: true })}
+          </p>
           {hasDomainOrHosting && (
             <p className="text-[10.5px] text-gray-300 mt-0.5 leading-[1.3]">
-              ₹{formatINR(safeBasePrice)} Store + ₹{formatINR(safeDomainHostingCost)} {domainHostingLabel}
+              {formatProposalAmount(safeBasePrice, currency)} Store + {formatProposalAmount(safeDomainHostingCost, currency)}{' '}
+              {domainHostingLabel}
             </p>
           )}
         </div>
@@ -207,7 +225,16 @@ export const EcommerceDevPages: React.FC<EcommerceDevPagesProps> = ({
           { num: '04', title: 'Trained & Qualified Team', desc: 'Experienced UI/UX designers and eCommerce developers who craft your brand vision into a high-converting online store.' },
           { num: '05', title: 'Dedicated Technical Support', desc: 'Our responsive engineering team is always ready to assist your store operations on top priority.' },
           { num: '06', title: 'On-Time Delivery', desc: `Milestone-driven execution (${safeDuration}) ensuring predictable UI draft approvals and timely store launch.` },
-          { num: '07', title: 'Value For Money', desc: 'Full-featured WooCommerce storefront, payment gateways, shipping rules, and 30–50 product uploads at an accessible price.' },
+          {
+            num: '07',
+            title: 'Value For Money',
+            desc:
+              technologyStack === 'react'
+                ? 'Full-featured React eCommerce storefront, payment gateways, shipping rules, and 30–50 product uploads at an accessible price.'
+                : technologyStack === 'none'
+                ? 'Full-featured custom eCommerce storefront, payment gateways, shipping rules, and 30–50 product uploads at an accessible price.'
+                : 'Full-featured WooCommerce storefront, payment gateways, shipping rules, and 30–50 product uploads at an accessible price.',
+          },
           { num: '08', title: '100% Customer Satisfaction', desc: 'Collaborative design sign-off at every milestone—your complete satisfaction is our top-most priority.' },
         ].map((item) => (
           <div key={item.num} className="px-5 py-3.5 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB] flex flex-col gap-1.5">
@@ -399,7 +426,12 @@ export const EcommerceDevPages: React.FC<EcommerceDevPagesProps> = ({
         </p>
         <ul className="space-y-3">
           <BulletItem>
-            <span className="font-semibold text-[#111111]">No-Code Store Administration:</span> Intuitive WooCommerce Shop Manager dashboard to manage products, orders, customers, and coupons without technical knowledge.
+            <span className="font-semibold text-[#111111]">No-Code Store Administration:</span>{' '}
+            {technologyStack === 'react'
+              ? 'Intuitive custom Admin & Store Manager dashboard to manage products, orders, customers, and coupons without technical knowledge.'
+              : technologyStack === 'none'
+              ? 'Intuitive Store Manager dashboard to manage products, orders, customers, and coupons without technical knowledge.'
+              : 'Intuitive WooCommerce Shop Manager dashboard to manage products, orders, customers, and coupons without technical knowledge.'}
           </BulletItem>
           <BulletItem>
             <span className="font-semibold text-[#111111]">Catalog, Pricing &amp; Stock Management:</span> Add/edit/delete products, upload product galleries, manage regular &amp; sale pricing, and track real-time stock quantities and out-of-stock alerts.
@@ -568,8 +600,18 @@ export const EcommerceDevPages: React.FC<EcommerceDevPagesProps> = ({
       <div>
         <SectionHeading
           number="9"
-          title="eCommerce Investment, Duration & Payment Structure"
-          subtitle={`Transparent turnkey pricing with milestone-based payment structure and ${safeDuration} delivery.`}
+          title={
+            paymentStructure === 'none'
+              ? 'eCommerce Investment & Duration'
+              : 'eCommerce Investment, Duration & Payment Structure'
+          }
+          subtitle={
+            paymentStructure === '50_30_20'
+              ? `Transparent turnkey pricing with milestone-based payment structure and ${safeDuration} delivery.`
+              : paymentStructure === '100_upfront'
+              ? `Transparent turnkey pricing with 100% upfront payment and ${safeDuration} delivery.`
+              : `Transparent turnkey pricing with complete storefront deliverables and ${safeDuration} delivery.`
+          }
         />
 
         <div className="overflow-hidden rounded-xl border border-[#E5E7EB] mt-3 shadow-xs">
@@ -584,15 +626,19 @@ export const EcommerceDevPages: React.FC<EcommerceDevPagesProps> = ({
               <tr className="bg-white">
                 <td className="py-3 px-5 font-semibold text-[#374151]">Total eCommerce Development Cost</td>
                 <td className="py-3 px-5">
-                  <span className="text-[19px] font-extrabold text-[#F7931E]">₹{formatINR(safePrice)}/- INR</span>
+                  <span className="text-[19px] font-extrabold text-[#F7931E]">
+                    {formatProposalAmount(safePrice, currency, { withCode: true })}
+                  </span>
                   {hasDomainOrHosting && safeDomainHostingCost > 0 && (
                     <span className="text-[12px] text-[#4B5563] font-medium ml-2">
-                      (Base ₹{formatINR(safeBasePrice)} + ₹{formatINR(safeDomainHostingCost)} {domainHostingLabel})
+                      (Base {formatProposalAmount(safeBasePrice, currency)} +{' '}
+                      {formatProposalAmount(safeDomainHostingCost, currency)} {domainHostingLabel})
                     </span>
                   )}
                   {includeGst && (
                     <span className="text-[12px] text-[#6B7280] font-medium ml-2">
-                      (+ ₹{formatINR(gstAmount)} GST = ₹{formatINR(totalWithGst)}/-)
+                      (+ {formatProposalAmount(gstAmount, currency)} GST ={' '}
+                      {formatProposalAmount(totalWithGst, currency, { withSuffix: true })})
                     </span>
                   )}
                 </td>
@@ -601,9 +647,9 @@ export const EcommerceDevPages: React.FC<EcommerceDevPagesProps> = ({
                 <tr className="bg-[#F8F9FA]">
                   <td className="py-3 px-5 font-semibold text-[#374151]">Cost Breakdown (Store + {domainHostingLabel})</td>
                   <td className="py-3 px-5 font-bold text-[#111111]">
-                    Store Dev: ₹{formatINR(safeBasePrice)}/-
-                    {includeDomain ? ` + Domain (1 Yr): ₹${formatINR(safeDomainCost)}/-` : ''}
-                    {includeHosting ? ` + Hosting (1 Yr): ₹${formatINR(safeHostingCost)}/-` : ''}
+                    Store Dev: {formatProposalAmount(safeBasePrice, currency, { withSuffix: true })}
+                    {includeDomain ? ` + Domain (1 Yr): ${formatProposalAmount(safeDomainCost, currency, { withSuffix: true })}` : ''}
+                    {includeHosting ? ` + Hosting (1 Yr): ${formatProposalAmount(safeHostingCost, currency, { withSuffix: true })}` : ''}
                   </td>
                 </tr>
               )}
@@ -611,7 +657,8 @@ export const EcommerceDevPages: React.FC<EcommerceDevPagesProps> = ({
                 <tr className="bg-[#F8F9FA]">
                   <td className="py-3 px-5 font-semibold text-[#374151]">Web Hosting Server (1 Year)</td>
                   <td className="py-3 px-5 font-bold text-[#111111]">
-                    Complimentary Web Hosting for 1 Year <span className="text-[#16A34A]">(FREE — ₹0)</span>
+                    Complimentary Web Hosting for 1 Year{' '}
+                    <span className="text-[#16A34A]">(FREE — {formatProposalAmount(0, currency)})</span>
                   </td>
                 </tr>
               )}
@@ -621,14 +668,30 @@ export const EcommerceDevPages: React.FC<EcommerceDevPagesProps> = ({
                   {safeDuration} <span className="font-normal text-[#4B5563]">(UI Design Draft + Complete Store Development)</span>
                 </td>
               </tr>
-              <tr className={hasDomainOrHosting || showComplimentaryHosting ? 'bg-[#F8F9FA]' : 'bg-white'}>
-                <td className="py-3 px-5 font-semibold text-[#374151]">Technology &amp; Platform</td>
-                <td className="py-3 px-5 font-semibold text-[#111111]">WooCommerce (WordPress, PHP, HTML5, CSS3, JavaScript)</td>
-              </tr>
-              <tr className={hasDomainOrHosting || showComplimentaryHosting ? 'bg-white' : 'bg-[#F8F9FA]'}>
+              {technologyStack !== 'none' && (
+                <tr className={hasDomainOrHosting || showComplimentaryHosting ? 'bg-[#F8F9FA]' : 'bg-white'}>
+                  <td className="py-3 px-5 font-semibold text-[#374151]">Technology &amp; Platform</td>
+                  <td className="py-3 px-5 font-semibold text-[#111111]">
+                    {technologyStack === 'react'
+                      ? 'React.js, TypeScript, HTML5, CSS3 & Modern JavaScript'
+                      : 'WooCommerce (WordPress, PHP, HTML5, CSS3, JavaScript)'}
+                  </td>
+                </tr>
+              )}
+              <tr
+                className={
+                  technologyStack !== 'none'
+                    ? hasDomainOrHosting || showComplimentaryHosting
+                      ? 'bg-white'
+                      : 'bg-[#F8F9FA]'
+                    : hasDomainOrHosting || showComplimentaryHosting
+                    ? 'bg-[#F8F9FA]'
+                    : 'bg-white'
+                }
+              >
                 <td className="py-3 px-5 font-semibold text-[#374151]">Annual Maintenance (AMC)</td>
                 <td className="py-3 px-5 font-semibold text-[#111111]">
-                  ₹{formatINR(safeAmcPrice)}/- INR per {safeAmcDuration} (Post initial support period)
+                  {formatProposalAmount(safeAmcPrice, currency, { withCode: true })} per {safeAmcDuration} (Post initial support period)
                 </td>
               </tr>
             </tbody>
@@ -637,25 +700,54 @@ export const EcommerceDevPages: React.FC<EcommerceDevPagesProps> = ({
       </div>
 
       <div className="pt-3 border-t border-[#E5E7EB]">
-        <SectionHeading number="10" title="Payment Milestones & Remittance Details" />
+        <SectionHeading
+          number="10"
+          title={
+            paymentStructure === '50_30_20'
+              ? 'Payment Milestones & Remittance Details'
+              : paymentStructure === '100_upfront'
+              ? 'Payment Structure & Remittance Details'
+              : 'Remittance Details'
+          }
+        />
 
-        <div className="grid grid-cols-3 gap-3.5 mt-3">
-          <div className="px-4 py-3.5 rounded-xl bg-[#111111] text-white">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#F7931E]">Stage 01</span>
-            <p className="text-[16.5px] font-extrabold mt-0.5">50% Advance</p>
-            <p className="text-[11.5px] text-gray-300 mt-1 leading-[1.45]">To initiate UI/UX design &amp; storefront architecture.</p>
+        {paymentStructure === '50_30_20' && (
+          <div className="grid grid-cols-3 gap-3.5 mt-3">
+            <div className="px-4 py-3.5 rounded-xl bg-[#111111] text-white">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#F7931E]">Stage 01</span>
+              <p className="text-[16.5px] font-extrabold mt-0.5">50% Advance</p>
+              <p className="text-[11.5px] text-gray-300 mt-1 leading-[1.45]">To initiate UI/UX design &amp; storefront architecture.</p>
+            </div>
+            <div className="px-4 py-3.5 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB]">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#F7931E]">Stage 02</span>
+              <p className="text-[16.5px] font-extrabold text-[#111111] mt-0.5">30% UI Approval</p>
+              <p className="text-[11.5px] text-[#4B5563] mt-1 leading-[1.45]">Upon approval of the first UI design draft.</p>
+            </div>
+            <div className="px-4 py-3.5 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB]">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#F7931E]">Stage 03</span>
+              <p className="text-[16.5px] font-extrabold text-[#111111] mt-0.5">20% Completion</p>
+              <p className="text-[11.5px] text-[#4B5563] mt-1 leading-[1.45]">Post completion of eCommerce development prior to launch.</p>
+            </div>
           </div>
-          <div className="px-4 py-3.5 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB]">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#F7931E]">Stage 02</span>
-            <p className="text-[16.5px] font-extrabold text-[#111111] mt-0.5">30% UI Approval</p>
-            <p className="text-[11.5px] text-[#4B5563] mt-1 leading-[1.45]">Upon approval of the first UI design draft.</p>
+        )}
+
+        {paymentStructure === '100_upfront' && (
+          <div className="mt-3 px-5 py-3.5 rounded-xl bg-[#111111] text-white border-l-4 border-[#F7931E] flex items-center justify-between gap-4">
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#F7931E]">Single Payment Term</span>
+              <p className="text-[16.5px] font-extrabold mt-0.5">100% Upfront Payment</p>
+              <p className="text-[11.5px] text-gray-300 mt-1 leading-[1.45]">
+                Full project investment payable upon proposal approval to initiate UI/UX design, storefront development, and launch.
+              </p>
+            </div>
+            <div className="text-right shrink-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Amount Due</p>
+              <p className="text-[17px] font-extrabold text-[#F7931E] mt-0.5">
+                {formatProposalAmount(includeGst ? totalWithGst : safePrice, currency, { withCode: true })}
+              </p>
+            </div>
           </div>
-          <div className="px-4 py-3.5 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB]">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#F7931E]">Stage 03</span>
-            <p className="text-[16.5px] font-extrabold text-[#111111] mt-0.5">20% Completion</p>
-            <p className="text-[11.5px] text-[#4B5563] mt-1 leading-[1.45]">Post completion of eCommerce development prior to launch.</p>
-          </div>
-        </div>
+        )}
 
         <div className="grid grid-cols-2 gap-4 mt-3.5">
           <div className="px-5 py-3.5 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB]">
@@ -706,7 +798,15 @@ export const EcommerceDevPages: React.FC<EcommerceDevPagesProps> = ({
             <span className="font-semibold text-[#111111]">Full Ownership &amp; Credential Handover:</span> Website Admin Dashboard credentials, source code, database, and all passwords will be surrendered immediately upon completion of final payments.
           </BulletItem>
           <BulletItem>
-            <span className="font-semibold text-[#111111]">Annual Maintenance Charges (AMC):</span> Store maintenance &amp; technical support renewal is available at <span className="font-bold text-[#111111]">₹{formatINR(safeAmcPrice)}/- INR per {safeAmcDuration}</span> (covering security patches, backups, plugin/theme updates, and SSL renewal).
+            <span className="font-semibold text-[#111111]">Annual Maintenance Charges (AMC):</span> Store maintenance &amp; technical support renewal is available at{' '}
+            <span className="font-bold text-[#111111]">
+              {formatProposalAmount(safeAmcPrice, currency, { withCode: true })} per {safeAmcDuration}
+            </span>{' '}
+            {technologyStack === 'react'
+              ? '(covering security patches, backups, package/dependency updates, and SSL renewal).'
+              : technologyStack === 'none'
+              ? '(covering security patches, backups, core software updates, and SSL renewal).'
+              : '(covering security patches, backups, plugin/theme updates, and SSL renewal).'}
           </BulletItem>
           <BulletItem>
             <span className="font-semibold text-[#111111]">Additional Custom Requirements:</span> If additional custom modules, third-party paid plugins, or extra features are requested beyond the scope listed in this proposal, the project price will be updated mutually accordingly.

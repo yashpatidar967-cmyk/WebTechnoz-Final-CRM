@@ -14,9 +14,6 @@ import {
   AlertTriangle,
   RefreshCw,
   MessageSquare,
-  Sun,
-  Moon,
-  Palette,
   FileJson,
   Upload,
   HardDrive,
@@ -28,8 +25,6 @@ import { CompanySettings, ServiceCategory, BillingFrequency, Client, ClientServi
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
-import { ThemeToggle } from '../ui/ThemeToggle';
-import { DesignStyleSwitcher } from '../ui/DesignStyleSwitcher';
 import {
   updateCompanySettings,
   addServiceCategory,
@@ -445,32 +440,6 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         <div className="p-3.5 sm:p-6">
           {activeTab === 'company' && (
             <form onSubmit={handleSaveSettings} className="max-w-3xl space-y-4 text-sm sm:text-xs">
-              {/* Interface Theme, Dark Mode & Design System Preference */}
-              <div className="p-4 sm:p-5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#1E293B]/70 space-y-4 mb-5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-[#2563EB] dark:text-blue-400 shrink-0">
-                      <Palette className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h4 className="font-semibold text-sm text-[#0F172A] dark:text-[#F8FAFC] flex items-center gap-2">
-                        Interface Theme & Design System
-                      </h4>
-                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-                        Switch between Light/Dark mode and transform the entire CRM across Classic, Glassmorphism, Neumorphism, and Bento Grid.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                    <ThemeToggle showLabel />
-                  </div>
-                </div>
-
-                <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155]">
-                  <DesignStyleSwitcher variant="panel" />
-                </div>
-              </div>
-
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-semibold text-[#0F172A] dark:text-[#F8FAFC] mb-1">Agency Name *</label>

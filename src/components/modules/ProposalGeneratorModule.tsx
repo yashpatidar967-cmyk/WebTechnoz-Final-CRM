@@ -8,6 +8,7 @@ import {
   Building2,
   Hash,
   IndianRupee,
+  DollarSign,
   Calendar,
   Upload,
   ZoomIn,
@@ -17,11 +18,17 @@ import {
   Clock,
   Globe,
   ShieldCheck,
+  CreditCard,
+  Code2,
 } from 'lucide-react';
 import {
+  PROPOSAL_CURRENCIES,
   PROPOSAL_TEMPLATES,
+  PaymentStructureMode,
+  ProposalCurrency,
   ProposalTemplateId,
-  formatINR,
+  TechnologyStackMode,
+  formatProposalAmount,
   getFormattedTodayDate,
   WebTechnozLogo,
 } from './proposal/proposalShared';
@@ -154,6 +161,9 @@ export const ProposalGeneratorModule: React.FC = () => {
   const [clientName, setClientName] = useState<string>('HF Group of Industries');
   const [keywordCount, setKeywordCount] = useState<number | string>(10);
   const [monthlyPrice, setMonthlyPrice] = useState<number | string>(10000);
+  const [currency, setCurrency] = useState<ProposalCurrency>('INR');
+  const [paymentStructure, setPaymentStructure] = useState<PaymentStructureMode>('50_30_20');
+  const [technologyStack, setTechnologyStack] = useState<TechnologyStackMode>('wordpress');
   const [projectDuration, setProjectDuration] = useState<string>('7–10 Working Days');
   const [proposalDate, setProposalDate] = useState<string>(() => getFormattedTodayDate());
   const [includeGst, setIncludeGst] = useState<boolean>(false);
@@ -317,8 +327,16 @@ export const ProposalGeneratorModule: React.FC = () => {
   const safeAmcPrice = Math.max(0, Number(amcPrice) || 0);
   const safeAmcDuration = (amcDuration || '').trim() || '1 Year';
 
-  const gstAmount = Math.round(safePrice * 0.18);
-  const totalWithGst = safePrice + gstAmount;
+  const currencyMeta = PROPOSAL_CURRENCIES[currency];
+  const currencySymbol = currencyMeta.symbol;
+  const gstAmount =
+    currency === 'USD'
+      ? Number((safePrice * 0.18).toFixed(2))
+      : Math.round(safePrice * 0.18);
+  const totalWithGst =
+    currency === 'USD'
+      ? Number((safePrice + gstAmount).toFixed(2))
+      : safePrice + gstAmount;
 
   const handleDownloadExactPdf = async () => {
     if (isDownloadingPdf) return;
@@ -659,6 +677,42 @@ export const ProposalGeneratorModule: React.FC = () => {
               />
             </div>
 
+            <div>
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-[#111111] dark:text-[#E2E8F0] mb-1.5">
+                {currency === 'USD' ? (
+                  <DollarSign className="w-3.5 h-3.5 text-[#F7931E]" />
+                ) : (
+                  <IndianRupee className="w-3.5 h-3.5 text-[#F7931E]" />
+                )}
+                Proposal Currency
+              </label>
+              <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#F8F9FA] dark:bg-[#0F172A] rounded-xl border border-[#E5E7EB] dark:border-[#334155]">
+                {(['INR', 'USD'] as ProposalCurrency[]).map((code) => {
+                  const meta = PROPOSAL_CURRENCIES[code];
+                  const isActive = currency === code;
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() => {
+                        if (currency === code) return;
+                        setCurrency(code);
+                        setToastMessage(`Switched proposal currency to ${meta.name} (${meta.symbol}).`);
+                      }}
+                      className={`min-h-[38px] py-1.5 px-2.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                        isActive
+                          ? 'bg-white dark:bg-[#1E293B] text-[#111111] dark:text-white shadow-sm border border-[#E5E7EB] dark:border-[#475569]'
+                          : 'text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111111] dark:hover:text-white hover:bg-white/60 dark:hover:bg-[#1E293B]/60'
+                      }`}
+                    >
+                      <span className={isActive ? 'text-[#F7931E]' : ''}>{meta.symbol}</span>
+                      <span>{meta.code === 'INR' ? 'Indian Rupees (INR)' : 'US Dollars (USD)'}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {isEcommerceDev ? (
                 <div>
@@ -695,20 +749,26 @@ export const ProposalGeneratorModule: React.FC = () => {
 
               <div>
                 <label htmlFor="monthlyPriceInput" className="flex items-center gap-1.5 text-xs font-semibold text-[#111111] dark:text-[#E2E8F0] mb-1.5">
-                  <IndianRupee className="w-3.5 h-3.5 text-[#F7931E]" />
-                  {isDevTemplate ? 'Base Price (₹)' : 'Monthly Price (₹)'}
+                  {currency === 'USD' ? (
+                    <DollarSign className="w-3.5 h-3.5 text-[#F7931E]" />
+                  ) : (
+                    <IndianRupee className="w-3.5 h-3.5 text-[#F7931E]" />
+                  )}
+                  {isDevTemplate ? `Base Price (${currencySymbol})` : `Monthly Price (${currencySymbol})`}
                 </label>
                 <input
                   id="monthlyPriceInput"
                   type="number"
                   min={0}
-                  step={500}
+                  step={currency === 'USD' ? 50 : 500}
                   value={monthlyPrice}
                   onChange={(e) => setMonthlyPrice(e.target.value)}
                   className="w-full px-3.5 py-2 text-sm font-semibold bg-[#F8F9FA] dark:bg-[#172235] border border-[#E5E7EB] dark:border-[#334155] rounded-xl text-[#111111] dark:text-[#F8FAFC] focus:outline-none focus:bg-white dark:focus:bg-[#0F172A] focus:border-[#F7931E] dark:focus:border-[#F7931E] focus:ring-2 focus:ring-[#F7931E]/15 transition-all"
                 />
                 {hasDomainOrHosting && (
-                  <p className="text-[11px] font-bold text-[#F7931E] mt-1">Total w/ Add-ons: ₹{formatINR(safePrice)}</p>
+                  <p className="text-[11px] font-bold text-[#F7931E] mt-1">
+                    Total w/ Add-ons: {formatProposalAmount(safePrice, currency)}
+                  </p>
                 )}
               </div>
             </div>
@@ -739,9 +799,9 @@ export const ProposalGeneratorModule: React.FC = () => {
                   </span>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-[#F7931E]">
                     {hasDomainOrHosting
-                      ? `+ ₹${formatINR(safeDomainHostingCost)}`
+                      ? `+ ${formatProposalAmount(safeDomainHostingCost, currency)}`
                       : showComplimentaryHosting
-                      ? 'Free Hosting (₹0)'
+                      ? `Free Hosting (${formatProposalAmount(0, currency)})`
                       : 'Omitted'}
                   </span>
                 </div>
@@ -767,7 +827,9 @@ export const ProposalGeneratorModule: React.FC = () => {
                       Complimentary Web Hosting (1 Yr)
                     </span>
                   </span>
-                  <span className="text-[10.5px] font-extrabold text-[#16A34A] dark:text-[#4ADE80] uppercase shrink-0 ml-2">FREE (₹0)</span>
+                  <span className="text-[10.5px] font-extrabold text-[#16A34A] dark:text-[#4ADE80] uppercase shrink-0 ml-2">
+                    FREE ({formatProposalAmount(0, currency)})
+                  </span>
                 </label>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -791,7 +853,9 @@ export const ProposalGeneratorModule: React.FC = () => {
                       />
                       <span className="text-xs font-semibold text-[#111111] dark:text-[#F8FAFC]">Domain (1 Yr)</span>
                     </span>
-                    <span className="text-[10.5px] font-bold text-[#6B7280] dark:text-[#94A3B8]">₹{formatINR(domainPrice)}</span>
+                    <span className="text-[10.5px] font-bold text-[#6B7280] dark:text-[#94A3B8]">
+                      {formatProposalAmount(domainPrice, currency)}
+                    </span>
                   </label>
 
                   <label
@@ -814,7 +878,9 @@ export const ProposalGeneratorModule: React.FC = () => {
                       />
                       <span className="text-xs font-semibold text-[#111111] dark:text-[#F8FAFC]">Hosting (1 Yr)</span>
                     </span>
-                    <span className="text-[10.5px] font-bold text-[#6B7280] dark:text-[#94A3B8]">₹{formatINR(hostingPrice)}</span>
+                    <span className="text-[10.5px] font-bold text-[#6B7280] dark:text-[#94A3B8]">
+                      {formatProposalAmount(hostingPrice, currency)}
+                    </span>
                   </label>
                 </div>
 
@@ -824,13 +890,13 @@ export const ProposalGeneratorModule: React.FC = () => {
                       {includeDomain && (
                         <div>
                           <label htmlFor="domainPriceInput" className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1">
-                            Domain 1-Yr Price (₹)
+                            Domain 1-Yr Price ({currencySymbol})
                           </label>
                           <input
                             id="domainPriceInput"
                             type="number"
                             min={0}
-                            step={100}
+                            step={currency === 'USD' ? 5 : 100}
                             value={domainPrice}
                             onChange={(e) => setDomainPrice(e.target.value)}
                             className="w-full px-3 py-1.5 text-sm sm:text-xs font-semibold bg-[#FFFFFF] dark:bg-[#172235] border border-[#E5E7EB] dark:border-[#334155] rounded-lg text-[#111111] dark:text-[#F8FAFC] focus:outline-none focus:border-[#F7931E]"
@@ -841,13 +907,13 @@ export const ProposalGeneratorModule: React.FC = () => {
                       {includeHosting && (
                         <div>
                           <label htmlFor="hostingPriceInput" className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1">
-                            Hosting 1-Yr Price (₹)
+                            Hosting 1-Yr Price ({currencySymbol})
                           </label>
                           <input
                             id="hostingPriceInput"
                             type="number"
                             min={0}
-                            step={500}
+                            step={currency === 'USD' ? 25 : 500}
                             value={hostingPrice}
                             onChange={(e) => setHostingPrice(e.target.value)}
                             className="w-full px-3 py-1.5 text-sm sm:text-xs font-semibold bg-[#FFFFFF] dark:bg-[#172235] border border-[#E5E7EB] dark:border-[#334155] rounded-lg text-[#111111] dark:text-[#F8FAFC] focus:outline-none focus:border-[#F7931E]"
@@ -858,9 +924,11 @@ export const ProposalGeneratorModule: React.FC = () => {
 
                     <div className="px-3 py-2 rounded-lg bg-[#111111] dark:bg-[#020617] border border-transparent dark:border-[#334155] text-white flex flex-wrap items-center justify-between gap-1 text-xs">
                       <span className="text-gray-300 font-medium">
-                        Base (₹{formatINR(safeBasePrice)}) + Add-ons (₹{formatINR(safeDomainHostingCost)})
+                        Base ({formatProposalAmount(safeBasePrice, currency)}) + Add-ons ({formatProposalAmount(safeDomainHostingCost, currency)})
                       </span>
-                      <span className="font-extrabold text-[#F7931E]">Total: ₹{formatINR(safePrice)}/-</span>
+                      <span className="font-extrabold text-[#F7931E]">
+                        Total: {formatProposalAmount(safePrice, currency, { withSuffix: true })}
+                      </span>
                     </div>
                   </div>
                 )}
@@ -879,13 +947,13 @@ export const ProposalGeneratorModule: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
                     <label htmlFor="amcPriceInput" className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1">
-                      AMC Price (₹)
+                      AMC Price ({currencySymbol})
                     </label>
                     <input
                       id="amcPriceInput"
                       type="number"
                       min={0}
-                      step={500}
+                      step={currency === 'USD' ? 25 : 500}
                       value={amcPrice}
                       onChange={(e) => setAmcPrice(e.target.value)}
                       className="w-full px-3 py-1.5 text-sm sm:text-xs font-semibold bg-[#FFFFFF] dark:bg-[#172235] border border-[#E5E7EB] dark:border-[#334155] rounded-lg text-[#111111] dark:text-[#F8FAFC] focus:outline-none focus:border-[#F7931E]"
@@ -908,12 +976,134 @@ export const ProposalGeneratorModule: React.FC = () => {
               </div>
             )}
 
+            {isDevTemplate && (
+              <div className="p-3.5 rounded-xl bg-[#F8F9FA] dark:bg-[#0F172A]/80 border border-[#E5E7EB] dark:border-[#334155] space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#111111] dark:text-[#F8FAFC] flex items-center gap-1.5">
+                    <CreditCard className="w-3.5 h-3.5 text-[#F7931E]" />
+                    Payment Structure
+                  </span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#F7931E]">
+                    {paymentStructure === '50_30_20'
+                      ? '50-30-20'
+                      : paymentStructure === '100_upfront'
+                      ? '100% Upfront'
+                      : 'Omitted'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5 p-1 bg-white dark:bg-[#1E293B] rounded-xl border border-[#E5E7EB] dark:border-[#334155]">
+                  {(
+                    [
+                      { id: '50_30_20', label: '50-30-20' },
+                      { id: '100_upfront', label: '100% Upfront' },
+                      { id: 'none', label: 'Remove' },
+                    ] as { id: PaymentStructureMode; label: string }[]
+                  ).map((opt) => {
+                    const isActive = paymentStructure === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          if (paymentStructure === opt.id) return;
+                          setPaymentStructure(opt.id);
+                          setToastMessage(
+                            opt.id === 'none'
+                              ? 'Payment structure removed from proposal.'
+                              : opt.id === '100_upfront'
+                              ? 'Payment structure set to 100% Upfront.'
+                              : 'Payment structure set to 50-30-20 milestones.'
+                          );
+                        }}
+                        className={`min-h-[36px] py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                          isActive
+                            ? 'bg-[#111111] dark:bg-[#F7931E] text-white shadow-xs'
+                            : 'text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111111] dark:hover:text-white hover:bg-[#F8F9FA] dark:hover:bg-[#0F172A]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] leading-snug">
+                  {paymentStructure === '50_30_20'
+                    ? 'Shows 50% Advance, 30% Draft/UI, and 20% Completion milestones.'
+                    : paymentStructure === '100_upfront'
+                    ? 'Shows a single 100% upfront payment block for international/direct clients.'
+                    : 'Removes the payment structure block and shows only remittance details.'}
+                </p>
+              </div>
+            )}
+
+            {isDevTemplate && (
+              <div className="p-3.5 rounded-xl bg-[#F8F9FA] dark:bg-[#0F172A]/80 border border-[#E5E7EB] dark:border-[#334155] space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#111111] dark:text-[#F8FAFC] flex items-center gap-1.5">
+                    <Code2 className="w-3.5 h-3.5 text-[#F7931E]" />
+                    Technology Used
+                  </span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#F7931E]">
+                    {technologyStack === 'wordpress'
+                      ? 'WordPress'
+                      : technologyStack === 'react'
+                      ? 'React'
+                      : 'Hidden'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5 p-1 bg-white dark:bg-[#1E293B] rounded-xl border border-[#E5E7EB] dark:border-[#334155]">
+                  {(
+                    [
+                      { id: 'wordpress', label: 'WordPress' },
+                      { id: 'react', label: 'React' },
+                      { id: 'none', label: 'Remove' },
+                    ] as { id: TechnologyStackMode; label: string }[]
+                  ).map((opt) => {
+                    const isActive = technologyStack === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          if (technologyStack === opt.id) return;
+                          setTechnologyStack(opt.id);
+                          setToastMessage(
+                            opt.id === 'none'
+                              ? 'Technology field hidden from proposal.'
+                              : opt.id === 'react'
+                              ? 'Technology stack set to React.'
+                              : 'Technology stack set to WordPress.'
+                          );
+                        }}
+                        className={`min-h-[36px] py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                          isActive
+                            ? 'bg-[#111111] dark:bg-[#F7931E] text-white shadow-xs'
+                            : 'text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111111] dark:hover:text-white hover:bg-[#F8F9FA] dark:hover:bg-[#0F172A]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] leading-snug">
+                  {technologyStack === 'wordpress'
+                    ? isEcommerceDev
+                      ? 'Shows WooCommerce (WordPress, PHP, HTML5, CSS3, JS).'
+                      : 'Shows HTML5, CSS3, JavaScript & PHP (WordPress CMS).'
+                    : technologyStack === 'react'
+                    ? 'Shows React.js, TypeScript, HTML5, CSS3 & Modern JavaScript.'
+                    : 'Removes the technology row and platform references from the proposal.'}
+                </p>
+              </div>
+            )}
+
             <div className="flex items-center justify-between p-3 rounded-xl bg-[#F8F9FA] dark:bg-[#0F172A]/80 border border-[#E5E7EB] dark:border-[#334155]">
               <div>
                 <p className="text-xs font-semibold text-[#111111] dark:text-[#F8FAFC]">Show +18% GST Breakdown</p>
                 <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                   {includeGst
-                    ? `Total: ₹${formatINR(totalWithGst)}${isDevTemplate ? '' : '/mo'} incl. GST`
+                    ? `Total: ${formatProposalAmount(totalWithGst, currency)}${isDevTemplate ? '' : '/mo'} incl. GST`
                     : isDevTemplate
                     ? 'Displays net project fee only'
                     : 'Displays base monthly fee only'}
@@ -1042,10 +1232,10 @@ export const ProposalGeneratorModule: React.FC = () => {
                 {activeTemplate.label} Proposal for{' '}
                 <span className="font-semibold text-[#111111] dark:text-[#F8FAFC]">{clientName || 'Client'}</span> •{' '}
                 {isEcommerceDev
-                  ? `${safeDuration} • ₹${formatINR(safePrice)}`
+                  ? `${safeDuration} • ${formatProposalAmount(safePrice, currency, { withCode: currency === 'USD' })}`
                   : isWebsiteDev
-                  ? `Up to ${safeCount} Web Pages • ${safeDuration} • ₹${formatINR(safePrice)}`
-                  : `${safeCount} ${activeTemplateKey === 'ai_seo' ? 'Keywords / Prompts' : 'Keywords'} • ₹${formatINR(safePrice)}/mo`}
+                  ? `Up to ${safeCount} Web Pages • ${safeDuration} • ${formatProposalAmount(safePrice, currency, { withCode: currency === 'USD' })}`
+                  : `${safeCount} ${activeTemplateKey === 'ai_seo' ? 'Keywords / Prompts' : 'Keywords'} • ${formatProposalAmount(safePrice, currency, { withCode: currency === 'USD' })}/mo`}
               </p>
             </div>
           </div>
@@ -1112,6 +1302,7 @@ export const ProposalGeneratorModule: React.FC = () => {
                 customLogoUrl={customLogoUrl}
                 safeCount={safeCount}
                 safePrice={safePrice}
+                currency={currency}
                 includeGst={includeGst}
                 gstAmount={gstAmount}
                 totalWithGst={totalWithGst}
@@ -1126,6 +1317,7 @@ export const ProposalGeneratorModule: React.FC = () => {
                 customLogoUrl={customLogoUrl}
                 safeCount={safeCount}
                 safePrice={safePrice}
+                currency={currency}
                 includeGst={includeGst}
                 gstAmount={gstAmount}
                 totalWithGst={totalWithGst}
@@ -1140,6 +1332,7 @@ export const ProposalGeneratorModule: React.FC = () => {
                 customLogoUrl={customLogoUrl}
                 safeCount={safeCount}
                 safePrice={safePrice}
+                currency={currency}
                 includeGst={includeGst}
                 gstAmount={gstAmount}
                 totalWithGst={totalWithGst}
@@ -1155,6 +1348,9 @@ export const ProposalGeneratorModule: React.FC = () => {
                 safeCount={safeCount}
                 safeBasePrice={safeBasePrice}
                 safePrice={safePrice}
+                currency={currency}
+                paymentStructure={paymentStructure}
+                technologyStack={technologyStack}
                 safeDuration={safeDuration}
                 safeAmcPrice={safeAmcPrice}
                 safeAmcDuration={safeAmcDuration}
@@ -1180,6 +1376,9 @@ export const ProposalGeneratorModule: React.FC = () => {
                 customLogoUrl={customLogoUrl}
                 safeBasePrice={safeBasePrice}
                 safePrice={safePrice}
+                currency={currency}
+                paymentStructure={paymentStructure}
+                technologyStack={technologyStack}
                 safeDuration={safeDuration}
                 safeAmcPrice={safeAmcPrice}
                 safeAmcDuration={safeAmcDuration}

@@ -7,6 +7,7 @@ import dotenv from 'dotenv';
 
 import crypto from 'crypto';
 import QRCode from 'qrcode';
+import { registerTaskManagerRoutes } from './serverTaskManager';
 
 dotenv.config();
 
@@ -247,8 +248,16 @@ async function startServer() {
 
   // CORS middleware to support live production domains, custom domains, and localhost
   app.use((req, res, next) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    if (req.path.startsWith('/api/tasks')) {
+      const origin = req.headers.origin;
+      if (origin) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+      }
+    } else {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+    }
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
     if (req.method === 'OPTIONS') {
       res.sendStatus(204);
@@ -758,6 +767,27 @@ async function startServer() {
       activeSessions.delete(token);
     }
     res.json({ success: true });
+  });
+
+  // =========================================================================
+  // STANDALONE TASK MANAGER API & SCHEDULED REMINDER ENGINE
+  // =========================================================================
+  let firebaseWebApiKey = process.env.FIREBASE_WEB_API_KEY || '';
+  if (!firebaseWebApiKey) {
+    try {
+      const fbConfigPath = path.resolve(__dirname, 'firebase-applet-config.json');
+      if (fs.existsSync(fbConfigPath)) {
+        const parsedFb = JSON.parse(fs.readFileSync(fbConfigPath, 'utf-8'));
+        firebaseWebApiKey = parsedFb?.apiKey || '';
+      }
+    } catch {
+      // ignore
+    }
+  }
+  registerTaskManagerRoutes(app, {
+    dataDir: DATA_DIR,
+    activeSessions,
+    firebaseApiKey: firebaseWebApiKey,
   });
 
   // Diagnostic GET for chat endpoint

@@ -7,13 +7,14 @@ import {
   ExecutiveSignOffBlock,
   OutcomeBanner,
   OverviewHeading,
+  ProposalCurrency,
   ProposalTemplateConfig,
   SectionHeading,
   SvgNumberBadge,
   SvgPillBadge,
   VisualHighlightsRow,
   WebTechnozLogo,
-  formatINR,
+  formatProposalAmount,
 } from './proposalShared';
 
 interface WebsiteSeoPagesProps {
@@ -23,6 +24,7 @@ interface WebsiteSeoPagesProps {
   customLogoUrl: string | null;
   safeCount: number;
   safePrice: number;
+  currency: ProposalCurrency;
   includeGst: boolean;
   gstAmount: number;
   totalWithGst: number;
@@ -35,6 +37,7 @@ export const WebsiteSeoPages: React.FC<WebsiteSeoPagesProps> = ({
   customLogoUrl,
   safeCount,
   safePrice,
+  currency,
   includeGst,
   gstAmount,
   totalWithGst,
@@ -561,9 +564,14 @@ export const WebsiteSeoPages: React.FC<WebsiteSeoPagesProps> = ({
               <tr className="bg-white">
                 <td className="py-3.5 px-6 font-semibold text-[#374151]">Monthly Website SEO Fee</td>
                 <td className="py-3.5 px-6">
-                  <span className="text-[19px] font-extrabold text-[#F7931E]">₹{formatINR(safePrice)}</span>
+                  <span className="text-[19px] font-extrabold text-[#F7931E]">
+                    {formatProposalAmount(safePrice, currency, { withCode: currency === 'USD' })}
+                  </span>
                   <span className="text-[12.5px] text-[#6B7280] font-medium ml-2">
-                    / month {includeGst ? `(+ ₹${formatINR(gstAmount)} GST = ₹${formatINR(totalWithGst)})` : ''}
+                    / month{' '}
+                    {includeGst
+                      ? `(+ ${formatProposalAmount(gstAmount, currency)} GST = ${formatProposalAmount(totalWithGst, currency)})`
+                      : ''}
                   </span>
                 </td>
               </tr>

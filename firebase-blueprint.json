@@ -277,6 +277,93 @@
         "createdAt": { "type": "string", "description": "Creation timestamp" }
       },
       "required": ["id", "name", "title", "category", "fileSize", "fileType"]
+    },
+    "TaskItem": {
+      "title": "TaskItem",
+      "description": "Standalone Task Manager item isolated per authenticated user",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique Task ID", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "description": "Task title", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "description": "Optional multiline task details", "maxLength": 5000 },
+        "dueDate": { "type": "string", "description": "Due date YYYY-MM-DD in Asia/Kolkata", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "priority": { "type": "string", "enum": ["High", "Medium", "Low"] },
+        "status": { "type": "string", "enum": ["Pending", "In Progress", "Completed"] },
+        "resourceLinks": { "type": "array", "description": "Optional reference URLs (max 20)" },
+        "attachments": { "type": "array", "description": "Optional attachment metadata records (max 15)" },
+        "isPinned": { "type": "boolean", "description": "Pinned priority flag" },
+        "sortOrder": { "type": "number", "description": "Manual drag-and-drop priority order (lower values appear higher)" },
+        "createdBy": { "type": "string", "format": "email", "description": "Normalized owner email", "maxLength": 254 },
+        "ownerUid": { "type": "string", "description": "Authenticated owner UID", "maxLength": 128 },
+        "createdAt": { "type": "string", "description": "ISO creation timestamp", "maxLength": 64 },
+        "updatedAt": { "type": "string", "description": "ISO last updated timestamp", "maxLength": 64 },
+        "completedAt": { "type": "string", "description": "ISO completion timestamp or null", "maxLength": 64 }
+      },
+      "required": ["id", "title", "description", "dueDate", "priority", "status", "resourceLinks", "attachments", "isPinned", "createdBy", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "TaskReminder": {
+      "title": "TaskReminder",
+      "description": "Independent in-app automatic Task Manager reminder notification",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Deterministic Reminder ID", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "description": "Referenced Task ID", "maxLength": 128 },
+        "taskTitle": { "type": "string", "description": "Task title snapshot", "maxLength": 200 },
+        "dueDate": { "type": "string", "description": "Task due date YYYY-MM-DD", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "type": { "type": "string", "enum": ["upcoming_1d", "due_today", "overdue"] },
+        "message": { "type": "string", "description": "Reminder message", "maxLength": 400 },
+        "createdBy": { "type": "string", "format": "email", "description": "Normalized owner email", "maxLength": 254 },
+        "ownerUid": { "type": "string", "description": "Authenticated owner UID", "maxLength": 128 },
+        "isRead": { "type": "boolean", "description": "Read flag" },
+        "isDismissed": { "type": "boolean", "description": "Dismissed flag" },
+        "createdAt": { "type": "string", "description": "ISO creation timestamp", "maxLength": 64 },
+        "updatedAt": { "type": "string", "description": "ISO updated timestamp", "maxLength": 64 }
+      },
+      "required": ["id", "taskId", "taskTitle", "dueDate", "type", "message", "createdBy", "ownerUid", "isRead", "isDismissed", "createdAt", "updatedAt"]
+    },
+    "TaskAttachmentBlob": {
+      "title": "TaskAttachmentBlob",
+      "description": "Owner-isolated durable attachment payload backup for Task Manager files under 650KB",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Attachment ID", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "description": "Sanitized original filename", "maxLength": 255 },
+        "mimeType": { "type": "string", "description": "Validated MIME type", "maxLength": 120 },
+        "size": { "type": "number", "description": "Size in bytes" },
+        "dataBase64": { "type": "string", "description": "Base64 file bytes", "maxLength": 900000 },
+        "createdBy": { "type": "string", "format": "email", "description": "Normalized owner email", "maxLength": 254 },
+        "ownerUid": { "type": "string", "description": "Authenticated owner UID", "maxLength": 128 },
+        "uploadedAt": { "type": "string", "description": "ISO upload timestamp", "maxLength": 64 }
+      },
+      "required": ["id", "name", "mimeType", "size", "dataBase64", "createdBy", "ownerUid", "uploadedAt"]
+    },
+    "ClientFunnel": {
+      "title": "ClientFunnel",
+      "description": "Cross-selling and upselling opportunity funnel persisted per unique CRM clientId",
+      "type": "object",
+      "properties": {
+        "clientId": { "type": "string", "description": "Unique CRM Client ID", "maxLength": 128 },
+        "selectedServices": { "type": "array", "description": "Manually selected cross-sell/upsell service entries" },
+        "appliedPackageIds": { "type": "array", "description": "Package IDs applied to this client funnel", "items": { "type": "string" } },
+        "updatedAt": { "type": "string", "description": "ISO last updated timestamp", "maxLength": 64 }
+      },
+      "required": ["clientId", "selectedServices", "appliedPackageIds", "updatedAt"]
+    },
+    "ClientFunnelPackage": {
+      "title": "ClientFunnelPackage",
+      "description": "Reusable service package composed of Official WebTechnoz Service Catalogue sub-services",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Package ID", "maxLength": 128 },
+        "name": { "type": "string", "description": "Package display name", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "description": "Optional short description", "maxLength": 400 },
+        "items": { "type": "array", "description": "Referenced catalogue sub-service configurations" },
+        "discountAmount": { "type": "number", "description": "Optional fixed package discount in INR (>= 0)" },
+        "isDefault": { "type": "boolean", "description": "Whether this is one of the 4 initial editable packages" },
+        "createdAt": { "type": "string", "description": "ISO creation timestamp", "maxLength": 64 },
+        "updatedAt": { "type": "string", "description": "ISO update timestamp", "maxLength": 64 }
+      },
+      "required": ["id", "name", "items", "discountAmount", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -339,6 +426,26 @@
     "/crmResources/{resourceId}/chunks/{chunkId}": {
       "schema": { "type": "object" },
       "description": "Individual 600KB file data chunks for large documents exceeding Firestore 1MB document limit"
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskItem" },
+      "description": "Dedicated Task Manager collection isolated per user"
+    },
+    "/taskReminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/TaskReminder" },
+      "description": "Independent automatic in-app reminders for Task Manager"
+    },
+    "/taskAttachmentBlobs/{attachmentId}": {
+      "schema": { "$ref": "#/entities/TaskAttachmentBlob" },
+      "description": "Owner-isolated attachment blob backups for Task Manager"
+    },
+    "/clientFunnels/{clientId}": {
+      "schema": { "$ref": "#/entities/ClientFunnel" },
+      "description": "Per-client cross-selling and upselling growth funnels (one document per clientId)"
+    },
+    "/clientFunnelPackages/{packageId}": {
+      "schema": { "$ref": "#/entities/ClientFunnelPackage" },
+      "description": "Editable default and custom service bundles for Client Funnel"
     }
   }
 }

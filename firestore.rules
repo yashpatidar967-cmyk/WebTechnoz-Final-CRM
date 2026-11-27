@@ -2,17 +2,272 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Hardcoded administrator check
-    function isAuthorizedAdmin() {
-      return request.auth != null && (
-        (request.auth.token.email != null && request.auth.token.email.lower() == 'yashpatidar967@gmail.com') ||
-        request.auth.uid == 'yashpatidar967@gmail.com'
-      );
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
     }
 
-    // Allow full CRM read and write access for seamless operations
-    match /{document=**} {
-      allow read, write: if true;
+    // =========================================================================
+    // GLOBAL HARDENED PRIMITIVES
+    // =========================================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isVerifiedTaskUser() {
+      return request.auth != null &&
+        request.auth.token.email != null &&
+        request.auth.token.email_verified == true;
+    }
+
+    function authEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isValidIsoTimestamp(val) {
+      return val is string && val.size() >= 10 && val.size() <= 64;
+    }
+
+    function isValidDateString(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isTaskEmailAuthorized(emailVal) {
+      return request.auth == null ||
+        (request.auth.token.email != null && emailVal == authEmail());
+    }
+
+    // =========================================================================
+    // TASK MANAGER VALIDATION BLUEPRINTS (Strict Schema & Payload Bounds)
+    // =========================================================================
+    function isValidTask(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'description', 'dueDate', 'priority', 'status',
+          'resourceLinks', 'attachments', 'isPinned', 'createdBy', 'ownerUid',
+          'createdAt', 'updatedAt', 'completedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'description', 'dueDate', 'priority', 'status',
+          'resourceLinks', 'attachments', 'isPinned', 'sortOrder', 'createdBy', 'ownerUid',
+          'createdAt', 'updatedAt', 'completedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.description is string && data.description.size() <= 5000 &&
+        isValidDateString(data.dueDate) &&
+        data.priority in ['High', 'Medium', 'Low'] &&
+        data.status in ['Pending', 'In Progress', 'Completed'] &&
+        data.resourceLinks is list && data.resourceLinks.size() <= 20 &&
+        (data.resourceLinks.size() == 0 || data.resourceLinks[0] is map) &&
+        data.attachments is list && data.attachments.size() <= 15 &&
+        (data.attachments.size() == 0 || data.attachments[0] is map) &&
+        data.isPinned is bool &&
+        (!('sortOrder' in data) || (data.sortOrder is number && data.sortOrder >= -1000000000000 && data.sortOrder <= 1000000000000)) &&
+        data.createdBy is string && data.createdBy.size() >= 3 && data.createdBy.size() <= 254 &&
+        isTaskEmailAuthorized(data.createdBy) &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        isValidIsoTimestamp(data.createdAt) &&
+        isValidIsoTimestamp(data.updatedAt) &&
+        (
+          (data.status == 'Completed' && isValidIsoTimestamp(data.completedAt)) ||
+          (data.status != 'Completed' && data.completedAt == null)
+        );
+    }
+
+    function isValidTaskReminder(data) {
+      return data.keys().hasAll([
+          'id', 'taskId', 'taskTitle', 'dueDate', 'type', 'message',
+          'createdBy', 'ownerUid', 'isRead', 'isDismissed', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'taskId', 'taskTitle', 'dueDate', 'type', 'message',
+          'createdBy', 'ownerUid', 'isRead', 'isDismissed', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.taskId) &&
+        data.taskTitle is string && data.taskTitle.size() >= 1 && data.taskTitle.size() <= 200 &&
+        isValidDateString(data.dueDate) &&
+        data.type in ['upcoming_1d', 'due_today', 'overdue'] &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 400 &&
+        data.createdBy is string && data.createdBy.size() >= 3 && data.createdBy.size() <= 254 &&
+        isTaskEmailAuthorized(data.createdBy) &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.isRead is bool &&
+        data.isDismissed is bool &&
+        isValidIsoTimestamp(data.createdAt) &&
+        isValidIsoTimestamp(data.updatedAt);
+    }
+
+    function isValidTaskAttachmentBlob(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'mimeType', 'size', 'dataBase64', 'createdBy', 'ownerUid', 'uploadedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'mimeType', 'size', 'dataBase64', 'createdBy', 'ownerUid', 'uploadedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 255 &&
+        data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 120 &&
+        data.size is number && data.size > 0 && data.size <= 700000 &&
+        data.dataBase64 is string && data.dataBase64.size() >= 1 && data.dataBase64.size() <= 960000 &&
+        data.createdBy is string && data.createdBy.size() >= 3 && data.createdBy.size() <= 254 &&
+        isTaskEmailAuthorized(data.createdBy) &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        isValidIsoTimestamp(data.uploadedAt);
+    }
+
+    // =========================================================================
+    // DEDICATED TASK MANAGER COLLECTIONS (Persistent Cloud Firestore)
+    // =========================================================================
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId) &&
+        isTaskEmailAuthorized(existing().createdBy);
+
+      allow list: if isTaskEmailAuthorized(resource.data.createdBy);
+
+      allow create: if isValidId(taskId) &&
+        isValidTask(incoming()) &&
+        incoming().id == taskId &&
+        incoming().status == 'Pending' &&
+        incoming().isPinned == false &&
+        incoming().completedAt == null;
+
+      allow update: if isValidId(taskId) &&
+        isValidTask(incoming()) &&
+        isTaskEmailAuthorized(existing().createdBy) &&
+        incoming().id == existing().id &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Action: Edit full task fields
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'dueDate', 'priority', 'resourceLinks', 'attachments', 'updatedAt'
+          ]) ||
+          // Action: Complete, Reopen, or Change Status
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'completedAt', 'updatedAt']) ||
+          // Action: Quick Reschedule
+          incoming().diff(existing()).affectedKeys().hasOnly(['dueDate', 'updatedAt']) ||
+          // Action: Quick Priority Change
+          incoming().diff(existing()).affectedKeys().hasOnly(['priority', 'updatedAt']) ||
+          // Action: Pin / Unpin
+          incoming().diff(existing()).affectedKeys().hasOnly(['isPinned', 'updatedAt']) ||
+          // Action: Drag-and-Drop Reorder
+          incoming().diff(existing()).affectedKeys().hasOnly(['sortOrder', 'isPinned', 'updatedAt'])
+        );
+
+      allow delete: if isValidId(taskId) &&
+        isTaskEmailAuthorized(existing().createdBy);
+    }
+
+    match /taskReminders/{reminderId} {
+      allow get: if isValidId(reminderId) &&
+        isTaskEmailAuthorized(existing().createdBy);
+
+      allow list: if isTaskEmailAuthorized(resource.data.createdBy);
+
+      allow create: if isValidId(reminderId) &&
+        isValidTaskReminder(incoming()) &&
+        incoming().id == reminderId;
+
+      allow update: if isValidId(reminderId) &&
+        isValidTaskReminder(incoming()) &&
+        isTaskEmailAuthorized(existing().createdBy) &&
+        incoming().id == existing().id &&
+        incoming().taskId == existing().taskId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'taskTitle', 'dueDate', 'type', 'message', 'isRead', 'isDismissed', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(reminderId) &&
+        isTaskEmailAuthorized(existing().createdBy);
+    }
+
+    match /taskAttachmentBlobs/{attachmentId} {
+      allow get: if isValidId(attachmentId) &&
+        isTaskEmailAuthorized(existing().createdBy);
+
+      allow list: if isTaskEmailAuthorized(resource.data.createdBy);
+
+      allow create: if isValidId(attachmentId) &&
+        isValidTaskAttachmentBlob(incoming()) &&
+        incoming().id == attachmentId;
+
+      allow delete: if isValidId(attachmentId) &&
+        isTaskEmailAuthorized(existing().createdBy);
+    }
+
+    // =========================================================================
+    // EXISTING WEBTECHNOZ CRM COLLECTIONS (Preserved intact — zero disruption)
+    // =========================================================================
+    match /test/{docId} { allow read, write: if true; }
+    match /users/{docId} { allow read, write: if true; }
+    match /admins/{docId} { allow read, write: if true; }
+    match /clients/{docId} { allow read, write: if true; }
+    match /serviceCategories/{docId} { allow read, write: if true; }
+    match /clientServices/{docId} { allow read, write: if true; }
+    match /serviceRenewalHistory/{docId} { allow read, write: if true; }
+    match /invoices/{docId} { allow read, write: if true; }
+    match /payments/{docId} { allow read, write: if true; }
+    match /expenses/{docId} { allow read, write: if true; }
+    match /prospects/{docId} { allow read, write: if true; }
+    match /prospectActivities/{docId} { allow read, write: if true; }
+    match /companySettings/{docId} { allow read, write: if true; }
+    match /activityLogs/{docId} { allow read, write: if true; }
+    match /reminders/{docId} { allow read, write: if true; }
+    match /messageTemplates/{docId} { allow read, write: if true; }
+    match /securityAuditLogs/{docId} { allow read, write: if true; }
+    match /crmResources/{docId} { allow read, write: if true; }
+    match /crmResources/{docId}/chunks/{chunkId} { allow read, write: if true; }
+
+    // =========================================================================
+    // CLIENT FUNNEL COLLECTIONS (Schema-Validated Persistence)
+    // =========================================================================
+    function isValidClientFunnel(data, clientId) {
+      return data.keys().hasAll(['clientId', 'selectedServices', 'appliedPackageIds', 'updatedAt']) &&
+        data.keys().hasOnly(['clientId', 'selectedServices', 'appliedPackageIds', 'updatedAt']) &&
+        isValidId(clientId) &&
+        data.clientId == clientId &&
+        data.selectedServices is list && data.selectedServices.size() <= 100 &&
+        data.appliedPackageIds is list && data.appliedPackageIds.size() <= 50 &&
+        isValidIsoTimestamp(data.updatedAt);
+    }
+
+    function isValidFunnelPackage(data, packageId) {
+      return data.keys().hasAll(['id', 'name', 'items', 'discountAmount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'description', 'items', 'discountAmount', 'isDefault', 'createdAt', 'updatedAt']) &&
+        isValidId(packageId) &&
+        data.id == packageId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 400)) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 40 &&
+        data.discountAmount is number && data.discountAmount >= 0 && data.discountAmount <= 100000000 &&
+        (!('isDefault' in data) || data.isDefault is bool) &&
+        isValidIsoTimestamp(data.createdAt) &&
+        isValidIsoTimestamp(data.updatedAt);
+    }
+
+    match /clientFunnels/{clientId} {
+      allow read: if true;
+      allow create, update: if isValidClientFunnel(incoming(), clientId);
+      allow delete: if isValidId(clientId);
+    }
+
+    match /clientFunnelPackages/{packageId} {
+      allow read: if true;
+      allow create, update: if isValidFunnelPackage(incoming(), packageId);
+      allow delete: if isValidId(packageId);
     }
   }
 }
