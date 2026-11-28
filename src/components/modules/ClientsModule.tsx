@@ -665,8 +665,8 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
         <div
           className={`p-3.5 rounded-xl border flex items-center justify-between text-xs font-semibold animate-in fade-in duration-200 ${
             actionFeedback.type === 'success'
-              ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
-              : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+              ? 'bg-[#ECFDF5] dark:bg-emerald-950/50 border-[#A7F3D0] dark:border-emerald-800/70 text-[#065F46] dark:text-emerald-300'
+              : 'bg-[#FEF2F2] dark:bg-red-950/50 border-[#FECACA] dark:border-red-800/70 text-[#991B1B] dark:text-red-300'
           }`}
         >
           <span>{actionFeedback.message}</span>
@@ -757,7 +757,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                     <p>No clients match "{searchQuery || statusFilter}".</p>
                     <button
                       onClick={() => { setSearchQuery(''); setStatusFilter('all'); }}
-                      className="mt-2 text-[#2563EB] hover:underline cursor-pointer font-semibold"
+                      className="mt-2 text-[#2563EB] dark:text-blue-400 hover:underline cursor-pointer font-semibold"
                     >
                       Clear search filters
                     </button>
@@ -776,7 +776,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                       key={client.id}
                       onClick={() => onSelectClient(client.id)}
                       className={`p-4 space-y-2.5 transition-colors cursor-pointer ${
-                        isSelected ? 'bg-[#EFF6FF]' : 'bg-white hover:bg-[#F8FAFC]'
+                        isSelected ? 'bg-[#EFF6FF] dark:bg-blue-950/40' : 'bg-white hover:bg-[#F8FAFC]'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -784,7 +784,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <p className="font-bold text-[#0F172A] text-sm">{client.companyName}</p>
                             {totalBusinessValue > 0 ? (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0]">
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold bg-[#ECFDF5] dark:bg-emerald-950/50 text-[#047857] dark:text-emerald-300 border border-[#A7F3D0] dark:border-emerald-800/70">
                                 {formatCurrency(totalBusinessValue)}
                               </span>
                             ) : (
@@ -796,7 +796,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                           <p className="text-xs text-[#64748B] mt-0.5">
                             {client.contactPerson}
                             {totalServicesCount > 0 && (
-                              <span className="text-[#2563EB] font-semibold"> · {totalServicesCount} {totalServicesCount === 1 ? 'service' : 'services'}</span>
+                              <span className="text-[#2563EB] dark:text-blue-400 font-semibold"> · {totalServicesCount} {totalServicesCount === 1 ? 'service' : 'services'}</span>
                             )}
                           </p>
                         </div>
@@ -810,9 +810,9 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                           <a
                             href={`tel:${client.phone.replace(/[^0-9+]/g, '')}`}
                             onClick={(e) => e.stopPropagation()}
-                            className="font-medium text-[#0F172A] hover:text-[#2563EB] inline-flex items-center gap-1"
+                            className="font-medium text-[#0F172A] hover:text-[#2563EB] dark:hover:text-blue-400 inline-flex items-center gap-1"
                           >
-                            <Phone className="w-3 h-3 text-[#2563EB]" />
+                            <Phone className="w-3 h-3 text-[#2563EB] dark:text-blue-400" />
                             {client.phone}
                           </a>
                         )}
@@ -825,7 +825,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                           {client.phone && (
                             <a
                               href={`tel:${client.phone.replace(/[^0-9+]/g, '')}`}
-                              className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg bg-[#EFF6FF] text-[#2563EB]"
+                              className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg bg-[#EFF6FF] dark:bg-blue-950/50 text-[#2563EB] dark:text-blue-400 border border-[#BFDBFE]/80 dark:border-blue-800/70 hover:bg-[#DBEAFE] dark:hover:bg-blue-900/60 transition-colors"
                               title={`Call ${client.companyName}`}
                             >
                               <Phone className="w-4 h-4" />
@@ -834,7 +834,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                           {client.phone && (
                             <button
                               onClick={(e) => handleDirectWhatsApp(client, e)}
-                              className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg bg-[#ECFDF5]"
+                              className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg bg-[#ECFDF5] dark:bg-emerald-950/50 border border-[#A7F3D0]/80 dark:border-emerald-800/70 hover:bg-[#D1FAE5] dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
                               title={`WhatsApp ${client.companyName}`}
                             >
                               <WhatsAppIcon className="w-4 h-4" />
@@ -843,7 +843,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                           {client.email && (
                             <button
                               onClick={(e) => handleDirectGmail(client, e)}
-                              className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg bg-[#FEF2F2]"
+                              className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg bg-[#FEF2F2] dark:bg-red-950/50 border border-[#FECACA]/80 dark:border-red-800/70 hover:bg-[#FEE2E2] dark:hover:bg-red-900/60 transition-colors cursor-pointer"
                               title={`Email ${client.companyName}`}
                             >
                               <GmailIcon className="w-4 h-4" />
@@ -854,7 +854,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                         <div className="flex items-center gap-1">
                           <button
                             onClick={() => onSelectClient(client.id)}
-                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-[#2563EB] hover:bg-[#EFF6FF]"
+                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-[#2563EB] dark:text-blue-400 hover:bg-[#EFF6FF] dark:hover:bg-blue-950/50 transition-colors cursor-pointer"
                             title="View Client Details"
                           >
                             <Eye className="w-4 h-4" />
@@ -864,14 +864,14 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                               setEditingClient(client);
                               setIsEditOpen(true);
                             }}
-                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-[#64748B] hover:bg-[#F1F5F9]"
+                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-[#F1F5F9] transition-colors cursor-pointer"
                             title="Edit Client"
                           >
                             <Edit2 className="w-4 h-4" />
                           </button>
                           <button
                             onClick={(e) => handleOpenDelete(client, e)}
-                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-[#DC2626] hover:bg-[#FEF2F2]"
+                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-[#DC2626] dark:text-red-400 hover:bg-[#FEF2F2] dark:hover:bg-red-950/50 transition-colors cursor-pointer"
                             title="Delete Client"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -905,7 +905,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                     <p>No clients match "{searchQuery || statusFilter}".</p>
                     <button
                       onClick={() => { setSearchQuery(''); setStatusFilter('all'); }}
-                      className="mt-2 text-[#2563EB] hover:underline cursor-pointer"
+                      className="mt-2 text-[#2563EB] dark:text-blue-400 hover:underline cursor-pointer"
                     >
                       Clear search filters
                     </button>
@@ -940,7 +940,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                         key={client.id}
                         onClick={() => onSelectClient(client.id)}
                         className={`transition-colors cursor-pointer ${
-                          isSelected ? 'bg-[#EFF6FF] border-l-4 border-l-[#2563EB]' : 'hover:bg-[#F8FAFC]'
+                          isSelected ? 'bg-[#EFF6FF] dark:bg-blue-950/35 border-l-4 border-l-[#2563EB] dark:border-l-blue-400' : 'hover:bg-[#F8FAFC]'
                         }`}
                       >
                         <td className="py-3 px-3">
@@ -948,7 +948,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                             <p className="font-semibold text-[#0F172A] text-xs">{client.companyName}</p>
                             {totalBusinessValue > 0 ? (
                               <span
-                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0]"
+                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#ECFDF5] dark:bg-emerald-950/50 text-[#047857] dark:text-emerald-300 border border-[#A7F3D0] dark:border-emerald-800/70"
                                 title={`Total Business / Sales recorded in CRM: ${formatCurrency(totalBusinessValue)}`}
                               >
                                 {formatCurrency(totalBusinessValue)}
@@ -967,7 +967,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                             {totalServicesCount > 0 && (
                               <>
                                 <span>·</span>
-                                <span className="text-[#2563EB] font-medium">
+                                <span className="text-[#2563EB] dark:text-blue-400 font-medium">
                                   {totalServicesCount} {totalServicesCount === 1 ? 'service' : 'services'}
                                 </span>
                               </>
@@ -979,10 +979,10 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                             <a
                               href={`tel:${client.phone.replace(/[^0-9+]/g, '')}`}
                               onClick={(e) => e.stopPropagation()}
-                              className="text-xs font-medium hover:text-[#2563EB] hover:underline inline-flex items-center gap-1 text-[#0F172A]"
+                              className="text-xs font-medium hover:text-[#2563EB] dark:hover:text-blue-400 hover:underline inline-flex items-center gap-1 text-[#0F172A]"
                               title={`Click to call ${client.phone}`}
                             >
-                              <Phone className="w-2.5 h-2.5 text-[#2563EB]" />
+                              <Phone className="w-2.5 h-2.5 text-[#2563EB] dark:text-blue-400" />
                               <span>{client.phone}</span>
                             </a>
                           ) : (
@@ -1001,7 +1001,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                             <td className="py-3 px-3 text-[#64748B] font-mono">
                               {formatDate(client.onboardingDate)}
                             </td>
-                            <td className={`py-3 px-3 text-right font-medium ${totalBusinessValue > 0 ? 'text-[#059669] font-bold' : 'text-[#64748B]'}`}>
+                            <td className={`py-3 px-3 text-right font-medium ${totalBusinessValue > 0 ? 'text-[#059669] dark:text-emerald-400 font-bold' : 'text-[#64748B]'}`}>
                               {formatCurrency(totalBusinessValue)}
                             </td>
                           </>
@@ -1023,7 +1023,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                               <a
                                 href={`tel:${client.phone.replace(/[^0-9+]/g, '')}`}
                                 onClick={(e) => e.stopPropagation()}
-                                className="p-1 rounded text-[#2563EB] hover:bg-[#EFF6FF] cursor-pointer"
+                                className="p-1 rounded text-[#2563EB] dark:text-blue-400 hover:bg-[#EFF6FF] cursor-pointer transition-colors"
                                 title={`Call ${client.companyName} (${client.phone})`}
                               >
                                 <Phone className="w-3.5 h-3.5" />
@@ -1033,7 +1033,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                             {client.phone && (
                               <button
                                 onClick={(e) => handleDirectWhatsApp(client, e)}
-                                className="p-1 rounded hover:bg-[#ECFDF5] cursor-pointer transition-colors"
+                                className="p-1 rounded hover:bg-[#ECFDF5] dark:hover:bg-emerald-950/60 cursor-pointer transition-colors"
                                 title={`Send WhatsApp message to ${client.companyName} (choose template)`}
                               >
                                 <WhatsAppIcon className="w-3.5 h-3.5" />
@@ -1044,7 +1044,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                             {client.email && (
                               <button
                                 onClick={(e) => handleDirectGmail(client, e)}
-                                className="p-1 rounded hover:bg-[#EFF6FF] cursor-pointer transition-colors"
+                                className="p-1 rounded hover:bg-[#FEF2F2] dark:hover:bg-red-950/50 cursor-pointer transition-colors"
                                 title={`Send Email to ${client.companyName} via Gmail (choose template)`}
                               >
                                 <GmailIcon className="w-3.5 h-3.5" />
@@ -1053,7 +1053,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
 
                             <button
                               onClick={() => onSelectClient(client.id)}
-                              className="p-1 rounded text-[#2563EB] hover:bg-[#EFF6FF] cursor-pointer"
+                              className="p-1 rounded text-[#2563EB] dark:text-blue-400 hover:bg-[#EFF6FF] cursor-pointer transition-colors"
                               title="View Client Details"
                             >
                               <Eye className="w-3.5 h-3.5" />
@@ -1063,14 +1063,14 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                                 setEditingClient(client);
                                 setIsEditOpen(true);
                               }}
-                              className="p-1 rounded text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] cursor-pointer"
+                              className="p-1 rounded text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-[#F1F5F9] cursor-pointer transition-colors"
                               title="Edit Client"
                             >
                               <Edit2 className="w-3.5 h-3.5" />
                             </button>
                             <button
                               onClick={(e) => handleOpenDelete(client, e)}
-                              className="p-1 rounded text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer"
+                              className="p-1 rounded text-[#DC2626] dark:text-red-400 hover:bg-[#FEF2F2] dark:hover:bg-red-950/60 cursor-pointer transition-colors"
                               title="Delete Client"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -1088,15 +1088,15 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
 
         {selectedClient && (
           <div className="lg:col-span-7 bg-white rounded-xl border border-[#E2E8F0] shadow-2xs overflow-hidden flex flex-col">
-            <div className="lg:hidden px-3.5 py-2.5 border-b border-[#E2E8F0] bg-[#EFF6FF]/60 flex items-center justify-between">
+            <div className="lg:hidden px-3.5 py-2.5 border-b border-[#E2E8F0] bg-[#EFF6FF]/60 dark:bg-slate-800/80 flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => onSelectClient(null)}
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2563EB] hover:bg-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2563EB] dark:text-blue-400 hover:bg-[#FFFFFF] dark:hover:bg-slate-700/70 transition-colors cursor-pointer"
               >
                 ← Back to All Clients
               </button>
-              <span className="text-[11px] font-semibold text-[#64748B] truncate max-w-[160px]">
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-200 truncate max-w-[160px]">
                 {selectedClient.companyName}
               </span>
             </div>
@@ -1115,12 +1115,12 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                     <span
                       className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black border shadow-2xs ${
                         selectedClientFinancials.totalBusinessValue > 0
-                          ? 'bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]'
+                          ? 'bg-[#ECFDF5] dark:bg-emerald-950/50 text-[#047857] dark:text-emerald-300 border-[#A7F3D0] dark:border-emerald-800/70'
                           : 'bg-[#F1F5F9] text-[#64748B] border-[#E2E8F0]'
                       }`}
                       title={`Total Business / Sales from renewals & invoices in CRM`}
                     >
-                      <IndianRupee className={`w-3.5 h-3.5 ${selectedClientFinancials.totalBusinessValue > 0 ? 'text-[#059669]' : 'text-[#64748B]'}`} />
+                      <IndianRupee className={`w-3.5 h-3.5 ${selectedClientFinancials.totalBusinessValue > 0 ? 'text-[#059669] dark:text-emerald-400' : 'text-[#64748B]'}`} />
                       <span>Total Business: {formatCurrency(selectedClientFinancials.totalBusinessValue)}</span>
                     </span>
                   )}
@@ -1132,7 +1132,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   {selectedClientFinancials && (
                     <>
                       <span>·</span>
-                      <span className="text-[#2563EB] font-semibold">
+                      <span className="text-[#2563EB] dark:text-blue-400 font-semibold">
                         {selectedClientFinancials.totalServicesCount} {selectedClientFinancials.totalServicesCount === 1 ? 'Service' : 'Services'}
                       </span>
                     </>
@@ -1145,10 +1145,10 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                 {selectedClient.phone && (
                   <a
                     href={`tel:${selectedClient.phone.replace(/[^0-9+]/g, '')}`}
-                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 rounded-lg border border-[#BFDBFE] bg-white text-[#2563EB] hover:bg-[#EFF6FF] text-xs font-semibold transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 rounded-lg border border-[#BFDBFE] dark:border-blue-800/70 bg-[#EFF6FF]/60 dark:bg-blue-950/50 text-[#2563EB] dark:text-blue-400 hover:bg-[#DBEAFE] dark:hover:bg-blue-900/60 text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
                     title={`Call ${selectedClient.contactPerson} (${selectedClient.phone})`}
                   >
-                    <Phone className="w-3.5 h-3.5 text-[#2563EB]" />
+                    <Phone className="w-3.5 h-3.5 text-[#2563EB] dark:text-blue-400" />
                     <span>Call</span>
                   </a>
                 )}
@@ -1158,7 +1158,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => handleDirectWhatsApp(selectedClient)}
-                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46] hover:bg-[#D1FAE5] text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
+                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 rounded-lg border border-[#A7F3D0] dark:border-emerald-800/70 bg-[#ECFDF5] dark:bg-emerald-950/50 text-[#065F46] dark:text-emerald-300 hover:bg-[#D1FAE5] dark:hover:bg-emerald-900/60 text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
                     title={`Send WhatsApp message to ${selectedClient.companyName} (choose template)`}
                   >
                     <WhatsAppIcon className="w-3.5 h-3.5" />
@@ -1172,7 +1172,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => handleDirectGmail(selectedClient)}
-                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
+                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 rounded-lg border border-[#FECACA] dark:border-red-800/70 bg-[#FEF2F2] dark:bg-red-950/50 text-[#991B1B] dark:text-red-300 hover:bg-[#FEE2E2] dark:hover:bg-red-900/60 text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
                     title={`Send Email to ${selectedClient.email} via Gmail (choose template)`}
                   >
                     <GmailIcon className="w-3.5 h-3.5" />
@@ -1181,16 +1181,16 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   </button>
                 )}
 
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="text-[#DC2626] border-[#FECACA] hover:bg-[#FEF2F2] hover:border-[#DC2626] text-xs px-2.5 sm:px-3"
-                  icon={<Trash2 className="w-3.5 h-3.5 text-[#DC2626]" />}
+                <button
+                  type="button"
                   onClick={() => handleOpenDelete(selectedClient)}
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 rounded-lg border border-[#FECACA] dark:border-red-800/70 bg-transparent dark:bg-red-950/40 text-[#DC2626] dark:text-red-400 hover:bg-[#FEF2F2] dark:hover:bg-red-900/60 hover:border-[#DC2626] dark:hover:border-red-500 text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
+                  title="Delete Client"
                 >
+                  <Trash2 className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Delete Client</span>
                   <span className="sm:hidden">Delete</span>
-                </Button>
+                </button>
                 <Button
                   variant="primary"
                   size="sm"
@@ -1203,7 +1203,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                 </Button>
                 <button
                   onClick={() => onSelectClient(null)}
-                  className="hidden lg:flex p-1.5 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer"
+                  className="hidden lg:flex p-1.5 rounded-lg text-slate-500 dark:text-slate-300 hover:bg-[#F1F5F9] cursor-pointer transition-colors"
                   title="Close Profile"
                 >
                   <X className="w-4 h-4" />
@@ -1229,8 +1229,8 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                     onClick={() => setActiveProfileTab(tab.id)}
                     className={`py-3 px-3 sm:px-4 min-h-[44px] text-xs font-semibold flex items-center gap-1.5 sm:gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                       isActive
-                        ? 'border-[#2563EB] text-[#2563EB] bg-[#EFF6FF]/40'
-                        : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
+                        ? 'border-[#2563EB] dark:border-blue-400 text-[#2563EB] dark:text-blue-400 bg-[#EFF6FF]/60 dark:bg-blue-950/45'
+                        : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-50/70 dark:hover:bg-slate-800/50'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -1251,10 +1251,10 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                 return (
                   <div className="space-y-5">
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      <div className="p-3 bg-[#EFF6FF] rounded-lg border border-[#BFDBFE]">
-                        <span className="text-[10px] uppercase font-bold text-[#1E40AF]">Total Business (Sale)</span>
-                        <p className="text-base font-black text-[#1E40AF] mt-1">{formatCurrency(totalBusinessValue)}</p>
-                        <span className="text-[10px] text-[#2563EB] font-medium block mt-0.5">
+                      <div className="p-3 bg-[#EFF6FF] dark:bg-blue-950/40 rounded-lg border border-[#BFDBFE] dark:border-blue-800/60">
+                        <span className="text-[10px] uppercase font-bold text-[#1E40AF] dark:text-blue-300">Total Business (Sale)</span>
+                        <p className="text-base font-black text-[#1E40AF] dark:text-blue-300 mt-1">{formatCurrency(totalBusinessValue)}</p>
+                        <span className="text-[10px] text-[#2563EB] dark:text-blue-400 font-medium block mt-0.5">
                           {totalBusinessValue > 0
                             ? `${totalServicesCount} active ${totalServicesCount === 1 ? 'service' : 'services'} (from renewals & invoices)`
                             : '₹0 (No renewals clicked yet)'}
@@ -1265,29 +1265,29 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                         <p className="text-base font-bold text-[#0F172A] mt-1">{formatCurrency(totalInvoiced)}</p>
                         <span className="text-[10px] text-[#64748B] block mt-0.5">Billed amount</span>
                       </div>
-                      <div className="p-3 bg-[#ECFDF5] rounded-lg border border-[#A7F3D0]">
-                        <span className="text-[10px] uppercase font-semibold text-[#059669]">Total Received</span>
-                        <p className="text-base font-bold text-[#059669] mt-1">{formatCurrency(totalReceived)}</p>
-                        <span className="text-[10px] text-[#059669] block mt-0.5">Collected revenue</span>
+                      <div className="p-3 bg-[#ECFDF5] dark:bg-emerald-950/40 rounded-lg border border-[#A7F3D0] dark:border-emerald-800/60">
+                        <span className="text-[10px] uppercase font-semibold text-[#059669] dark:text-emerald-400">Total Received</span>
+                        <p className="text-base font-bold text-[#059669] dark:text-emerald-400 mt-1">{formatCurrency(totalReceived)}</p>
+                        <span className="text-[10px] text-[#059669] dark:text-emerald-400/90 block mt-0.5">Collected revenue</span>
                       </div>
-                      <div className="p-3 bg-[#FEF2F2] rounded-lg border border-[#FECACA]">
-                        <span className="text-[10px] uppercase font-semibold text-[#DC2626]">Outstanding</span>
-                        <p className="text-base font-bold text-[#DC2626] mt-1">{formatCurrency(outstandingBalance)}</p>
-                        <span className="text-[10px] text-[#DC2626] block mt-0.5">Pending collection</span>
+                      <div className="p-3 bg-[#FEF2F2] dark:bg-red-950/40 rounded-lg border border-[#FECACA] dark:border-red-800/60">
+                        <span className="text-[10px] uppercase font-semibold text-[#DC2626] dark:text-red-400">Outstanding</span>
+                        <p className="text-base font-bold text-[#DC2626] dark:text-red-400 mt-1">{formatCurrency(outstandingBalance)}</p>
+                        <span className="text-[10px] text-[#DC2626] dark:text-red-400/90 block mt-0.5">Pending collection</span>
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                       <div className="p-4 rounded-lg border border-[#E2E8F0] space-y-2">
                         <h4 className="font-semibold text-[#0F172A] flex items-center gap-1.5">
-                          <Users className="w-3.5 h-3.5 text-[#2563EB]" /> Contact Information
+                          <Users className="w-3.5 h-3.5 text-[#2563EB] dark:text-blue-400" /> Contact Information
                         </h4>
                         <p className="text-[#64748B] flex items-center gap-1.5 flex-wrap">
                           <strong className="text-[#0F172A]">Email:</strong> {selectedClient.email || 'Not Provided'}
                           {selectedClient.email && (
                             <button
                               onClick={() => handleDirectGmail(selectedClient)}
-                              className="inline-flex items-center gap-1 text-[11px] text-[#2563EB] hover:underline font-medium cursor-pointer ml-1 bg-[#EFF6FF] px-1.5 py-0.5 rounded border border-[#BFDBFE]"
+                              className="inline-flex items-center gap-1 text-[11px] text-[#2563EB] dark:text-blue-400 hover:underline font-medium cursor-pointer ml-1 bg-[#EFF6FF] dark:bg-blue-950/50 px-1.5 py-0.5 rounded border border-[#BFDBFE] dark:border-blue-800/70"
                               title="Send Email via Gmail"
                             >
                               <Mail className="w-2.5 h-2.5" />
@@ -1300,7 +1300,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                           {selectedClient.phone && (
                             <a
                               href={`tel:${selectedClient.phone.replace(/[^0-9+]/g, '')}`}
-                              className="inline-flex items-center gap-1 text-[11px] text-[#2563EB] hover:underline font-medium cursor-pointer ml-1 bg-[#EFF6FF] px-1.5 py-0.5 rounded border border-[#BFDBFE]"
+                              className="inline-flex items-center gap-1 text-[11px] text-[#2563EB] dark:text-blue-400 hover:underline font-medium cursor-pointer ml-1 bg-[#EFF6FF] dark:bg-blue-950/50 px-1.5 py-0.5 rounded border border-[#BFDBFE] dark:border-blue-800/70"
                               title={`Call ${selectedClient.phone}`}
                             >
                               <Phone className="w-2.5 h-2.5" />
@@ -1315,7 +1315,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
 
                       <div className="p-4 rounded-lg border border-[#E2E8F0] space-y-2">
                         <h4 className="font-semibold text-[#0F172A] flex items-center gap-1.5">
-                          <FileText className="w-3.5 h-3.5 text-[#2563EB]" /> Billing
+                          <FileText className="w-3.5 h-3.5 text-[#2563EB] dark:text-blue-400" /> Billing
                         </h4>
                         <p className="text-[#64748B]">
                           <strong className="text-[#0F172A]">Billing Address:</strong> {selectedClient.billingAddress || 'Not Provided'}
@@ -1330,7 +1330,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                     {(selectedClient.domainCredentials || selectedClient.hostingCredentials || selectedClient.emailProvider || selectedClient.websiteUrl) && (
                       <div className="p-4 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] space-y-2 text-xs">
                         <h4 className="font-semibold text-[#0F172A] flex items-center gap-1.5">
-                          <Briefcase className="w-3.5 h-3.5 text-[#2563EB]" /> Credentials & URLs
+                          <Briefcase className="w-3.5 h-3.5 text-[#2563EB] dark:text-blue-400" /> Credentials & URLs
                         </h4>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                           {selectedClient.domainCredentials && (
@@ -1358,7 +1358,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                                 href={selectedClient.websiteUrl.startsWith('http') ? selectedClient.websiteUrl : `https://${selectedClient.websiteUrl}`}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="text-[#2563EB] hover:underline break-all"
+                                className="text-[#2563EB] dark:text-blue-400 hover:underline break-all"
                               >
                                 {selectedClient.websiteUrl}
                               </a>
@@ -1392,7 +1392,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                       <button
                         type="button"
                         onClick={() => setActiveProfileTab('documents')}
-                        className="w-full sm:w-auto px-3 py-2 sm:py-1.5 bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 font-semibold rounded-lg border border-blue-200 dark:border-blue-700 hover:bg-blue-50 transition-colors shrink-0 cursor-pointer shadow-2xs"
+                        className="w-full sm:w-auto px-3 py-2 sm:py-1.5 bg-[#FFFFFF] dark:bg-slate-800 text-blue-600 dark:text-blue-400 font-semibold rounded-lg border border-blue-200 dark:border-blue-700 hover:bg-blue-50 dark:hover:bg-slate-700 transition-colors shrink-0 cursor-pointer shadow-2xs"
                       >
                         Manage Documents
                       </button>
@@ -1410,14 +1410,14 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                         <h4 className="text-xs font-semibold text-[#0F172A] uppercase tracking-wider">
                           Subscribed Services ({clientSrvs.length})
                         </h4>
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0]">
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-[#ECFDF5] dark:bg-emerald-950/50 text-[#047857] dark:text-emerald-300 border border-[#A7F3D0] dark:border-emerald-800/70">
                           Total Cost: {formatCurrency(clientSrvs.reduce((sum, s) => sum + (s.price || 0), 0))}
                         </span>
                       </div>
                       <Button
                         variant="secondary"
                         size="sm"
-                        icon={<PlusCircle className="w-3.5 h-3.5 text-[#2563EB]" />}
+                        icon={<PlusCircle className="w-3.5 h-3.5 text-[#2563EB] dark:text-blue-400" />}
                         onClick={handleOpenAddServiceModal}
                       >
                         Add Service
@@ -1433,13 +1433,13 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                         {clientSrvs.map((srv) => (
                           <div
                             key={srv.id}
-                            className="p-3.5 rounded-lg border border-[#E2E8F0] hover:border-[#BFDBFE] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                            className="p-3.5 rounded-lg border border-[#E2E8F0] hover:border-[#BFDBFE] dark:hover:border-blue-700/70 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                           >
                             <div className="space-y-1 min-w-0">
                               <div className="flex items-center gap-2 flex-wrap">
                                 <span className="font-bold text-[#0F172A]">{srv.serviceName}</span>
                                 {srv.quantity && srv.quantity > 1 && (
-                                  <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold text-[10px]">
+                                  <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/70 font-bold text-[10px]">
                                     Qty: {srv.quantity}
                                   </span>
                                 )}
@@ -1461,7 +1461,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                                 )}
                               </p>
                               {srv.domainName && (
-                                <p className="text-[11px] text-[#2563EB] break-all">Domain Credentials: {srv.domainName}</p>
+                                <p className="text-[11px] text-[#2563EB] dark:text-blue-400 break-all">Domain Credentials: {srv.domainName}</p>
                               )}
                               {srv.hostingProvider && (
                                 <p className="text-[11px] text-[#64748B] break-all">Hosting Credentials: {srv.hostingProvider}</p>
@@ -1472,7 +1472,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleOpenEditService(srv)}
-                                className="px-2.5 py-2 sm:py-1 min-h-[38px] sm:min-h-0 text-xs font-medium rounded-lg text-[#2563EB] hover:bg-[#EFF6FF] border border-[#BFDBFE] flex items-center gap-1 cursor-pointer transition-colors"
+                                className="px-2.5 py-2 sm:py-1 min-h-[38px] sm:min-h-0 text-xs font-medium rounded-lg text-[#2563EB] dark:text-blue-400 bg-transparent dark:bg-blue-950/40 hover:bg-[#EFF6FF] dark:hover:bg-blue-900/50 border border-[#BFDBFE] dark:border-blue-800/70 flex items-center gap-1 cursor-pointer transition-colors"
                                 title="Edit Service"
                               >
                                 <Edit2 className="w-3.5 h-3.5 sm:w-3 sm:h-3" /> Edit
@@ -1480,7 +1480,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                               {srv.billingFrequency !== 'one-time' ? (
                                 <button
                                   onClick={() => onMarkRenewService(srv)}
-                                  className="px-2.5 py-2 sm:py-1 min-h-[38px] sm:min-h-0 text-xs font-medium rounded-lg text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1 cursor-pointer transition-colors"
+                                  className="px-2.5 py-2 sm:py-1 min-h-[38px] sm:min-h-0 text-xs font-medium rounded-lg text-[#059669] dark:text-emerald-400 bg-transparent dark:bg-emerald-950/40 hover:bg-[#ECFDF5] dark:hover:bg-emerald-900/50 border border-[#A7F3D0] dark:border-emerald-800/70 flex items-center gap-1 cursor-pointer transition-colors"
                                 >
                                   <RefreshCw className="w-3.5 h-3.5 sm:w-3 sm:h-3" /> Renew
                                 </button>
@@ -1492,7 +1492,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                                     type="button"
                                     disabled={collectingServiceId === srv.id}
                                     onClick={() => handleCollectOneTimeService(srv)}
-                                    className="px-2.5 py-2 sm:py-1 min-h-[38px] sm:min-h-0 text-xs font-medium rounded-lg text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
+                                    className="px-2.5 py-2 sm:py-1 min-h-[38px] sm:min-h-0 text-xs font-medium rounded-lg text-[#059669] dark:text-emerald-400 bg-transparent dark:bg-emerald-950/40 hover:bg-[#ECFDF5] dark:hover:bg-emerald-900/50 border border-[#A7F3D0] dark:border-emerald-800/70 flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
                                     title="Create invoice & record payment in Business Analytics"
                                   >
                                     <IndianRupee className="w-3.5 h-3.5 sm:w-3 sm:h-3" />{' '}
@@ -1503,7 +1503,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setServiceToDelete(srv)}
-                                className="p-2 sm:p-1 min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 flex items-center justify-center rounded-lg text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer"
+                                className="p-2 sm:p-1 min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 flex items-center justify-center rounded-lg text-[#DC2626] dark:text-red-400 bg-transparent dark:bg-red-950/40 hover:bg-[#FEF2F2] dark:hover:bg-red-900/60 border border-transparent dark:border-red-800/60 cursor-pointer transition-colors"
                                 title="Delete Service"
                               >
                                 <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
@@ -1546,7 +1546,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                             <div key={inv.id} className="p-3.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] space-y-2 text-xs">
                               <div className="flex items-center justify-between gap-2">
                                 <div>
-                                  <span className="font-mono font-bold text-[#2563EB] text-sm">{inv.invoiceNumber}</span>
+                                  <span className="font-mono font-bold text-[#2563EB] dark:text-blue-400 text-sm">{inv.invoiceNumber}</span>
                                   <span className="text-[#64748B] ml-2">{formatDate(inv.issueDate)}</span>
                                 </div>
                                 <Badge
@@ -1570,25 +1570,25 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                                   <span className="font-bold text-[#0F172A]">{formatCurrency(inv.total)}</span>
                                 </div>
                                 <div>
-                                  <span className="text-[10px] text-[#059669] block">Paid</span>
-                                  <span className="font-bold text-[#059669]">{formatCurrency(inv.amountPaid || 0)}</span>
+                                  <span className="text-[10px] text-[#059669] dark:text-emerald-400 block">Paid</span>
+                                  <span className="font-bold text-[#059669] dark:text-emerald-400">{formatCurrency(inv.amountPaid || 0)}</span>
                                 </div>
                                 <div>
-                                  <span className="text-[10px] text-[#DC2626] block">Balance</span>
-                                  <span className="font-bold text-[#DC2626]">{formatCurrency(inv.balanceDue || 0)}</span>
+                                  <span className="text-[10px] text-[#DC2626] dark:text-red-400 block">Balance</span>
+                                  <span className="font-bold text-[#DC2626] dark:text-red-400">{formatCurrency(inv.balanceDue || 0)}</span>
                                 </div>
                               </div>
                               <div className="flex items-center justify-end gap-2 pt-1 border-t border-[#E2E8F0]">
                                 <button
                                   onClick={() => onDownloadInvoicePdf(inv)}
-                                  className="px-2.5 py-1.5 min-h-[36px] text-[#2563EB] bg-white border border-[#BFDBFE] rounded-lg flex items-center gap-1 font-medium cursor-pointer"
+                                  className="px-2.5 py-1.5 min-h-[36px] text-[#2563EB] dark:text-blue-400 bg-[#EFF6FF]/60 dark:bg-blue-950/50 hover:bg-[#DBEAFE] dark:hover:bg-blue-900/60 border border-[#BFDBFE] dark:border-blue-800/70 rounded-lg flex items-center gap-1 font-medium cursor-pointer transition-colors"
                                 >
                                   <Download className="w-3.5 h-3.5" /> PDF
                                 </button>
                                 {inv.balanceDue > 0 && inv.status !== 'paid' && (
                                   <button
                                     onClick={() => onOpenRecordPaymentForInvoice(inv)}
-                                    className="px-2.5 py-1.5 min-h-[36px] text-[#059669] bg-white border border-[#A7F3D0] rounded-lg flex items-center gap-1 font-medium cursor-pointer"
+                                    className="px-2.5 py-1.5 min-h-[36px] text-[#059669] dark:text-emerald-400 bg-[#ECFDF5]/60 dark:bg-emerald-950/50 hover:bg-[#D1FAE5] dark:hover:bg-emerald-900/60 border border-[#A7F3D0] dark:border-emerald-800/70 rounded-lg flex items-center gap-1 font-medium cursor-pointer transition-colors"
                                   >
                                     <CreditCard className="w-3.5 h-3.5" /> Pay
                                   </button>
@@ -1614,7 +1614,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                             <tbody className="divide-y divide-[#F1F5F9]">
                               {clientInvoices.map((inv) => (
                                 <tr key={inv.id} className="hover:bg-[#F8FAFC]">
-                                  <td className="py-2.5 px-2 font-mono font-semibold text-[#2563EB]">
+                                  <td className="py-2.5 px-2 font-mono font-semibold text-[#2563EB] dark:text-blue-400">
                                     {inv.invoiceNumber}
                                   </td>
                                   <td className="py-2.5 px-2 text-[#64748B]">
@@ -1623,10 +1623,10 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                                   <td className="py-2.5 px-2 text-right font-medium text-[#0F172A]">
                                     {formatCurrency(inv.total)}
                                   </td>
-                                  <td className="py-2.5 px-2 text-right font-medium text-[#059669]">
+                                  <td className="py-2.5 px-2 text-right font-medium text-[#059669] dark:text-emerald-400">
                                     {formatCurrency(inv.amountPaid || 0)}
                                   </td>
-                                  <td className="py-2.5 px-2 text-right font-medium text-[#DC2626]">
+                                  <td className="py-2.5 px-2 text-right font-medium text-[#DC2626] dark:text-red-400">
                                     {formatCurrency(inv.balanceDue || 0)}
                                   </td>
                                   <td className="py-2.5 px-2">
@@ -1649,7 +1649,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                                     <div className="flex items-center justify-end gap-1">
                                       <button
                                         onClick={() => onDownloadInvoicePdf(inv)}
-                                        className="p-1 text-[#2563EB] hover:bg-[#EFF6FF] rounded cursor-pointer"
+                                        className="p-1 text-[#2563EB] dark:text-blue-400 hover:bg-[#EFF6FF] rounded cursor-pointer transition-colors"
                                         title="Download PDF"
                                       >
                                         <Download className="w-3.5 h-3.5" />
@@ -1657,7 +1657,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                                       {inv.balanceDue > 0 && inv.status !== 'paid' && (
                                         <button
                                           onClick={() => onOpenRecordPaymentForInvoice(inv)}
-                                          className="p-1 text-[#059669] hover:bg-[#ECFDF5] rounded cursor-pointer"
+                                          className="p-1 text-[#059669] dark:text-emerald-400 hover:bg-[#ECFDF5] dark:hover:bg-emerald-950/60 rounded cursor-pointer transition-colors"
                                           title="Record Payment"
                                         >
                                           <CreditCard className="w-3.5 h-3.5" />
@@ -1720,10 +1720,10 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                         No activity recorded for this client yet.
                       </div>
                     ) : (
-                      <div className="space-y-3 relative before:absolute before:inset-0 before:left-3 before:w-0.5 before:bg-[#E2E8F0]">
+                      <div className="space-y-3 relative before:absolute before:inset-0 before:left-3 before:w-0.5 before:bg-[#E2E8F0] dark:before:bg-slate-700">
                         {clientActivities.map((act) => (
                           <div key={act.id} className="relative flex items-start gap-3 pl-7">
-                            <span className="absolute left-1.5 top-1.5 w-3.5 h-3.5 rounded-full bg-white border-2 border-[#2563EB]" />
+                            <span className="absolute left-1.5 top-1.5 w-3.5 h-3.5 rounded-full bg-white border-2 border-[#2563EB] dark:border-blue-400" />
                             <div className="bg-[#F8FAFC] p-3 rounded-lg border border-[#E2E8F0] flex-1 text-xs">
                               <div className="flex items-center justify-between">
                                 <span className="font-semibold text-[#0F172A] capitalize">
@@ -2124,7 +2124,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => handleQuickQuantityChange(Math.max(1, newServiceQuantity - 1))}
-                    className="px-3 py-2 bg-[#F1F5F9] border border-r-0 border-[#E2E8F0] rounded-l-lg hover:bg-[#E2E8F0] text-[#0F172A] font-bold text-sm cursor-pointer"
+                    className="px-3 py-2 bg-[#F1F5F9] border border-r-0 border-[#E2E8F0] rounded-l-lg hover:bg-slate-200 dark:hover:bg-slate-600 text-[#0F172A] font-bold text-sm cursor-pointer transition-colors"
                   >
                     −
                   </button>
@@ -2139,7 +2139,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => handleQuickQuantityChange(newServiceQuantity + 1)}
-                    className="px-3 py-2 bg-[#F1F5F9] border border-l-0 border-[#E2E8F0] rounded-r-lg hover:bg-[#E2E8F0] text-[#0F172A] font-bold text-sm cursor-pointer"
+                    className="px-3 py-2 bg-[#F1F5F9] border border-l-0 border-[#E2E8F0] rounded-r-lg hover:bg-slate-200 dark:hover:bg-slate-600 text-[#0F172A] font-bold text-sm cursor-pointer transition-colors"
                   >
                     +
                   </button>
@@ -2163,10 +2163,10 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
             </div>
 
             {/* Pricing Auto-Calculation Card */}
-            <div className="p-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+            <div className="p-3 bg-[#EFF6FF] dark:bg-blue-950/40 border border-[#BFDBFE] dark:border-blue-800/60 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
               <div className="space-y-0.5">
-                <span className="font-semibold text-[#1E40AF]">Calculated Total Price:</span>
-                <p className="text-[11px] text-[#2563EB]">
+                <span className="font-semibold text-[#1E40AF] dark:text-blue-300">Calculated Total Price:</span>
+                <p className="text-[11px] text-[#2563EB] dark:text-blue-400">
                   {newServiceQuantity} {newServiceQuantity === 1 ? 'item / seat' : 'items / seats'} × ₹{Number(newServiceUnitPrice || 0).toLocaleString('en-IN')}
                   {newServiceFreq !== 'one-time' ? ` / ${newServiceFreq}` : ''}
                 </p>
@@ -2179,7 +2179,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   required
                   value={newServicePrice}
                   onChange={(e) => handleQuickTotalPriceChange(e.target.value)}
-                  className="w-32 sm:w-28 px-2.5 py-1.5 bg-white border border-[#BFDBFE] rounded-md font-bold text-[#1E40AF] text-right focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                  className="w-32 sm:w-28 px-2.5 py-1.5 bg-white border border-[#BFDBFE] dark:border-blue-700 rounded-md font-bold text-[#1E40AF] dark:text-blue-300 text-right focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                 />
               </div>
             </div>
@@ -2220,7 +2220,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
             </div>
 
             {newServiceFreq === 'one-time' && (
-              <label className="flex items-start gap-2.5 p-3 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] cursor-pointer">
+              <label className="flex items-start gap-2.5 p-3 rounded-lg border border-[#A7F3D0] dark:border-emerald-800/60 bg-[#ECFDF5] dark:bg-emerald-950/40 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={autoCollectOneTime}
@@ -2228,10 +2228,10 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   className="mt-0.5 h-4 w-4 rounded border-[#059669] text-[#059669] focus:ring-[#059669]"
                 />
                 <div className="space-y-0.5">
-                  <span className="font-semibold text-[#065F46] block">
+                  <span className="font-semibold text-[#065F46] dark:text-emerald-300 block">
                     Automatically create invoice &amp; mark payment collected
                   </span>
-                  <span className="text-[11px] text-[#047857] block">
+                  <span className="text-[11px] text-[#047857] dark:text-emerald-400 block">
                     {autoCollectOneTime
                       ? 'Adds this amount to Total Invoiced, Total Collected, and Profit & Loss immediately.'
                       : 'Creates an unpaid invoice (Due) in Total Invoiced only; record payment later.'}
@@ -2253,7 +2253,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
             </div>
 
             {serviceModalError && (
-              <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded-lg text-xs text-[#DC2626] font-medium">
+              <div className="p-3 bg-[#FEF2F2] dark:bg-red-950/50 border border-[#FECACA] dark:border-red-800/70 rounded-lg text-xs text-[#DC2626] dark:text-red-300 font-medium">
                 {serviceModalError}
               </div>
             )}
@@ -2342,7 +2342,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => handleEditQuantityChange(Math.max(1, (editingService.quantity || 1) - 1))}
-                    className="px-3 py-2 bg-[#F1F5F9] border border-r-0 border-[#E2E8F0] rounded-l-lg hover:bg-[#E2E8F0] text-[#0F172A] font-bold text-sm cursor-pointer"
+                    className="px-3 py-2 bg-[#F1F5F9] border border-r-0 border-[#E2E8F0] rounded-l-lg hover:bg-slate-200 dark:hover:bg-slate-600 text-[#0F172A] font-bold text-sm cursor-pointer transition-colors"
                   >
                     −
                   </button>
@@ -2357,7 +2357,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => handleEditQuantityChange((editingService.quantity || 1) + 1)}
-                    className="px-3 py-2 bg-[#F1F5F9] border border-l-0 border-[#E2E8F0] rounded-r-lg hover:bg-[#E2E8F0] text-[#0F172A] font-bold text-sm cursor-pointer"
+                    className="px-3 py-2 bg-[#F1F5F9] border border-l-0 border-[#E2E8F0] rounded-r-lg hover:bg-slate-200 dark:hover:bg-slate-600 text-[#0F172A] font-bold text-sm cursor-pointer transition-colors"
                   >
                     +
                   </button>
@@ -2379,10 +2379,10 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
             </div>
 
             {/* Pricing Auto-Calculation Card */}
-            <div className="p-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+            <div className="p-3 bg-[#EFF6FF] dark:bg-blue-950/40 border border-[#BFDBFE] dark:border-blue-800/60 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
               <div className="space-y-0.5">
-                <span className="font-semibold text-[#1E40AF]">Total Service Price:</span>
-                <p className="text-[11px] text-[#2563EB]">
+                <span className="font-semibold text-[#1E40AF] dark:text-blue-300">Total Service Price:</span>
+                <p className="text-[11px] text-[#2563EB] dark:text-blue-400">
                   {editingService.quantity || 1} {(editingService.quantity || 1) === 1 ? 'item / seat' : 'items / seats'} × ₹{Number(editingService.unitPrice ?? Math.round((editingService.price || 0) / (editingService.quantity || 1))).toLocaleString('en-IN')}
                   {editingService.billingFrequency !== 'one-time' ? ` / ${editingService.billingFrequency}` : ''}
                 </p>
@@ -2395,7 +2395,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   required
                   value={editingService.price}
                   onChange={(e) => handleEditTotalPriceChange(Number(e.target.value) || 0)}
-                  className="w-32 sm:w-28 px-2.5 py-1.5 bg-white border border-[#BFDBFE] rounded-md font-bold text-[#1E40AF] text-right focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                  className="w-32 sm:w-28 px-2.5 py-1.5 bg-white border border-[#BFDBFE] dark:border-blue-700 rounded-md font-bold text-[#1E40AF] dark:text-blue-300 text-right focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                 />
               </div>
             </div>
@@ -2493,22 +2493,22 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
           maxWidth="md"
         >
           <div className="space-y-4">
-            <div className="p-3.5 bg-[#FEF2F2] border border-[#FECACA] rounded-xl flex items-start gap-3">
-              <div className="p-2 rounded-full bg-[#FEE2E2] text-[#DC2626] shrink-0 mt-0.5">
+            <div className="p-3.5 bg-[#FEF2F2] dark:bg-red-950/40 border border-[#FECACA] dark:border-red-800/60 rounded-xl flex items-start gap-3">
+              <div className="p-2 rounded-full bg-[#FEE2E2] dark:bg-red-900/50 text-[#DC2626] dark:text-red-400 shrink-0 mt-0.5">
                 <Trash2 className="w-5 h-5" />
               </div>
               <div className="text-xs space-y-1">
-                <p className="font-bold text-[#991B1B] text-sm">
+                <p className="font-bold text-[#991B1B] dark:text-red-300 text-sm">
                   Permanently delete "{clientToDelete.companyName}"?
                 </p>
-                <p className="text-[#B91C1C] leading-relaxed">
+                <p className="text-[#B91C1C] dark:text-red-200/90 leading-relaxed">
                   This will permanently delete this client record from Cloud Firestore along with all registered services. This action cannot be undone.
                 </p>
               </div>
             </div>
 
             {deleteError && (
-              <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded-lg text-xs text-[#DC2626]">
+              <div className="p-3 bg-[#FEF2F2] dark:bg-red-950/50 border border-[#FECACA] dark:border-red-800/70 rounded-lg text-xs text-[#DC2626] dark:text-red-300">
                 {deleteError}
               </div>
             )}
@@ -2551,15 +2551,15 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
           maxWidth="md"
         >
           <div className="space-y-4">
-            <div className="p-3.5 bg-[#FEF2F2] border border-[#FECACA] rounded-xl flex items-start gap-3">
-              <div className="p-2 rounded-full bg-[#FEE2E2] text-[#DC2626] shrink-0 mt-0.5">
+            <div className="p-3.5 bg-[#FEF2F2] dark:bg-red-950/40 border border-[#FECACA] dark:border-red-800/60 rounded-xl flex items-start gap-3">
+              <div className="p-2 rounded-full bg-[#FEE2E2] dark:bg-red-900/50 text-[#DC2626] dark:text-red-400 shrink-0 mt-0.5">
                 <Trash2 className="w-5 h-5" />
               </div>
               <div className="text-xs space-y-1">
-                <p className="font-bold text-[#991B1B] text-sm">
+                <p className="font-bold text-[#991B1B] dark:text-red-300 text-sm">
                   Remove "{serviceToDelete.serviceName}"?
                 </p>
-                <p className="text-[#B91C1C] leading-relaxed">
+                <p className="text-[#B91C1C] dark:text-red-200/90 leading-relaxed">
                   This service will be permanently deleted from this client's subscribed services.
                 </p>
               </div>

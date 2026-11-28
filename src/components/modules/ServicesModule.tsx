@@ -461,8 +461,8 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
         <div
           className={`p-3.5 rounded-xl border flex items-center justify-between gap-2 text-sm sm:text-xs font-semibold animate-in fade-in duration-200 ${
             actionFeedback.type === 'success'
-              ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
-              : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+              ? 'bg-[#ECFDF5] dark:bg-emerald-950/50 border-[#A7F3D0] dark:border-emerald-800/70 text-[#065F46] dark:text-emerald-300'
+              : 'bg-[#FEF2F2] dark:bg-red-950/50 border-[#FECACA] dark:border-red-800/70 text-[#991B1B] dark:text-red-300'
           }`}
         >
           <span>{actionFeedback.message}</span>
@@ -573,14 +573,14 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <p className="font-bold text-sm text-[#0F172A]">{srv.serviceName}</p>
                             {srv.quantity && srv.quantity > 1 && (
-                              <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold text-xs">
+                              <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/70 font-bold text-xs">
                                 Qty: {srv.quantity}
                               </span>
                             )}
                           </div>
                           <button
                             onClick={() => onNavigateToClient(srv.clientId)}
-                            className="text-sm font-medium text-[#2563EB] hover:underline text-left cursor-pointer mt-0.5"
+                            className="text-sm font-medium text-[#2563EB] dark:text-blue-400 hover:underline text-left cursor-pointer mt-0.5"
                           >
                             {srv.clientName}
                           </button>
@@ -601,7 +601,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                       {(srv.domainName || srv.hostingProvider || srv.emailProvider) && (
                         <div className="space-y-1 text-xs text-[#64748B]">
                           {srv.domainName && (
-                            <p className="text-[#2563EB] flex items-center gap-1.5 break-all">
+                            <p className="text-[#2563EB] dark:text-blue-400 flex items-center gap-1.5 break-all">
                               <Globe className="w-3.5 h-3.5 shrink-0" /> Domain: {srv.domainName}
                             </p>
                           )}
@@ -658,7 +658,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                         {srv.billingFrequency !== 'one-time' ? (
                           <button
                             onClick={() => handleOpenRenew(srv)}
-                            className="min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1.5 cursor-pointer"
+                            className="min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg text-[#059669] dark:text-emerald-400 bg-transparent dark:bg-emerald-950/40 hover:bg-[#ECFDF5] dark:hover:bg-emerald-900/50 border border-[#A7F3D0] dark:border-emerald-800/70 flex items-center gap-1.5 cursor-pointer transition-colors"
                           >
                             <RefreshCw className="w-3.5 h-3.5" /> Renew
                           </button>
@@ -670,7 +670,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                               type="button"
                               disabled={collectingServiceId === srv.id}
                               onClick={() => handleCollectOneTimeService(srv)}
-                              className="min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                              className="min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg text-[#059669] dark:text-emerald-400 bg-transparent dark:bg-emerald-950/40 hover:bg-[#ECFDF5] dark:hover:bg-emerald-900/50 border border-[#A7F3D0] dark:border-emerald-800/70 flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
                             >
                               <CheckCircle className="w-3.5 h-3.5" />{' '}
                               {collectingServiceId === srv.id ? 'Recording...' : 'Collect'}
@@ -680,7 +680,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                         {onOpenCreateInvoiceForService && (
                           <button
                             onClick={() => onOpenCreateInvoiceForService(srv)}
-                            className="min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg text-[#2563EB] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] flex items-center gap-1.5 cursor-pointer"
+                            className="min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg text-[#2563EB] dark:text-blue-400 bg-[#EFF6FF] dark:bg-blue-950/50 hover:bg-[#DBEAFE] dark:hover:bg-blue-900/60 border border-[#BFDBFE] dark:border-blue-800/70 flex items-center gap-1.5 cursor-pointer transition-colors"
                           >
                             <IndianRupee className="w-3.5 h-3.5" /> Invoice
                           </button>
@@ -688,7 +688,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                         <div className="ml-auto flex items-center gap-1.5">
                           <button
                             onClick={() => handleOpenEditService(srv)}
-                            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#64748B] hover:text-[#0F172A] bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg cursor-pointer"
+                            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg cursor-pointer transition-colors"
                             title="Edit Service"
                           >
                             <Edit2 className="w-4 h-4" />
@@ -696,7 +696,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                           <button
                             type="button"
                             onClick={() => setServiceToDelete(srv)}
-                            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#DC2626] bg-[#FEF2F2] border border-[#FECACA] rounded-lg cursor-pointer"
+                            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#DC2626] dark:text-red-400 bg-[#FEF2F2] dark:bg-red-950/50 hover:bg-[#FEE2E2] dark:hover:bg-red-900/60 border border-[#FECACA] dark:border-red-800/70 rounded-lg cursor-pointer transition-colors"
                             title="Delete Service"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -734,13 +734,13 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <p className="font-semibold text-[#0F172A] text-xs">{srv.serviceName}</p>
                             {srv.quantity && srv.quantity > 1 && (
-                              <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold text-[10px]">
+                              <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/70 font-bold text-[10px]">
                                 Qty: {srv.quantity}
                               </span>
                             )}
                           </div>
                           {srv.domainName && (
-                            <p className="text-[11px] text-[#2563EB] flex items-center gap-1" title="Domain Credentials">
+                            <p className="text-[11px] text-[#2563EB] dark:text-blue-400 flex items-center gap-1" title="Domain Credentials">
                               <Globe className="w-3 h-3 shrink-0" /> Domain: {srv.domainName}
                             </p>
                           )}
@@ -760,7 +760,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                       <td className="py-3.5 px-4">
                         <button
                           onClick={() => onNavigateToClient(srv.clientId)}
-                          className="font-medium text-[#2563EB] hover:underline text-left cursor-pointer"
+                          className="font-medium text-[#2563EB] dark:text-blue-400 hover:underline text-left cursor-pointer"
                         >
                           {srv.clientName}
                         </button>
@@ -774,7 +774,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
 
                       <td className="py-3.5 px-3 font-mono whitespace-nowrap">
                         <div className="flex items-center gap-1.5" title="Date service was onboarded / availed">
-                          <Calendar className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
+                          <Calendar className="w-3.5 h-3.5 text-[#2563EB] dark:text-blue-400 shrink-0" />
                           <span className="font-semibold text-[#0F172A]">
                             {formatDate(srv.startDate || srv.onboardingDate || srv.createdAt?.slice(0, 10))}
                           </span>
@@ -827,7 +827,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                           {srv.billingFrequency !== 'one-time' ? (
                             <button
                               onClick={() => handleOpenRenew(srv)}
-                              className="px-2 py-1 text-[11px] font-medium rounded text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1 cursor-pointer"
+                              className="px-2 py-1 text-[11px] font-medium rounded text-[#059669] dark:text-emerald-400 bg-transparent dark:bg-emerald-950/40 hover:bg-[#ECFDF5] dark:hover:bg-emerald-900/50 border border-[#A7F3D0] dark:border-emerald-800/70 flex items-center gap-1 cursor-pointer transition-colors"
                               title="Renew Service"
                             >
                               <RefreshCw className="w-3 h-3" /> Renew
@@ -840,7 +840,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                                 type="button"
                                 disabled={collectingServiceId === srv.id}
                                 onClick={() => handleCollectOneTimeService(srv)}
-                                className="px-2 py-1 text-[11px] font-medium rounded text-[#059669] hover:bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                className="px-2 py-1 text-[11px] font-medium rounded text-[#059669] dark:text-emerald-400 bg-transparent dark:bg-emerald-950/40 hover:bg-[#ECFDF5] dark:hover:bg-emerald-900/50 border border-[#A7F3D0] dark:border-emerald-800/70 flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
                                 title="Create invoice & record payment in Business Analytics"
                               >
                                 <CheckCircle className="w-3 h-3" />{' '}
@@ -852,7 +852,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                           {onOpenCreateInvoiceForService && (
                             <button
                               onClick={() => onOpenCreateInvoiceForService(srv)}
-                              className="p-1 text-[#2563EB] hover:bg-[#EFF6FF] rounded cursor-pointer"
+                              className="p-1 text-[#2563EB] dark:text-blue-400 hover:bg-[#EFF6FF] rounded cursor-pointer transition-colors"
                               title="Create Invoice for this Service"
                             >
                               <IndianRupee className="w-3.5 h-3.5" />
@@ -861,7 +861,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
 
                           <button
                             onClick={() => handleOpenEditService(srv)}
-                            className="p-1 text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] rounded cursor-pointer"
+                            className="p-1 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-[#F1F5F9] rounded cursor-pointer transition-colors"
                             title="Edit Service"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
@@ -870,7 +870,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                           <button
                             type="button"
                             onClick={() => setServiceToDelete(srv)}
-                            className="p-1 text-[#DC2626] hover:bg-[#FEF2F2] rounded cursor-pointer"
+                            className="p-1 text-[#DC2626] dark:text-red-400 hover:bg-[#FEF2F2] dark:hover:bg-red-950/60 rounded cursor-pointer transition-colors"
                             title="Delete Service"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -974,7 +974,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => handleQuantityChange(Math.max(1, quantity - 1))}
-                  className="px-3 py-2 bg-[#F1F5F9] border border-r-0 border-[#E2E8F0] rounded-l-lg hover:bg-[#E2E8F0] text-[#0F172A] font-bold text-sm cursor-pointer"
+                  className="px-3 py-2 bg-[#F1F5F9] border border-r-0 border-[#E2E8F0] rounded-l-lg hover:bg-slate-200 dark:hover:bg-slate-600 text-[#0F172A] font-bold text-sm cursor-pointer transition-colors"
                 >
                   −
                 </button>
@@ -989,7 +989,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => handleQuantityChange(quantity + 1)}
-                  className="px-3 py-2 bg-[#F1F5F9] border border-l-0 border-[#E2E8F0] rounded-r-lg hover:bg-[#E2E8F0] text-[#0F172A] font-bold text-sm cursor-pointer"
+                  className="px-3 py-2 bg-[#F1F5F9] border border-l-0 border-[#E2E8F0] rounded-r-lg hover:bg-slate-200 dark:hover:bg-slate-600 text-[#0F172A] font-bold text-sm cursor-pointer transition-colors"
                 >
                   +
                 </button>
@@ -1013,10 +1013,10 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
           </div>
 
           {/* Pricing Auto-Calculation Card */}
-          <div className="p-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-sm sm:text-xs">
+          <div className="p-3 bg-[#EFF6FF] dark:bg-blue-950/40 border border-[#BFDBFE] dark:border-blue-800/60 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-sm sm:text-xs">
             <div className="space-y-0.5">
-              <span className="font-semibold text-[#1E40AF]">Calculated Total Price:</span>
-              <p className="text-xs sm:text-[11px] text-[#2563EB]">
+              <span className="font-semibold text-[#1E40AF] dark:text-blue-300">Calculated Total Price:</span>
+              <p className="text-xs sm:text-[11px] text-[#2563EB] dark:text-blue-400">
                 {quantity} {quantity === 1 ? 'item / seat' : 'items / seats'} × ₹{Number(unitPrice || 0).toLocaleString('en-IN')}
                 {billingFrequency !== 'one-time' ? ` / ${billingFrequency}` : ''}
               </p>
@@ -1029,7 +1029,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                 required
                 value={price}
                 onChange={(e) => handleTotalPriceChange(e.target.value)}
-                className="w-32 sm:w-28 px-2.5 py-1.5 sm:py-1 bg-white border border-[#BFDBFE] rounded-md font-bold text-[#1E40AF] text-right focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                className="w-32 sm:w-28 px-2.5 py-1.5 sm:py-1 bg-white border border-[#BFDBFE] dark:border-blue-700 rounded-md font-bold text-[#1E40AF] dark:text-blue-300 text-right focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
               />
             </div>
           </div>
@@ -1076,7 +1076,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
           </div>
 
           {billingFrequency === 'one-time' && (
-            <label className="flex items-start gap-2.5 p-3 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] cursor-pointer">
+            <label className="flex items-start gap-2.5 p-3 rounded-lg border border-[#A7F3D0] dark:border-emerald-800/60 bg-[#ECFDF5] dark:bg-emerald-950/40 cursor-pointer">
               <input
                 type="checkbox"
                 checked={autoCollectOneTime}
@@ -1084,10 +1084,10 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                 className="mt-0.5 h-4 w-4 rounded border-[#059669] text-[#059669] focus:ring-[#059669]"
               />
               <div className="space-y-0.5">
-                <span className="font-semibold text-[#065F46] block">
+                <span className="font-semibold text-[#065F46] dark:text-emerald-300 block">
                   Automatically create invoice &amp; mark payment collected
                 </span>
-                <span className="text-xs sm:text-[11px] text-[#047857] block">
+                <span className="text-xs sm:text-[11px] text-[#047857] dark:text-emerald-400 block">
                   {autoCollectOneTime
                     ? 'Adds this amount to Total Invoiced, Total Collected, and Profit & Loss immediately.'
                     : 'Creates an unpaid invoice (Due) in Total Invoiced only; record payment later.'}
@@ -1129,9 +1129,9 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
           maxWidth="md"
         >
           <form onSubmit={handleExecuteRenew} className="space-y-4 text-sm sm:text-xs">
-            <div className="p-3 bg-[#EFF6FF] rounded-lg border border-[#BFDBFE] text-[#1E40AF]">
+            <div className="p-3 bg-[#EFF6FF] dark:bg-blue-950/40 rounded-lg border border-[#BFDBFE] dark:border-blue-800/60 text-[#1E40AF] dark:text-blue-300">
               <p className="font-semibold">Automated Renewal Calculation</p>
-              <p className="text-xs sm:text-[11px] mt-0.5">
+              <p className="text-xs sm:text-[11px] mt-0.5 text-[#1E40AF] dark:text-blue-300/90">
                 Renewing will preserve historical renewal records, advance the renewal date to the next cycle (
                 {targetService.billingFrequency}), and update the service status to Active.
               </p>
@@ -1184,15 +1184,15 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
           maxWidth="md"
         >
           <div className="space-y-4">
-            <div className="p-3.5 bg-[#FEF2F2] border border-[#FECACA] rounded-xl flex items-start gap-3">
-              <div className="p-2 rounded-full bg-[#FEE2E2] text-[#DC2626] shrink-0 mt-0.5">
+            <div className="p-3.5 bg-[#FEF2F2] dark:bg-red-950/40 border border-[#FECACA] dark:border-red-800/60 rounded-xl flex items-start gap-3">
+              <div className="p-2 rounded-full bg-[#FEE2E2] dark:bg-red-900/50 text-[#DC2626] dark:text-red-400 shrink-0 mt-0.5">
                 <Trash2 className="w-5 h-5" />
               </div>
               <div className="text-sm sm:text-xs space-y-1">
-                <p className="font-bold text-[#991B1B] text-sm">
+                <p className="font-bold text-[#991B1B] dark:text-red-300 text-sm">
                   Permanently delete "{serviceToDelete.serviceName}"?
                 </p>
-                <p className="text-[#B91C1C] leading-relaxed">
+                <p className="text-[#B91C1C] dark:text-red-200/90 leading-relaxed">
                   This will remove this service for <strong>{serviceToDelete.clientName}</strong>. This action cannot be undone.
                 </p>
               </div>
@@ -1294,7 +1294,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => handleEditQuantityChange(Math.max(1, (editingService.quantity || 1) - 1))}
-                    className="px-3 py-2 bg-[#F1F5F9] border border-r-0 border-[#E2E8F0] rounded-l-lg hover:bg-[#E2E8F0] text-[#0F172A] font-bold text-sm cursor-pointer"
+                    className="px-3 py-2 bg-[#F1F5F9] border border-r-0 border-[#E2E8F0] rounded-l-lg hover:bg-slate-200 dark:hover:bg-slate-600 text-[#0F172A] font-bold text-sm cursor-pointer transition-colors"
                   >
                     −
                   </button>
@@ -1309,7 +1309,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => handleEditQuantityChange((editingService.quantity || 1) + 1)}
-                    className="px-3 py-2 bg-[#F1F5F9] border border-l-0 border-[#E2E8F0] rounded-r-lg hover:bg-[#E2E8F0] text-[#0F172A] font-bold text-sm cursor-pointer"
+                    className="px-3 py-2 bg-[#F1F5F9] border border-l-0 border-[#E2E8F0] rounded-r-lg hover:bg-slate-200 dark:hover:bg-slate-600 text-[#0F172A] font-bold text-sm cursor-pointer transition-colors"
                   >
                     +
                   </button>
@@ -1333,10 +1333,10 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
             </div>
 
             {/* Pricing Auto-Calculation Card */}
-            <div className="p-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-sm sm:text-xs">
+            <div className="p-3 bg-[#EFF6FF] dark:bg-blue-950/40 border border-[#BFDBFE] dark:border-blue-800/60 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-sm sm:text-xs">
               <div className="space-y-0.5">
-                <span className="font-semibold text-[#1E40AF]">Total Service Price:</span>
-                <p className="text-xs sm:text-[11px] text-[#2563EB]">
+                <span className="font-semibold text-[#1E40AF] dark:text-blue-300">Total Service Price:</span>
+                <p className="text-xs sm:text-[11px] text-[#2563EB] dark:text-blue-400">
                   {editingService.quantity || 1} {(editingService.quantity || 1) === 1 ? 'item / seat' : 'items / seats'} × ₹{Number(editingService.unitPrice ?? Math.round((editingService.price || 0) / (editingService.quantity || 1))).toLocaleString('en-IN')}
                   {editingService.billingFrequency !== 'one-time' ? ` / ${editingService.billingFrequency}` : ''}
                 </p>
@@ -1349,7 +1349,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                   required
                   value={editingService.price}
                   onChange={(e) => handleEditTotalPriceChange(Number(e.target.value) || 0)}
-                  className="w-32 sm:w-28 px-2.5 py-1.5 sm:py-1 bg-white border border-[#BFDBFE] rounded-md font-bold text-[#1E40AF] text-right focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                  className="w-32 sm:w-28 px-2.5 py-1.5 sm:py-1 bg-white border border-[#BFDBFE] dark:border-blue-700 rounded-md font-bold text-[#1E40AF] dark:text-blue-300 text-right focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                 />
               </div>
             </div>
