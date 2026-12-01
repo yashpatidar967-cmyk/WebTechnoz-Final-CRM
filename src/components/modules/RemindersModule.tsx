@@ -31,6 +31,13 @@ import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
 import { SendMessageModal } from '../ui/SendMessageModal';
 import { GmailIcon, WhatsAppIcon } from '../ui/BrandIcons';
+import {
+  GoogleCalendarSyncPanel,
+  GoogleCalendarServiceActionModal,
+  CalendarSyncStatusIcon,
+  PendingCalendarServiceAction,
+} from '../ui/GoogleCalendarSyncPanel';
+import { isServiceCalendarSynced } from '../../services/googleCalendarService';
 import { logActivity, renewClientService, updateClientService } from '../../services/db';
 import { getRenewalTemplateIdForDays } from '../../services/templateService';
 
@@ -83,6 +90,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
   const [renewalAmount, setRenewalAmount] = useState<number>(0);
   const [renewalNotes, setRenewalNotes] = useState('');
   const [submittingRenew, setSubmittingRenew] = useState(false);
+  const [pendingCalendarAction, setPendingCalendarAction] = useState<PendingCalendarServiceAction | null>(null);
 
   const handleOpenRenew = (service: ClientService) => {
     setTargetService(service);
@@ -344,6 +352,19 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
         </div>
       </div>
 
+      {/* Google Calendar Daily 10:00 AM Offline Alerts Panel */}
+      <GoogleCalendarSyncPanel
+        variant="compact"
+        services={services}
+        clients={clients}
+        companySettings={companySettings}
+        onRefresh={onRefresh}
+        onFeedback={(msg) => {
+          setActionFeedback(msg);
+          setTimeout(() => setActionFeedback(null), 5000);
+        }}
+      />
+
       {/* Reminders Main Container */}
       <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs overflow-hidden">
         {/* Navigation Tabs */}
@@ -524,6 +545,32 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                             title={`Gmail ${rem.clientName}`}
                           >
                             <GmailIcon className="w-4 h-4" />
+                          </button>
+                        )}
+                        {srv && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPendingCalendarAction({
+                                mode: 'sync',
+                                service: srv,
+                                client,
+                              });
+                            }}
+                            className={`min-w-[40px] min-h-[40px] px-2.5 flex items-center justify-center gap-1 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                              isServiceCalendarSynced(srv)
+                                ? 'bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#059669] dark:text-emerald-300 border-[#A7F3D0] dark:border-emerald-500/30 hover:bg-[#D1FAE5] dark:hover:bg-emerald-500/25'
+                                : 'bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 border-[#BFDBFE] dark:border-blue-500/30 hover:bg-[#DBEAFE] dark:hover:bg-blue-500/25'
+                            }`}
+                            title={
+                              isServiceCalendarSynced(srv)
+                                ? 'Synced to Google Calendar — click to update'
+                                : 'Add to Google Calendar (10:00 AM daily offline alert)'
+                            }
+                          >
+                            <CalendarSyncStatusIcon service={srv} className="w-4 h-4" />
+                            <span>{isServiceCalendarSynced(srv) ? 'Synced' : 'Calendar'}</span>
                           </button>
                         )}
                         <button
@@ -739,6 +786,33 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                               title="No email address recorded"
                             >
                               <GmailIcon className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
+                          {/* 4. Google Calendar Sync / Update */}
+                          {srv && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPendingCalendarAction({
+                                  mode: 'sync',
+                                  service: srv,
+                                  client,
+                                });
+                              }}
+                              className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                                isServiceCalendarSynced(srv)
+                                  ? 'bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#059669] dark:text-emerald-400 border-transparent dark:border-emerald-500/30 hover:bg-[#D1FAE5] dark:hover:bg-emerald-500/25'
+                                  : 'bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 border-transparent dark:border-blue-500/25 hover:bg-[#DBEAFE] dark:hover:bg-blue-500/25'
+                              }`}
+                              title={
+                                isServiceCalendarSynced(srv)
+                                  ? 'Synced to Google Calendar — click to update'
+                                  : 'Add renewal to Google Calendar (10:00 AM daily offline alert)'
+                              }
+                            >
+                              <CalendarSyncStatusIcon service={srv} className="w-3.5 h-3.5" />
                             </button>
                           )}
 
@@ -982,6 +1056,18 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
           </form>
         </Modal>
       )}
+
+      {/* Mandatory Confirmation Modal for Single-Service Google Calendar Sync/Update/Remove */}
+      <GoogleCalendarServiceActionModal
+        pendingAction={pendingCalendarAction}
+        companySettings={companySettings}
+        onClose={() => setPendingCalendarAction(null)}
+        onRefresh={onRefresh}
+        onCompleted={(msg) => {
+          setActionFeedback(msg);
+          setTimeout(() => setActionFeedback(null), 5000);
+        }}
+      />
     </div>
   );
 };

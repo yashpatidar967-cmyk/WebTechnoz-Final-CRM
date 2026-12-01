@@ -48,6 +48,12 @@ export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   defaultCurrency: 'INR',
   invoiceTerms: '1. 50% advance is required to commence the project.\n2. Payments must be made in full by the due date mentioned on the invoice via NEFT/UPI/Bank Transfer.',
   reminderDaysOffsets: '30,7,1,0',
+  googleCalendarReminderTime: '10:00',
+  googleCalendarSyncMode: 'daily_countdown',
+  googleCalendarCountdownDays: 7,
+  googleCalendarPopupAlert: true,
+  googleCalendarEmailAlert: false,
+  googleCalendarAutoSync: true,
   customInstructions: DEFAULT_CUSTOM_INSTRUCTIONS,
   updatedAt: new Date().toISOString(),
 };

@@ -52,6 +52,9 @@ export interface ClientService {
   status: ServiceStatus;
   reminderDays?: string; // e.g. "30,15,7,3,1,0"
   dismissedRenewalDate?: string; // YYYY-MM-DD of renewal cycle for which reminder was dismissed
+  googleCalendarEventId?: string; // Synced Google Calendar event ID
+  googleCalendarSyncedRenewalDate?: string; // YYYY-MM-DD of renewal date currently synced to Google Calendar
+  googleCalendarLastSyncedAt?: string; // ISO timestamp of last Google Calendar sync
   // Conditional fields
   domainName?: string;
   hostingProvider?: string;
@@ -164,6 +167,14 @@ export interface CompanySettings {
   invoiceTerms: string;
   reminderDaysOffsets: string;
   adminAlertEmail?: string;
+  googleCalendarReminderTime?: string; // HH:mm in Asia/Kolkata, default "10:00"
+  googleCalendarSyncMode?: 'daily_countdown' | 'milestone_only'; // Default "daily_countdown"
+  googleCalendarCountdownDays?: number; // Default 7 days before renewal (daily 10 AM alerts)
+  googleCalendarPopupAlert?: boolean; // Default true (works offline on mobile)
+  googleCalendarEmailAlert?: boolean; // Default false
+  googleCalendarAutoSync?: boolean; // Default true: automatically detect & prompt sync on renewal changes
+  googleCalendarLinkedEmail?: string; // Non-sensitive linked Google account email (never stores tokens)
+  googleCalendarLinkedAt?: string; // ISO timestamp when user linked Google Calendar
   customInstructions?: string;
   updatedAt: string;
 }

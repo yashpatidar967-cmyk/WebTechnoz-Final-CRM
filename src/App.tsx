@@ -57,6 +57,7 @@ import { AlertCircle, RefreshCw, Sparkles, CheckCircle2, LayoutDashboard, Users,
 import { Button } from './components/ui/Button';
 import { AdminLoginPortal } from './components/auth/AdminLoginPortal';
 import { ChatbotWidget } from './components/chat/ChatbotWidget';
+import { GoogleCalendarAutoSyncManager } from './components/ui/GoogleCalendarAutoSyncManager';
 
 function CRMContent() {
   const {
@@ -442,6 +443,15 @@ function CRMContent() {
             </div>
           )}
 
+          {/* Global Automatic Google Calendar Renewal Sync Manager */}
+          <GoogleCalendarAutoSyncManager
+            services={services}
+            clients={clients}
+            companySettings={companySettings}
+            dataLoaded={!loading}
+            onRefresh={loadAllData}
+          />
+
           {/* Active Module Renderer */}
           {activeModule === 'dashboard' && (
             <DashboardModule
@@ -511,6 +521,7 @@ function CRMContent() {
               services={services}
               invoices={invoices}
               categories={categories}
+              companySettings={companySettings}
               onRefresh={loadAllData}
               onNavigateToClient={(id) => {
                 setSelectedClientId(id);

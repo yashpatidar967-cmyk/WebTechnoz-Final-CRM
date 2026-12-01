@@ -20,11 +20,15 @@ import {
   RotateCcw,
   BookOpen,
   GripVertical,
+  Clock,
+  WifiOff,
+  CalendarClock,
 } from 'lucide-react';
 import { CompanySettings, ServiceCategory, BillingFrequency, Client, ClientService, Invoice, Payment } from '../../types';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
+import { GoogleCalendarSyncPanel } from '../ui/GoogleCalendarSyncPanel';
 import {
   updateCompanySettings,
   addServiceCategory,
@@ -561,50 +565,199 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
           )}
 
           {activeTab === 'notifications' && (
-            <form onSubmit={handleSaveSettings} className="max-w-2xl space-y-4 text-sm sm:text-xs">
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Administrator Alert Email</label>
-                <input
-                  type="email"
-                  value={formData.adminAlertEmail || currentAdminEmail}
-                  onChange={(e) => setFormData({ ...formData, adminAlertEmail: e.target.value })}
-                  placeholder="admin@yourclient.com"
-                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg text-[#0F172A] font-mono focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
-                />
-                <p className="text-xs sm:text-[11px] text-[#64748B] mt-1 break-all">
-                  Active alert destination: <strong className="text-[#0F172A]">{formData.adminAlertEmail || currentAdminEmail}</strong>
-                </p>
-              </div>
+            <div className="max-w-3xl space-y-6 text-sm sm:text-xs">
+              {/* Google Calendar Connection & Sync Controls */}
+              <GoogleCalendarSyncPanel
+                variant="full"
+                services={services}
+                clients={clients}
+                companySettings={formData}
+                onRefresh={onRefresh}
+              />
 
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Reminder Trigger Offsets (Days before renewal)</label>
-                <input
-                  type="text"
-                  value={formData.reminderDaysOffsets}
-                  onChange={(e) => setFormData({ ...formData, reminderDaysOffsets: e.target.value })}
-                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none font-mono"
-                />
-                <p className="text-xs sm:text-[11px] text-[#64748B] mt-1">
-                  Comma-separated days: 30, 7, 1, 0 (0 = on due date)
-                </p>
-              </div>
+              {/* Notification & Google Calendar Schedule Preferences Form */}
+              <form onSubmit={handleSaveSettings} className="space-y-5">
+                <div className="p-4 sm:p-5 rounded-xl bg-slate-50/80 dark:bg-[#0F172A]/75 border border-[#E2E8F0] dark:border-[#334155] space-y-4">
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
+                    <div>
+                      <h4 className="text-sm font-bold text-[#0F172A] dark:text-white flex items-center gap-2">
+                        <CalendarClock className="w-4 h-4 text-[#2563EB] dark:text-blue-400" />
+                        Google Calendar Daily Alert Schedule (IST)
+                      </h4>
+                      <p className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5">
+                        Synced renewal events are stored locally on your phone by Google Calendar, so alarms trigger even when mobile data or Wi-Fi is off.
+                      </p>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#065F46] dark:text-emerald-300 border border-[#A7F3D0] dark:border-emerald-500/30 text-[11px] font-semibold">
+                      <WifiOff className="w-3.5 h-3.5" />
+                      Offline Ready
+                    </span>
+                  </div>
 
-              <div className="p-3 bg-[#ECFDF5] border border-[#A7F3D0] rounded-lg text-xs space-y-1 text-[#065F46]">
-                <p className="font-semibold flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-[#059669]" /> Automated Notification Engine Ready
-                </p>
-                <p className="text-xs sm:text-[11px]">
-                  Reminders are scheduled dynamically based on renewal dates. 1-Click WhatsApp messaging is configured
-                  with international phone prefixes (91) and prefilled messages.
-                </p>
-              </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block font-semibold text-[#0F172A] dark:text-slate-200 mb-1.5">
+                        Daily Notification Time (Asia/Kolkata)
+                      </label>
+                      <div className="relative">
+                        <Clock className="w-4 h-4 text-[#64748B] dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="time"
+                          value={formData.googleCalendarReminderTime || '10:00'}
+                          onChange={(e) =>
+                            setFormData({ ...formData, googleCalendarReminderTime: e.target.value || '10:00' })
+                          }
+                          className="w-full pl-9 pr-3 py-2 bg-white dark:bg-[#172235] text-[#0F172A] dark:text-slate-100 border border-[#E2E8F0] dark:border-[#334155] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none font-mono"
+                        />
+                      </div>
+                      <p className="text-[11px] text-[#64748B] dark:text-slate-400 mt-1">
+                        Default: <strong>10:00 AM IST</strong> every morning.
+                      </p>
+                    </div>
 
-              <div className="pt-2">
-                <Button type="submit" variant="primary" icon={<Save className="w-4 h-4" />} loading={saving} className="w-full sm:w-auto">
-                  Save Notification Preferences
-                </Button>
-              </div>
-            </form>
+                    <div>
+                      <label className="block font-semibold text-[#0F172A] dark:text-slate-200 mb-1.5">
+                        Alert Frequency Mode
+                      </label>
+                      <select
+                        value={formData.googleCalendarSyncMode || 'daily_countdown'}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            googleCalendarSyncMode: e.target.value as 'daily_countdown' | 'milestone_only',
+                          })
+                        }
+                        className="w-full px-3 py-2 bg-white dark:bg-[#172235] text-[#0F172A] dark:text-slate-100 border border-[#E2E8F0] dark:border-[#334155] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                      >
+                        <option value="daily_countdown">Daily Morning Countdown (Recommended)</option>
+                        <option value="milestone_only">Renewal Day + Milestone Offsets Only</option>
+                      </select>
+                      <p className="text-[11px] text-[#64748B] dark:text-slate-400 mt-1">
+                        {(formData.googleCalendarSyncMode || 'daily_countdown') === 'daily_countdown'
+                          ? 'Repeats every single day at the selected time leading up to renewal.'
+                          : 'Creates a single event on renewal date with multi-day popup reminders.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {(formData.googleCalendarSyncMode || 'daily_countdown') === 'daily_countdown' && (
+                    <div>
+                      <label className="block font-semibold text-[#0F172A] dark:text-slate-200 mb-1.5">
+                        Start Daily Reminders Before Renewal
+                      </label>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {[3, 7, 15, 30].map((days) => {
+                          const selected = (formData.googleCalendarCountdownDays ?? 7) === days;
+                          return (
+                            <button
+                              key={days}
+                              type="button"
+                              onClick={() => setFormData({ ...formData, googleCalendarCountdownDays: days })}
+                              className={`min-h-[40px] px-3 py-2 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                                selected
+                                  ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-2xs'
+                                  : 'bg-white dark:bg-[#172235] text-[#475569] dark:text-slate-300 border-[#E2E8F0] dark:border-[#334155] hover:bg-slate-50 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              Last {days} Days
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <p className="text-[11px] text-[#64748B] dark:text-slate-400 mt-1.5">
+                        Overdue renewals automatically receive daily morning alerts for 7 days until renewed or dismissed.
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col gap-2.5">
+                    <label className="inline-flex items-center gap-2 cursor-pointer text-[#0F172A] dark:text-slate-200 font-medium">
+                      <input
+                        type="checkbox"
+                        checked={formData.googleCalendarAutoSync !== false}
+                        onChange={(e) => setFormData({ ...formData, googleCalendarAutoSync: e.target.checked })}
+                        className="w-4 h-4 rounded border-[#CBD5E1] dark:border-slate-600 text-[#2563EB] focus:ring-[#2563EB]"
+                      />
+                      <span>Auto-Sync Renewals Automatically (detects new, edited, renewed &amp; deleted services across CRM)</span>
+                    </label>
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-6">
+                      <label className="inline-flex items-center gap-2 cursor-pointer text-[#0F172A] dark:text-slate-200 font-medium">
+                        <input
+                          type="checkbox"
+                          checked={formData.googleCalendarPopupAlert !== false}
+                          onChange={(e) => setFormData({ ...formData, googleCalendarPopupAlert: e.target.checked })}
+                          className="w-4 h-4 rounded border-[#CBD5E1] dark:border-slate-600 text-[#2563EB] focus:ring-[#2563EB]"
+                        />
+                        <span>Mobile / Device Popup Notification (Works Offline)</span>
+                      </label>
+                      <label className="inline-flex items-center gap-2 cursor-pointer text-[#0F172A] dark:text-slate-200 font-medium">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(formData.googleCalendarEmailAlert)}
+                          onChange={(e) => setFormData({ ...formData, googleCalendarEmailAlert: e.target.checked })}
+                          className="w-4 h-4 rounded border-[#CBD5E1] dark:border-slate-600 text-[#2563EB] focus:ring-[#2563EB]"
+                        />
+                        <span>Google Calendar Email Alert</span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                {/* General CRM Reminder Settings */}
+                <div className="space-y-4">
+                  <div>
+                    <label className="block font-semibold text-[#0F172A] dark:text-slate-200 mb-1">
+                      Administrator Alert Email
+                    </label>
+                    <input
+                      type="email"
+                      value={formData.adminAlertEmail || currentAdminEmail}
+                      onChange={(e) => setFormData({ ...formData, adminAlertEmail: e.target.value })}
+                      placeholder="admin@yourclient.com"
+                      className="w-full px-3 py-2 bg-white dark:bg-[#172235] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-[#0F172A] dark:text-slate-100 font-mono focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                    />
+                    <p className="text-xs sm:text-[11px] text-[#64748B] dark:text-slate-400 mt-1 break-all">
+                      Active alert destination:{' '}
+                      <strong className="text-[#0F172A] dark:text-slate-200">
+                        {formData.adminAlertEmail || currentAdminEmail}
+                      </strong>
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-[#0F172A] dark:text-slate-200 mb-1">
+                      Reminder Trigger Offsets (Days before renewal)
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.reminderDaysOffsets}
+                      onChange={(e) => setFormData({ ...formData, reminderDaysOffsets: e.target.value })}
+                      className="w-full px-3 py-2 bg-white dark:bg-[#172235] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-[#0F172A] dark:text-slate-100 focus:ring-2 focus:ring-[#2563EB] focus:outline-none font-mono"
+                    />
+                    <p className="text-xs sm:text-[11px] text-[#64748B] dark:text-slate-400 mt-1">
+                      Comma-separated days: 30, 7, 1, 0 (0 = on due date). Used by CRM Reminders &amp; Milestone Calendar mode.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-2 flex flex-col sm:flex-row sm:items-center gap-3">
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    icon={<Save className="w-4 h-4" />}
+                    loading={saving}
+                    className="w-full sm:w-auto"
+                  >
+                    Save Notification Preferences
+                  </Button>
+                  {saveSuccess && (
+                    <span className="text-xs text-[#059669] dark:text-emerald-400 font-medium flex items-center gap-1">
+                      <CheckCircle2 className="w-4 h-4" /> Preferences saved! Auto-Sync will apply your updated schedule to Google Calendar.
+                    </span>
+                  )}
+                </div>
+              </form>
+            </div>
           )}
 
           {activeTab === 'categories' && (

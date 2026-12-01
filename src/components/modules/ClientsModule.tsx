@@ -45,6 +45,12 @@ import { SendMessageModal } from '../ui/SendMessageModal';
 import { ResourceManager } from '../ui/ResourceManager';
 import { GmailIcon, WhatsAppIcon } from '../ui/BrandIcons';
 import {
+  GoogleCalendarServiceActionModal,
+  CalendarSyncStatusIcon,
+  PendingCalendarServiceAction,
+} from '../ui/GoogleCalendarSyncPanel';
+import { isServiceCalendarSynced } from '../../services/googleCalendarService';
+import {
   createClient,
   updateClient,
   deleteClient,
@@ -115,6 +121,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [messagingClient, setMessagingClient] = useState<Client | null>(null);
   const [clientMessagingTab, setClientMessagingTab] = useState<'whatsapp' | 'email'>('whatsapp');
+  const [pendingCalendarAction, setPendingCalendarAction] = useState<PendingCalendarServiceAction | null>(null);
 
   // Form states for Onboarding
   const [companyName, setCompanyName] = useState('');
@@ -361,8 +368,9 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
     if (!serviceToDelete) return;
     try {
       setIsDeletingService(true);
-      const targetName = serviceToDelete.serviceName;
-      await deleteClientService(serviceToDelete.id, targetName);
+      const deletedSnapshot = serviceToDelete;
+      const targetName = deletedSnapshot.serviceName;
+      await deleteClientService(deletedSnapshot.id, targetName);
       await onRefresh();
       setServiceToDelete(null);
       setActionFeedback({
@@ -460,7 +468,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
       const parsedTotal = Number(newServicePrice) || 0;
       const parsedUnitPrice = Number(newServiceUnitPrice) || (parsedTotal / parsedQty);
 
-      await addClientService(
+      const createdService = await addClientService(
         {
           clientId: selectedClient.id,
           clientName: selectedClient.companyName,
@@ -500,10 +508,10 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
       setActionFeedback({
         type: 'success',
         message: isAutoBilledOneTime
-          ? `One-time service "${newServiceName.trim()}" added to ${selectedClient.companyName} and ₹${parsedTotal.toLocaleString('en-IN')} ${
+          ? `One-time service "${createdService.serviceName}" added to ${selectedClient.companyName} and ₹${parsedTotal.toLocaleString('en-IN')} ${
               autoCollectOneTime ? 'recorded in Total Invoiced & Total Collected' : 'added to Total Invoiced'
             }!`
-          : `Service "${newServiceName.trim()}" successfully added to ${selectedClient.companyName}!`,
+          : `Service "${createdService.serviceName}" successfully added to ${selectedClient.companyName}!`,
       });
       setTimeout(() => setActionFeedback(null), 4500);
     } catch (error: any) {
@@ -638,12 +646,19 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
         description: editingService.description?.trim() || undefined,
         status: editingService.status,
       });
+      const editedSnapshot: ClientService = {
+        ...editingService,
+        quantity: parsedQty,
+        unitPrice: parsedUnitPrice,
+        price: parsedTotal,
+        nextRenewalDate: editingService.billingFrequency === 'one-time' ? undefined : editingService.nextRenewalDate,
+      };
       await onRefresh();
       setIsEditServiceModalOpen(false);
       setEditingService(null);
       setActionFeedback({
         type: 'success',
-        message: `Service "${editingService.serviceName}" updated successfully!`,
+        message: `Service "${editedSnapshot.serviceName}" updated successfully!`,
       });
       setTimeout(() => setActionFeedback(null), 4000);
     } catch (error: any) {
@@ -1499,6 +1514,30 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                                     {collectingServiceId === srv.id ? 'Recording...' : 'Collect'}
                                   </button>
                                 )
+                              )}
+                              {srv.billingFrequency !== 'one-time' && srv.nextRenewalDate && srv.status !== 'cancelled' && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPendingCalendarAction({
+                                      mode: 'sync',
+                                      service: srv,
+                                      client: selectedClient,
+                                    })
+                                  }
+                                  className={`p-2 sm:p-1 min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+                                    isServiceCalendarSynced(srv)
+                                      ? 'text-[#059669] dark:text-emerald-400 bg-[#ECFDF5] dark:bg-emerald-950/40 hover:bg-[#D1FAE5] dark:hover:bg-emerald-900/60 border-[#A7F3D0] dark:border-emerald-800/60'
+                                      : 'text-[#2563EB] dark:text-blue-400 bg-[#EFF6FF] dark:bg-blue-950/40 hover:bg-[#DBEAFE] dark:hover:bg-blue-900/60 border-[#BFDBFE] dark:border-blue-800/60'
+                                  }`}
+                                  title={
+                                    isServiceCalendarSynced(srv)
+                                      ? 'Synced to Google Calendar — click to update'
+                                      : 'Sync renewal to Google Calendar (10:00 AM daily offline alert)'
+                                  }
+                                >
+                                  <CalendarSyncStatusIcon service={srv} className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                                </button>
                               )}
                               <button
                                 type="button"
@@ -2610,6 +2649,18 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
           }}
         />
       )}
+
+      {/* Mandatory Confirmation Modal for Single-Service Google Calendar Sync/Update/Remove */}
+      <GoogleCalendarServiceActionModal
+        pendingAction={pendingCalendarAction}
+        companySettings={companySettings}
+        onClose={() => setPendingCalendarAction(null)}
+        onRefresh={onRefresh}
+        onCompleted={(msg, type) => {
+          setActionFeedback({ type: type || 'success', message: msg });
+          setTimeout(() => setActionFeedback(null), 5000);
+        }}
+      />
     </div>
   );
 };

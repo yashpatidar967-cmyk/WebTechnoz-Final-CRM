@@ -16,11 +16,17 @@ import {
   Trash2,
   IndianRupee,
 } from 'lucide-react';
-import { Client, ClientService, Invoice, ServiceCategory, BillingFrequency, ServiceStatus } from '../../types';
+import { Client, ClientService, CompanySettings, Invoice, ServiceCategory, BillingFrequency, ServiceStatus } from '../../types';
 import { formatCurrency, formatDate, calculateDaysRemaining, getTodayKolkata } from '../../utils/formatters';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
+import {
+  GoogleCalendarServiceActionModal,
+  CalendarSyncStatusIcon,
+  PendingCalendarServiceAction,
+} from '../ui/GoogleCalendarSyncPanel';
+import { isServiceCalendarSynced } from '../../services/googleCalendarService';
 import {
   addClientService,
   updateClientService,
@@ -34,6 +40,7 @@ interface ServicesModuleProps {
   services: ClientService[];
   invoices?: Invoice[];
   categories: ServiceCategory[];
+  companySettings?: CompanySettings;
   onRefresh: () => Promise<void>;
   onNavigateToClient: (clientId: string) => void;
   onOpenCreateInvoiceForService?: (service: ClientService) => void;
@@ -44,6 +51,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
   services,
   invoices = [],
   categories,
+  companySettings,
   onRefresh,
   onNavigateToClient,
   onOpenCreateInvoiceForService,
@@ -63,6 +71,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
   const [isDeleting, setIsDeleting] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [pendingCalendarAction, setPendingCalendarAction] = useState<PendingCalendarServiceAction | null>(null);
 
   // Form states for Add Service
   const [clientId, setClientId] = useState(clients[0]?.id || '');
@@ -184,7 +193,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
       const parsedTotal = Number(price) || 0;
       const parsedUnitPrice = Number(unitPrice) || (parsedTotal / parsedQty);
 
-      await addClientService(
+      const createdService = await addClientService(
         {
           clientId: client.id,
           clientName: client.companyName,
@@ -355,12 +364,19 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
         description: editingService.description?.trim() || undefined,
         status: editingService.status,
       });
+      const editedSnapshot: ClientService = {
+        ...editingService,
+        quantity: parsedQty,
+        unitPrice: parsedUnitPrice,
+        price: parsedTotal,
+        nextRenewalDate: editingService.billingFrequency === 'one-time' ? undefined : editingService.nextRenewalDate,
+      };
       await onRefresh();
       setIsEditModalOpen(false);
       setEditingService(null);
       setActionFeedback({
         type: 'success',
-        message: `Service "${editingService.serviceName}" updated successfully!`,
+        message: `Service "${editedSnapshot.serviceName}" updated successfully!`,
       });
       setTimeout(() => setActionFeedback(null), 4000);
     } catch (error: any) {
@@ -433,8 +449,9 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
     if (!serviceToDelete) return;
     try {
       setIsDeleting(true);
-      const targetName = serviceToDelete.serviceName;
-      await deleteClientService(serviceToDelete.id, targetName);
+      const deletedSnapshot = serviceToDelete;
+      const targetName = deletedSnapshot.serviceName;
+      await deleteClientService(deletedSnapshot.id, targetName);
       await onRefresh();
       setServiceToDelete(null);
       setActionFeedback({
@@ -685,6 +702,27 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                             <IndianRupee className="w-3.5 h-3.5" /> Invoice
                           </button>
                         )}
+                        {srv.billingFrequency !== 'one-time' && srv.nextRenewalDate && srv.status !== 'cancelled' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const client = clients.find((c) => c.id === srv.clientId);
+                              setPendingCalendarAction({ mode: 'sync', service: srv, client });
+                            }}
+                            className={`min-w-[40px] min-h-[40px] px-2.5 flex items-center justify-center gap-1 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                              isServiceCalendarSynced(srv)
+                                ? 'bg-[#ECFDF5] dark:bg-emerald-950/50 text-[#059669] dark:text-emerald-400 border-[#A7F3D0] dark:border-emerald-800/70 hover:bg-[#D1FAE5] dark:hover:bg-emerald-900/60'
+                                : 'bg-[#EFF6FF] dark:bg-blue-950/50 text-[#2563EB] dark:text-blue-400 border-[#BFDBFE] dark:border-blue-800/70 hover:bg-[#DBEAFE] dark:hover:bg-blue-900/60'
+                            }`}
+                            title={
+                              isServiceCalendarSynced(srv)
+                                ? 'Synced to Google Calendar — click to update'
+                                : 'Sync renewal to Google Calendar (10:00 AM daily offline alert)'
+                            }
+                          >
+                            <CalendarSyncStatusIcon service={srv} className="w-4 h-4" />
+                          </button>
+                        )}
                         <div className="ml-auto flex items-center gap-1.5">
                           <button
                             onClick={() => handleOpenEditService(srv)}
@@ -856,6 +894,28 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                               title="Create Invoice for this Service"
                             >
                               <IndianRupee className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
+                          {srv.billingFrequency !== 'one-time' && srv.nextRenewalDate && srv.status !== 'cancelled' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const client = clients.find((c) => c.id === srv.clientId);
+                                setPendingCalendarAction({ mode: 'sync', service: srv, client });
+                              }}
+                              className={`p-1 rounded cursor-pointer transition-colors ${
+                                isServiceCalendarSynced(srv)
+                                  ? 'text-[#059669] dark:text-emerald-400 hover:bg-[#ECFDF5] dark:hover:bg-emerald-950/60'
+                                  : 'text-[#2563EB] dark:text-blue-400 hover:bg-[#EFF6FF] dark:hover:bg-blue-950/60'
+                              }`}
+                              title={
+                                isServiceCalendarSynced(srv)
+                                  ? 'Synced to Google Calendar — click to update'
+                                  : 'Add renewal to Google Calendar (10:00 AM daily offline alert)'
+                              }
+                            >
+                              <CalendarSyncStatusIcon service={srv} className="w-3.5 h-3.5" />
                             </button>
                           )}
 
@@ -1430,6 +1490,18 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
           </form>
         </Modal>
       )}
+
+      {/* Mandatory Confirmation Modal for Single-Service Google Calendar Sync/Update/Remove */}
+      <GoogleCalendarServiceActionModal
+        pendingAction={pendingCalendarAction}
+        companySettings={companySettings}
+        onClose={() => setPendingCalendarAction(null)}
+        onRefresh={onRefresh}
+        onCompleted={(msg, type) => {
+          setActionFeedback({ type: type || 'success', message: msg });
+          setTimeout(() => setActionFeedback(null), 5000);
+        }}
+      />
     </div>
   );
 };

@@ -17,6 +17,11 @@ import {
   ConnectionCheckResult,
   recordSecurityAudit,
 } from '../firebase';
+import {
+  GOOGLE_CALENDAR_SCOPE,
+  setInMemoryCalendarToken,
+  disconnectGoogleCalendar,
+} from '../services/googleCalendarService';
 
 export interface AdminUser {
   uid: string;
@@ -438,9 +443,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLoading(true);
       await setPersistence(auth, browserLocalPersistence).catch(() => {});
       const provider = new GoogleAuthProvider();
+      provider.addScope(GOOGLE_CALENDAR_SCOPE);
       provider.setCustomParameters({ prompt: 'select_account' });
       const userCredential = await signInWithPopup(auth, provider);
       const user = userCredential.user;
+      const googleCredential = GoogleAuthProvider.credentialFromResult(userCredential);
+      if (googleCredential?.accessToken) {
+        setInMemoryCalendarToken(googleCredential.accessToken, user?.email || null);
+      }
 
       if (user && user.email) {
         localStorage.setItem('wt_last_admin_email', user.email);
@@ -599,6 +609,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (typeof window !== 'undefined') {
       sessionStorage.removeItem(MFA_SESSION_KEY);
     }
+    disconnectGoogleCalendar();
     void signOut(auth).catch(() => {});
   };
 
@@ -640,6 +651,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (typeof window !== 'undefined') {
         sessionStorage.removeItem(MFA_SESSION_KEY);
       }
+      disconnectGoogleCalendar();
       await signOut(auth).catch(() => {});
       setCurrentUser(null);
       setIsMfaVerified(false);
