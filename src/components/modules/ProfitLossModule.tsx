@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Client, ClientService, Invoice, Payment, Expense, ExpenseType } from '../../types';
 import { formatCurrency, formatDate, getTodayKolkata } from '../../utils/formatters';
+import { resolvePaymentRevenueAttribution, PaymentRevenueAttribution } from '../../utils/financialReconciliation';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
@@ -63,11 +64,14 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
       const y = Number(d.slice(0, 4));
       if (!Number.isNaN(y) && y >= 2000 && y <= 2100) yearSet.add(y);
     };
-    payments.forEach((p) => collectYear(p.paymentDate || p.createdAt));
+    payments.forEach((p) => {
+      const attr = resolvePaymentRevenueAttribution(p, invoices, services);
+      collectYear(attr.revenueDate || p.paymentDate || p.createdAt);
+    });
     invoices.forEach((inv) => collectYear(inv.issueDate || inv.createdAt));
     expenses.forEach((exp) => collectYear(exp.expenseDate || exp.createdAt));
     return Array.from(yearSet).sort((a, b) => b - a);
-  }, [payments, invoices, expenses, currentYearStr]);
+  }, [payments, invoices, services, expenses, currentYearStr]);
 
   const activePeriodPrefix = viewMode === 'year' ? selectedYear : selectedMonth;
   const periodUnitLabel = viewMode === 'year' ? `year ${selectedYear}` : 'this month';
@@ -226,20 +230,29 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
     }
   };
 
-  // Filtering payments and expenses by activePeriodPrefix (YYYY-MM for Month-wise or YYYY for Year-wise)
-  // Ensure payments tied to deleted or cancelled invoices are never counted towards revenue
+  // Filtering payments and expenses by activePeriodPrefix (YYYY-MM for Month-wise or YYYY for Year-wise).
+  // Payments are attributed to the month the associated service was added (not the payment receipt month).
+  // Ensure payments tied to deleted or cancelled invoices are never counted towards revenue.
   const existingInvoiceIds = new Set(invoices.map((inv) => inv.id));
   const existingInvoiceNumbers = new Set(invoices.map((inv) => inv.invoiceNumber));
+
+  const paymentAttributionMap = useMemo(() => {
+    const map = new Map<string, PaymentRevenueAttribution>();
+    payments.forEach((p) => {
+      map.set(p.id, resolvePaymentRevenueAttribution(p, invoices, services));
+    });
+    return map;
+  }, [payments, invoices, services]);
 
   const activePayments = payments.filter((p) => {
     // If the payment is tied to an invoice, that invoice must still exist and not be cancelled
     if (p.invoiceId && !existingInvoiceIds.has(p.invoiceId)) return false;
     if (p.invoiceNumber && !existingInvoiceNumbers.has(p.invoiceNumber)) return false;
-    const inv = invoices.find(i => i.id === p.invoiceId || (p.invoiceNumber && i.invoiceNumber === p.invoiceNumber));
-    if (inv && inv.status === 'cancelled') return false;
+    const attr = paymentAttributionMap.get(p.id);
+    if (attr?.linkedInvoice && attr.linkedInvoice.status === 'cancelled') return false;
 
-    const pDate = p.paymentDate || p.createdAt?.slice(0, 10) || '';
-    if (!pDate.startsWith(activePeriodPrefix)) return false;
+    const revDate = attr?.revenueDate || p.paymentDate || p.createdAt?.slice(0, 10) || '';
+    if (!revDate.startsWith(activePeriodPrefix)) return false;
     return true;
   });
 
@@ -273,9 +286,13 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
   const salariesCount = activeExpenses.filter((e) => e.type === 'salary').length;
 
   const sortedActivePayments = [...activePayments].sort((a, b) => {
-    const dateA = a.paymentDate || a.createdAt?.slice(0, 10) || '';
-    const dateB = b.paymentDate || b.createdAt?.slice(0, 10) || '';
-    return dateB.localeCompare(dateA);
+    const attrA = paymentAttributionMap.get(a.id);
+    const attrB = paymentAttributionMap.get(b.id);
+    const dateA = attrA?.revenueDate || a.paymentDate || a.createdAt?.slice(0, 10) || '';
+    const dateB = attrB?.revenueDate || b.paymentDate || b.createdAt?.slice(0, 10) || '';
+    const cmp = dateB.localeCompare(dateA);
+    if (cmp !== 0) return cmp;
+    return (b.paymentDate || '').localeCompare(a.paymentDate || '');
   });
 
   // Valid issued invoices for selected month or year (excluding cancelled and drafts, matching Business Analytics)
@@ -320,16 +337,24 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
   };
 
   const netProfitLedger = [
-    ...sortedActivePayments.map((p) => ({
-      id: `pay_${p.id}`,
-      date: p.paymentDate || p.createdAt?.slice(0, 10) || '',
-      title: `${getPaymentClientName(p)}${p.invoiceNumber ? ` (${p.invoiceNumber})` : ''}`,
-      subtitle: p.notes || `${(p.paymentMethod || 'payment').replace('_', ' ').toUpperCase()}${p.transactionReference ? ` · Ref: ${p.transactionReference}` : ''}`,
-      category: p.type === 'refund' ? 'Refund' : 'Revenue',
-      entryType: 'revenue' as const,
-      isInflow: p.type !== 'refund',
-      amount: p.amount,
-    })),
+    ...sortedActivePayments.map((p) => {
+      const attr = paymentAttributionMap.get(p.id);
+      const revDate = attr?.revenueDate || p.paymentDate || p.createdAt?.slice(0, 10) || '';
+      const paidOn = attr?.paymentReceivedDate || p.paymentDate || '';
+      const paidNote = paidOn && paidOn !== revDate ? `Paid on ${formatDate(paidOn)}` : '';
+      const stagePart = p.installmentLabel ? p.installmentLabel : '';
+      const methodPart = `${(p.paymentMethod || 'payment').replace('_', ' ').toUpperCase()}${p.transactionReference ? ` · Ref: ${p.transactionReference}` : ''}`;
+      return {
+        id: `pay_${p.id}`,
+        date: revDate,
+        title: `${getPaymentClientName(p)}${p.invoiceNumber ? ` (${p.invoiceNumber})` : ''}`,
+        subtitle: [stagePart, paidNote, p.notes || methodPart].filter(Boolean).join(' · '),
+        category: p.type === 'refund' ? 'Refund' : 'Revenue',
+        entryType: 'revenue' as const,
+        isInflow: p.type !== 'refund',
+        amount: p.amount,
+      };
+    }),
     ...activeExpenses.map((e) => ({
       id: `exp_${e.id}`,
       date: e.expenseDate || '',
@@ -391,7 +416,7 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
         <div>
           <h1 className="text-xl md:text-2xl font-bold text-[#0F172A] dark:text-white tracking-tight">Profit & Loss</h1>
           <p className="text-sm text-[#64748B] dark:text-slate-400 mt-0.5">
-            Cash-based management profit, project expenses, salaries, and net financial performance.
+            Service-period revenue attribution, project expenses, salaries, and net financial performance.
           </p>
         </div>
 
@@ -853,13 +878,20 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
           ) : (
             <>
               <div className="md:hidden divide-y divide-[#F1F5F9] dark:divide-slate-800">
-                {sortedActivePayments.map((pay) => (
+                {sortedActivePayments.map((pay) => {
+                  const attr = paymentAttributionMap.get(pay.id);
+                  const revDate = attr?.revenueDate || pay.paymentDate || pay.createdAt?.slice(0, 10) || '';
+                  const paidDate = attr?.paymentReceivedDate || pay.paymentDate || '';
+                  return (
                   <div key={pay.id} className="p-4 space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-[#0F172A] dark:text-white truncate">{getPaymentClientName(pay)}</p>
                         {pay.invoiceNumber && (
-                          <p className="text-xs text-[#64748B] dark:text-slate-400 font-mono mt-0.5">Invoice: {pay.invoiceNumber}</p>
+                          <p className="text-xs text-[#64748B] dark:text-slate-400 font-mono mt-0.5">
+                            Invoice: {pay.invoiceNumber}
+                            {pay.installmentLabel ? ` · ${pay.installmentLabel}` : ''}
+                          </p>
                         )}
                       </div>
                       <span className={`text-sm font-bold tabular-nums shrink-0 ${pay.type === 'refund' ? 'text-[#DC2626] dark:text-red-400' : 'text-[#059669] dark:text-emerald-400'}`}>
@@ -867,9 +899,14 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B] dark:text-slate-400">
-                      <span className="font-mono">{formatDate(pay.paymentDate || pay.createdAt?.slice(0, 10) || '')}</span>
+                      <span className="font-mono">Service: {formatDate(revDate)}</span>
+                      {paidDate && paidDate !== revDate && (
+                        <span className="font-mono text-[11px] text-[#2563EB] dark:text-blue-400">
+                          Paid: {formatDate(paidDate)}
+                        </span>
+                      )}
                       <Badge variant={pay.type === 'refund' ? 'danger' : 'success'} size="sm">
-                        {pay.type === 'refund' ? 'Refund' : 'Payment'}
+                        {pay.type === 'refund' ? 'Refund' : (pay.installmentLabel || 'Payment')}
                       </Badge>
                       <span className="uppercase text-[11px] font-medium text-[#475569] dark:text-slate-300">
                         {(pay.paymentMethod || '').replace('_', ' ')}
@@ -881,29 +918,44 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
                       </p>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="hidden md:block overflow-x-auto">
                 <table className="w-full min-w-[680px] text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-[#E2E8F0] dark:border-[#334155] bg-slate-50 dark:bg-[#111827] text-[#64748B] dark:text-slate-400">
-                      <th className="py-3 px-4 font-semibold">Date</th>
+                      <th className="py-3 px-4 font-semibold">Service / Paid Date</th>
                       <th className="py-3 px-4 font-semibold">Client</th>
                       <th className="py-3 px-3 font-semibold">Invoice #</th>
                       <th className="py-3 px-3 font-semibold">Method & Reference</th>
-                      <th className="py-3 px-3 font-semibold">Type</th>
+                      <th className="py-3 px-3 font-semibold">Stage / Type</th>
                       <th className="py-3 px-4 font-semibold text-right">Amount (₹)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F1F5F9] dark:divide-slate-800">
-                    {sortedActivePayments.map((pay) => (
+                    {sortedActivePayments.map((pay) => {
+                      const attr = paymentAttributionMap.get(pay.id);
+                      const revDate = attr?.revenueDate || pay.paymentDate || pay.createdAt?.slice(0, 10) || '';
+                      const paidDate = attr?.paymentReceivedDate || pay.paymentDate || '';
+                      return (
                       <tr key={pay.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                        <td className="py-3 px-4 font-mono text-[#64748B] dark:text-slate-400">
-                          {formatDate(pay.paymentDate || pay.createdAt?.slice(0, 10) || '')}
+                        <td className="py-3 px-4 font-mono text-[#0F172A] dark:text-slate-200 whitespace-nowrap">
+                          <div>{formatDate(revDate)}</div>
+                          {paidDate && paidDate !== revDate && (
+                            <div className="text-[10.5px] text-[#2563EB] dark:text-blue-400 font-sans mt-0.5">
+                              Paid on {formatDate(paidDate)}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-4 font-semibold text-[#0F172A] dark:text-white">
                           {getPaymentClientName(pay)}
+                          {attr?.linkedService?.serviceName && (
+                            <p className="text-[11px] text-[#64748B] dark:text-slate-400 font-normal">
+                              {attr.linkedService.serviceName}
+                            </p>
+                          )}
                           {pay.notes && <p className="text-[11px] text-[#64748B] dark:text-slate-400 font-normal">{pay.notes}</p>}
                         </td>
                         <td className="py-3 px-3 font-mono text-[#475569] dark:text-slate-300">
@@ -921,14 +973,15 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
                         </td>
                         <td className="py-3 px-3">
                           <Badge variant={pay.type === 'refund' ? 'danger' : 'success'} size="sm">
-                            {pay.type === 'refund' ? 'Refund' : 'Payment'}
+                            {pay.type === 'refund' ? 'Refund' : (pay.installmentLabel || 'Payment')}
                           </Badge>
                         </td>
                         <td className={`py-3 px-4 text-right font-bold tabular-nums ${pay.type === 'refund' ? 'text-[#DC2626] dark:text-red-400' : 'text-[#059669] dark:text-emerald-400'}`}>
                           {pay.type === 'refund' ? '-' : '+'}{formatCurrency(pay.amount)}
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

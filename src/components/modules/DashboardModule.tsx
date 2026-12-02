@@ -43,6 +43,7 @@ import {
   calculateDaysRemaining,
   getTodayKolkata,
 } from '../../utils/formatters';
+import { resolvePaymentRevenueAttribution } from '../../utils/financialReconciliation';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
@@ -185,7 +186,10 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         yearSet.add(y);
       }
     };
-    payments.forEach((p) => addYearFromDate(p.paymentDate || p.createdAt));
+    payments.forEach((p) => {
+      const attr = resolvePaymentRevenueAttribution(p, invoices, services);
+      addYearFromDate(attr.revenueDate || p.paymentDate || p.createdAt);
+    });
     invoices.forEach((inv) => addYearFromDate(inv.issueDate || inv.createdAt));
     services.forEach((s) => addYearFromDate(s.onboardingDate || s.startDate || s.createdAt));
     return Array.from(yearSet).sort((a, b) => b - a);
@@ -312,23 +316,23 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
     }> = [];
 
     if (calcMethod === 'collected') {
-      // Collected Business = Realized payments received, deducting refunds
-      // Safely excludes payments belonging to deleted or cancelled invoices
+      // Collected Business = Realized payments received, deducting refunds,
+      // attributed to the month the associated service was added (not the payment receipt month).
+      // Safely excludes payments belonging to deleted or cancelled invoices.
       payments.forEach((p) => {
         // Validation check
         if (p.invoiceId && !existingInvoiceIds.has(p.invoiceId)) return;
         if (p.invoiceNumber && !existingInvoiceNumbers.has(p.invoiceNumber)) return;
 
-        const linkedInvoice = invoices.find(
-          (inv) => inv.id === p.invoiceId || (p.invoiceNumber && inv.invoiceNumber === p.invoiceNumber)
-        );
+        const attribution = resolvePaymentRevenueAttribution(p, invoices, services);
+        const linkedInvoice = attribution.linkedInvoice;
         if (linkedInvoice && linkedInvoice.status === 'cancelled') return;
 
-        const paymentDate = p.paymentDate || p.createdAt?.slice(0, 10);
-        if (!paymentDate) return;
+        const effectiveDate = attribution.revenueDate;
+        if (!effectiveDate) return;
 
-        // Date range filter
-        if (paymentDate < start || paymentDate > end) return;
+        // Date range filter (based on service added date / billing period date)
+        if (effectiveDate < start || effectiveDate > end) return;
 
         const effectiveAmount = p.type === 'refund' ? -(p.amount || 0) : (p.amount || 0);
 
@@ -339,7 +343,9 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
 
         // Resolve service attribution
         let resolvedServiceName = 'General Retainer / Direct Payment';
-        if (linkedInvoice && linkedInvoice.items && linkedInvoice.items.length > 0) {
+        if (attribution.linkedService?.serviceName) {
+          resolvedServiceName = attribution.linkedService.serviceName;
+        } else if (linkedInvoice && linkedInvoice.items && linkedInvoice.items.length > 0) {
           resolvedServiceName = linkedInvoice.items[0].description || resolvedServiceName;
         } else if (resolvedClientId) {
           const clientFirstService = services.find((s) => s.clientId === resolvedClientId && s.status === 'active');
@@ -354,8 +360,8 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           clientName: resolvedClientName,
           serviceName: resolvedServiceName,
           amount: effectiveAmount,
-          date: paymentDate,
-          monthKey: paymentDate.slice(0, 7),
+          date: effectiveDate,
+          monthKey: attribution.revenueMonthKey,
         });
       });
     } else if (calcMethod === 'invoiced') {

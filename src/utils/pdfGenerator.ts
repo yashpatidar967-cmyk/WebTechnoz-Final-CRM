@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import { toJpeg } from 'html-to-image';
 import html2canvas from 'html2canvas';
-import { Invoice, CompanySettings, Client } from '../types';
+import { Invoice, CompanySettings, Client, Payment } from '../types';
 import { formatDate } from './formatters';
 import { getActiveRepository } from '../services/repository';
 
@@ -348,7 +348,8 @@ function buildInvoiceHtml(
   settings: CompanySettings,
   logoSrc: string,
   signatureSrc: string,
-  client?: Client
+  client?: Client,
+  invoicePayments: Payment[] = []
 ): string {
   const resolvedClient = client || resolveClientFromCache(invoice.clientId);
   const clientCompany = invoice.clientName || resolvedClient?.companyName || 'Valued Client';
@@ -610,16 +611,43 @@ function buildInvoiceHtml(
               amountPaid > 0 || balanceDue > 0
                 ? `<div style="margin-top: 8px; padding: 0 12px;">
                     ${
+                      invoicePayments.length > 0
+                        ? `<div style="margin-bottom: 5px; padding-bottom: 5px; border-bottom: 1px dashed #CBD5E1;">
+                            ${invoicePayments
+                              .slice(0, 4)
+                              .map((p, idx) => {
+                                const stageLabel =
+                                  p.installmentLabel ||
+                                  (idx === 0 && (invoicePayments.length > 1 || balanceDue > 0)
+                                    ? 'Advance Payment'
+                                    : idx === 0
+                                    ? 'Payment 1'
+                                    : `Payment ${idx + 1}`);
+                                return `<div style="display: flex; justify-content: space-between; align-items: center; padding: 2px 0; font-size: 10.5px; color: #475569;">
+                                  <span style="font-weight: 500;">${escapeHtml(stageLabel)} <span style="color: #64748B;">(${escapeHtml(formatDate(p.paymentDate))})</span></span>
+                                  <span style="color: #047857; font-weight: 600;">${escapeHtml(formatINRDecimal(p.amount))}</span>
+                                </div>`;
+                              })
+                              .join('')}
+                            ${
+                              invoicePayments.length > 4
+                                ? `<div style="font-size: 10px; color: #64748B; text-align: right; padding-top: 1px;">+${invoicePayments.length - 4} more payment(s)</div>`
+                                : ''
+                            }
+                          </div>`
+                        : ''
+                    }
+                    ${
                       amountPaid > 0
                         ? `<div style="display: flex; justify-content: space-between; align-items: center; padding: 3px 0; font-size: 12px;">
-                            <span style="color: #047857; font-weight: 600;">Amount Paid</span>
+                            <span style="color: #047857; font-weight: 600;">${invoicePayments.length > 1 ? 'Total Paid' : 'Amount Paid'}</span>
                             <span style="color: #047857; font-weight: 700;">${escapeHtml(formatINRDecimal(amountPaid))}</span>
                           </div>`
                         : ''
                     }
                     <div style="display: flex; justify-content: space-between; align-items: center; padding: 3px 0; font-size: 12px;">
-                      <span style="color: ${balanceDue > 0 ? '#DC2626' : '#334155'}; font-weight: 700;">Balance Due</span>
-                      <span style="color: ${balanceDue > 0 ? '#DC2626' : '#334155'}; font-weight: 700;">${escapeHtml(formatINRDecimal(balanceDue))}</span>
+                      <span style="color: ${balanceDue > 0 ? '#DC2626' : '#047857'}; font-weight: 700;">Balance Due</span>
+                      <span style="color: ${balanceDue > 0 ? '#DC2626' : '#047857'}; font-weight: 700;">${escapeHtml(formatINRDecimal(balanceDue))}</span>
                     </div>
                   </div>`
                 : ''
@@ -739,10 +767,11 @@ export async function generateInvoicePDF(
   client?: Client
 ): Promise<jsPDF> {
   const repo = getActiveRepository();
-  const [latestSettings, latestInvoice, latestClient] = await Promise.all([
+  const [latestSettings, latestInvoice, latestClient, allPayments] = await Promise.all([
     repo.getCompanySettings().catch(() => null),
     invoice.id ? repo.getInvoiceById(invoice.id).catch(() => null) : Promise.resolve(null),
     invoice.clientId ? repo.getClientById(invoice.clientId).catch(() => null) : Promise.resolve(null),
+    repo.getPayments().catch(() => [] as Payment[]),
   ]);
 
   const settings: CompanySettings = {
@@ -752,6 +781,17 @@ export async function generateInvoicePDF(
   };
   const resolvedInvoice: Invoice = latestInvoice ? { ...invoice, ...latestInvoice } : invoice;
   const resolvedClient: Client | undefined = latestClient || client;
+  const invoicePayments: Payment[] = (allPayments || [])
+    .filter(
+      (p) =>
+        p.type !== 'refund' &&
+        (p.invoiceId === resolvedInvoice.id ||
+          (resolvedInvoice.invoiceNumber && p.invoiceNumber === resolvedInvoice.invoiceNumber))
+    )
+    .sort((a, b) => {
+      const d = (a.paymentDate || '').localeCompare(b.paymentDate || '');
+      return d !== 0 ? d : (a.createdAt || '').localeCompare(b.createdAt || '');
+    });
 
   if (document.fonts && document.fonts.ready) {
     await document.fonts.ready;
@@ -781,7 +821,8 @@ export async function generateInvoicePDF(
     settings,
     logoDataUrl,
     signatureDataUrl,
-    resolvedClient
+    resolvedClient,
+    invoicePayments
   );
   document.body.appendChild(offscreenStage);
 

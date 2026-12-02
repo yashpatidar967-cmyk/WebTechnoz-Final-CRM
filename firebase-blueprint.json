@@ -155,6 +155,8 @@
         "paymentDate": { "type": "string", "description": "Payment date YYYY-MM-DD" },
         "paymentMethod": { "type": "string", "enum": ["upi", "bank_transfer", "cash", "card", "other"] },
         "transactionReference": { "type": "string", "description": "UTR, Cheque number or UPI txn ID" },
+        "installmentLabel": { "type": "string", "description": "Optional payment stage label e.g. Advance Payment, Payment 2, Payment 3, Final Payment" },
+        "installmentNumber": { "type": "number", "description": "Optional sequential installment number (1, 2, 3...)" },
         "notes": { "type": "string", "description": "Payment notes" },
         "type": { "type": "string", "enum": ["payment", "refund"] },
         "createdAt": { "type": "string", "description": "Creation timestamp" }

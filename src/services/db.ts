@@ -751,7 +751,7 @@ export async function changeInvoiceStatus(
   const prevStatus = invoice.status;
 
   if (newStatus === 'paid') {
-    const remaining = Math.max(0, (invoice.total || 0) - (invoice.amountPaid || 0));
+    const remaining = Math.max(0, Math.round(((invoice.total || 0) - (invoice.amountPaid || 0)) * 100) / 100);
     if (remaining > 0) {
       const paymentRes = await recordPayment({
         invoiceId: invoice.id,
@@ -761,6 +761,7 @@ export async function changeInvoiceStatus(
         amount: remaining,
         paymentDate: getTodayKolkata(),
         paymentMethod: 'bank_transfer',
+        installmentLabel: (invoice.amountPaid || 0) > 0 ? 'Final Payment' : 'Full Payment',
         notes: `Marked as paid from invoice status (${prevStatus} → paid)`,
         type: 'payment',
       });
@@ -907,6 +908,100 @@ export async function recordRefund(payment: Omit<Payment, 'id' | 'createdAt'>): 
 
 export async function deletePayment(id: string): Promise<void> {
   await getActiveRepository().deletePayment(id);
+}
+
+export async function deletePaymentAndRecalculateInvoice(
+  paymentId: string,
+  invoiceId: string
+): Promise<{
+  amountPaid: number;
+  balanceDue: number;
+  status: Invoice['status'];
+  removedAmount: number;
+}> {
+  const repo = getActiveRepository();
+  const [invoice, allPayments] = await Promise.all([
+    repo.getInvoiceById(invoiceId),
+    repo.getPayments(),
+  ]);
+
+  const targetPayment = allPayments.find((p) => p.id === paymentId);
+  const removedAmount = targetPayment ? Number(targetPayment.amount) || 0 : 0;
+
+  await repo.deletePayment(paymentId);
+
+  if (!invoice) {
+    return { amountPaid: 0, balanceDue: 0, status: 'due', removedAmount };
+  }
+
+  const remainingPayments = allPayments.filter(
+    (p) =>
+      p.id !== paymentId &&
+      (p.invoiceId === invoice.id ||
+        (invoice.invoiceNumber && p.invoiceNumber === invoice.invoiceNumber))
+  );
+
+  const round2 = (v: number) => Math.round((Number(v) || 0) * 100) / 100;
+  const invTotal = round2(invoice.total || 0);
+  const rawPaid = remainingPayments.reduce(
+    (sum, p) => sum + (p.type === 'refund' ? -(Number(p.amount) || 0) : Number(p.amount) || 0),
+    0
+  );
+  const amountPaid = Math.min(invTotal, Math.max(0, round2(rawPaid)));
+  const rawBalance = round2(invTotal - amountPaid);
+  const balanceDue = invoice.status === 'cancelled' ? 0 : rawBalance <= 0.01 ? 0 : rawBalance;
+
+  let nextStatus: Invoice['status'] = invoice.status;
+  if (invoice.status !== 'cancelled') {
+    if (balanceDue === 0 && invTotal > 0) {
+      nextStatus = 'paid';
+    } else if (amountPaid > 0) {
+      nextStatus = 'partially_paid';
+    } else {
+      const todayStr = getTodayKolkata();
+      nextStatus = invoice.dueDate && invoice.dueDate < todayStr ? 'overdue' : 'due';
+    }
+  }
+
+  // If the invoice is no longer fully paid and had auto-renewed services, restore them
+  const updates: Partial<Invoice> = {
+    amountPaid,
+    balanceDue,
+    status: nextStatus,
+  };
+
+  if (nextStatus !== 'paid' && invoice.renewedServiceSnapshots && invoice.renewedServiceSnapshots.length > 0) {
+    try {
+      const allServices = await repo.getClientServices();
+      for (const snap of invoice.renewedServiceSnapshots) {
+        const srv = allServices.find((s) => s.id === snap.serviceId);
+        if (srv && snap.previousRenewalDate && srv.nextRenewalDate === snap.newRenewalDate) {
+          await repo.updateClientService(srv.id, {
+            nextRenewalDate: snap.previousRenewalDate,
+            serviceName: srv.serviceName,
+            clientId: srv.clientId,
+            clientName: srv.clientName,
+          });
+        }
+      }
+      updates.serviceRenewed = false;
+      updates.renewedServiceSnapshots = [];
+    } catch (err) {
+      console.warn('Could not revert service renewal snapshot on payment removal:', err);
+    }
+  }
+
+  await repo.updateInvoice(invoice.id, updates);
+
+  const label = targetPayment?.installmentLabel || 'Payment';
+  await repo.logActivity({
+    clientId: invoice.clientId,
+    clientName: invoice.clientName,
+    actionType: 'invoice_updated',
+    description: `Removed ${label} (₹${removedAmount.toLocaleString('en-IN')}) from Invoice ${invoice.invoiceNumber}. New balance due: ₹${balanceDue.toLocaleString('en-IN')}.`,
+  });
+
+  return { amountPaid, balanceDue, status: nextStatus, removedAmount };
 }
 
 /* =========================================================================

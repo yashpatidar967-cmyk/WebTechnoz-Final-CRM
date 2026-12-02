@@ -19,6 +19,9 @@ import {
   Edit2,
   MessageSquare,
   Mail,
+  Layers,
+  Check,
+  RotateCcw,
 } from 'lucide-react';
 import { Client, ClientService, Invoice, InvoiceLineItem, Payment, PaymentMethod, CompanySettings, InvoiceStatus } from '../../types';
 import { formatCurrency, formatDate, getTodayKolkata, calculateDaysRemaining, computeNextRenewalDate } from '../../utils/formatters';
@@ -41,11 +44,13 @@ import {
   createInvoice,
   updateInvoice,
   recordPayment,
+  deletePaymentAndRecalculateInvoice,
   deleteInvoice,
   advanceServicesForPaidInvoice,
   matchServicesForInvoice,
   changeInvoiceStatus,
 } from '../../services/db';
+import { resolveInvoiceRevenueAttribution } from '../../utils/financialReconciliation';
 
 interface InvoicesModuleProps {
   clients: Client[];
@@ -137,9 +142,76 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('upi');
   const [txnRef, setTxnRef] = useState('');
   const [paymentNotes, setPaymentNotes] = useState('');
+  const [isAdvance50Checked, setIsAdvance50Checked] = useState(false);
+  const [paymentStagePreset, setPaymentStagePreset] = useState<string>('Advance Payment');
+  const [customStageLabel, setCustomStageLabel] = useState('');
+  const [stageManuallyEdited, setStageManuallyEdited] = useState(false);
+  const [confirmDeletePaymentId, setConfirmDeletePaymentId] = useState<string | null>(null);
+  const [deletingPaymentId, setDeletingPaymentId] = useState<string | null>(null);
+
+  // Optional Advance Payment during Invoice creation
+  const [recordAdvanceOnCreate, setRecordAdvanceOnCreate] = useState(false);
+  const [createAdvanceMode, setCreateAdvanceMode] = useState<'50_percent' | 'custom'>('50_percent');
+  const [createAdvanceAmount, setCreateAdvanceAmount] = useState<string>('');
+  const [createAdvanceLabel, setCreateAdvanceLabel] = useState<string>('Advance Payment');
+  const [createAdvanceMethod, setCreateAdvanceMethod] = useState<PaymentMethod>('upi');
+  const [createAdvanceDate, setCreateAdvanceDate] = useState<string>(getTodayKolkata());
+  const [createAdvanceRef, setCreateAdvanceRef] = useState<string>('');
+
+  const getInvoicePayments = React.useCallback(
+    (inv: Invoice): Payment[] => {
+      return payments
+        .filter(
+          (p) =>
+            p.type !== 'refund' &&
+            (p.invoiceId === inv.id ||
+              (inv.invoiceNumber && p.invoiceNumber === inv.invoiceNumber))
+        )
+        .sort((a, b) => {
+          const d = (a.paymentDate || '').localeCompare(b.paymentDate || '');
+          return d !== 0 ? d : (a.createdAt || '').localeCompare(b.createdAt || '');
+        });
+    },
+    [payments]
+  );
+
+  const getPaymentStageLabel = (
+    p: Payment,
+    index: number,
+    totalCount: number,
+    inv: Invoice
+  ): string => {
+    if (p.installmentLabel && p.installmentLabel.trim()) return p.installmentLabel.trim();
+    if (index === 0) {
+      if (totalCount > 1 || inv.status === 'partially_paid') return 'Advance Payment';
+      return 'Full Payment';
+    }
+    return `Payment ${index + 1}`;
+  };
+
+  const getSuggestedStage = (existingCount: number, willComplete: boolean): string => {
+    if (existingCount === 0) {
+      return willComplete ? 'Full Payment' : 'Advance Payment';
+    }
+    if (willComplete) {
+      return existingCount === 1 ? 'Final Payment' : 'Final Payment';
+    }
+    return `Payment ${existingCount + 1}`;
+  };
+
+  const resetCreateAdvanceFields = () => {
+    setRecordAdvanceOnCreate(false);
+    setCreateAdvanceMode('50_percent');
+    setCreateAdvanceAmount('');
+    setCreateAdvanceLabel('Advance Payment');
+    setCreateAdvanceMethod('upi');
+    setCreateAdvanceDate(getTodayKolkata());
+    setCreateAdvanceRef('');
+  };
 
   React.useEffect(() => {
     if (isOpenCreateModal) {
+      resetCreateAdvanceFields();
       if (prefillClient) {
         setClientId(prefillClient.id);
       }
@@ -185,8 +257,18 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
   React.useEffect(() => {
     if (prefillInvoiceForPayment) {
+      const existingPays = getInvoicePayments(prefillInvoiceForPayment);
+      const remaining = Math.max(
+        0,
+        Math.round(((prefillInvoiceForPayment.balanceDue ?? prefillInvoiceForPayment.total) || 0) * 100) / 100
+      );
       setTargetInvoiceForPayment(prefillInvoiceForPayment);
-      setPaymentAmount(String(prefillInvoiceForPayment.balanceDue || prefillInvoiceForPayment.total));
+      setPaymentAmount(String(remaining));
+      setIsAdvance50Checked(false);
+      setStageManuallyEdited(false);
+      setCustomStageLabel('');
+      setConfirmDeletePaymentId(null);
+      setPaymentStagePreset(getSuggestedStage(existingPays.length, true));
       setPaymentDate(getTodayKolkata());
       const clientServices = services.filter((s) => s.clientId === prefillInvoiceForPayment.clientId);
       const matched = !prefillInvoiceForPayment.serviceRenewed
@@ -195,7 +277,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
       setSelectedServiceIdToRenew(matched[0]?.id || '');
       setIsRecordPaymentOpen(true);
     }
-  }, [prefillInvoiceForPayment, services]);
+  }, [prefillInvoiceForPayment, services, getInvoicePayments]);
 
   const subtotal = lineItems.reduce((sum, item) => sum + (item.total || 0), 0);
   const discountVal = Math.max(0, Number(discount) || 0);
@@ -235,8 +317,37 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
     e.preventDefault();
     const client = clients.find((c) => c.id === clientId);
     if (!client) {
-      alert('Please select a valid client.');
+      setActionFeedback({
+        type: 'error',
+        message: 'Please select a valid client before creating an invoice.',
+      });
+      setTimeout(() => setActionFeedback(null), 4000);
       return;
+    }
+
+    const advanceVal = recordAdvanceOnCreate
+      ? createAdvanceMode === '50_percent'
+        ? Math.round(grandTotal * 0.5 * 100) / 100
+        : Math.round((Number(createAdvanceAmount) || 0) * 100) / 100
+      : 0;
+
+    if (recordAdvanceOnCreate) {
+      if (isNaN(advanceVal) || advanceVal <= 0) {
+        setActionFeedback({
+          type: 'error',
+          message: 'Please enter a valid advance payment amount greater than 0.',
+        });
+        setTimeout(() => setActionFeedback(null), 4000);
+        return;
+      }
+      if (advanceVal > grandTotal + 0.01) {
+        setActionFeedback({
+          type: 'error',
+          message: `Advance payment (${formatCurrency(advanceVal)}) cannot exceed the invoice total (${formatCurrency(grandTotal)}).`,
+        });
+        setTimeout(() => setActionFeedback(null), 4000);
+        return;
+      }
     }
 
     try {
@@ -261,21 +372,49 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
         subtotal,
         discount: discountVal,
         total: grandTotal,
-        status: invoiceStatus,
+        status: recordAdvanceOnCreate ? 'due' : invoiceStatus,
         notes,
         terms: terms.trim(),
         termsCustomized: true,
       });
 
+      let finalInvoiceForMsg: Invoice = created;
+      if (recordAdvanceOnCreate && advanceVal > 0) {
+        const finalLabel = createAdvanceLabel.trim() || 'Advance Payment';
+        await recordPayment({
+          invoiceId: created.id,
+          invoiceNumber: created.invoiceNumber,
+          clientId: client.id,
+          clientName: client.companyName,
+          amount: advanceVal,
+          paymentDate: createAdvanceDate || getTodayKolkata(),
+          paymentMethod: createAdvanceMethod,
+          transactionReference: createAdvanceRef.trim() || undefined,
+          installmentLabel: finalLabel,
+          installmentNumber: 1,
+          type: 'payment',
+        });
+        const newBal = Math.max(0, Math.round((grandTotal - advanceVal) * 100) / 100);
+        finalInvoiceForMsg = {
+          ...created,
+          amountPaid: advanceVal,
+          balanceDue: newBal <= 0.01 ? 0 : newBal,
+          status: newBal <= 0.01 ? 'paid' : 'partially_paid',
+        };
+      }
+
       await onRefresh();
       setIsCreateOpen(false);
       setIsOneTimePrefill(false);
+      resetCreateAdvanceFields();
       if (onCloseCreateModal) onCloseCreateModal();
       // Auto-open email template modal with the newly generated invoice auto-attached!
-      setMessagingInvoice({ invoice: created, channel: 'email', operationId: 'invoice_new' });
+      setMessagingInvoice({ invoice: finalInvoiceForMsg, channel: 'email', operationId: 'invoice_new' });
       setActionFeedback({
         type: 'success',
-        message: `Invoice #${created.invoiceNumber} created! Ready to send email with auto-attached PDF.`,
+        message: recordAdvanceOnCreate
+          ? `Invoice #${created.invoiceNumber} created with ${createAdvanceLabel.trim() || 'Advance Payment'} of ${formatCurrency(advanceVal)} recorded (${finalInvoiceForMsg.status === 'paid' ? 'Paid Fully' : `Balance ${formatCurrency(finalInvoiceForMsg.balanceDue)}`}).`
+          : `Invoice #${created.invoiceNumber} created! Ready to send email with auto-attached PDF.`,
       });
       setTimeout(() => setActionFeedback(null), 5000);
     } catch (error: any) {
@@ -290,9 +429,30 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
     }
   };
 
-  const handleOpenRecordPayment = (inv: Invoice) => {
+  const handleOpenRecordPayment = (
+    inv: Invoice,
+    options?: { preselectAdvance50?: boolean }
+  ) => {
+    const existingPays = getInvoicePayments(inv);
+    const total = Math.max(0, Number(inv.total) || 0);
+    const paid = Math.max(0, Number(inv.amountPaid) || 0);
+    const remaining = Math.max(0, Math.round((total - paid) * 100) / 100);
+    const useAdvance50 = Boolean(options?.preselectAdvance50 && paid === 0 && total > 0);
+    const initialAmt = useAdvance50 ? Math.round(total * 0.5 * 100) / 100 : remaining;
+
     setTargetInvoiceForPayment(inv);
-    setPaymentAmount(String(inv.balanceDue || inv.total));
+    setPaymentAmount(String(initialAmt));
+    setIsAdvance50Checked(useAdvance50);
+    setStageManuallyEdited(false);
+    setCustomStageLabel('');
+    setConfirmDeletePaymentId(null);
+    setPaymentStagePreset(
+      useAdvance50
+        ? 'Advance Payment'
+        : existingPays.length === 0
+        ? 'Full Payment'
+        : 'Final Payment'
+    );
     setPaymentDate(getTodayKolkata());
     setPaymentMethod('upi');
     setTxnRef('');
@@ -305,9 +465,14 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
   const handleSavePayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!targetInvoiceForPayment) return;
+    const liveInv = targetInvoiceForPayment
+      ? invoices.find((i) => i.id === targetInvoiceForPayment.id) || targetInvoiceForPayment
+      : null;
+    if (!liveInv) return;
 
-    const amt = Number(paymentAmount);
+    const amt = Math.round((Number(paymentAmount) || 0) * 100) / 100;
+    const remaining = Math.max(0, Math.round(((liveInv.total || 0) - (liveInv.amountPaid || 0)) * 100) / 100);
+
     if (isNaN(amt) || amt <= 0) {
       setActionFeedback({
         type: 'error',
@@ -317,18 +482,36 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
       return;
     }
 
+    if (amt > remaining + 0.01) {
+      setActionFeedback({
+        type: 'error',
+        message: `Payment amount (${formatCurrency(amt)}) exceeds the remaining balance (${formatCurrency(remaining)}).`,
+      });
+      setTimeout(() => setActionFeedback(null), 5000);
+      return;
+    }
+
+    const existingPays = getInvoicePayments(liveInv);
+    const installmentNumber = existingPays.length + 1;
+    const resolvedStageLabel =
+      paymentStagePreset === 'Custom'
+        ? customStageLabel.trim() || `Payment ${installmentNumber}`
+        : paymentStagePreset;
+
     try {
       setSubmitting(true);
       const createdPayment = await recordPayment(
         {
-          invoiceId: targetInvoiceForPayment.id,
-          invoiceNumber: targetInvoiceForPayment.invoiceNumber,
-          clientId: targetInvoiceForPayment.clientId,
-          clientName: targetInvoiceForPayment.clientName,
+          invoiceId: liveInv.id,
+          invoiceNumber: liveInv.invoiceNumber,
+          clientId: liveInv.clientId,
+          clientName: liveInv.clientName,
           amount: amt,
           paymentDate,
           paymentMethod,
           transactionReference: txnRef.trim() || undefined,
+          installmentLabel: resolvedStageLabel,
+          installmentNumber,
           notes: paymentNotes.trim() || undefined,
           type: 'payment',
         },
@@ -337,22 +520,38 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
         }
       );
 
+      const newPaid = Math.min(liveInv.total, Math.round(((liveInv.amountPaid || 0) + amt) * 100) / 100);
+      const rawBal = Math.round((liveInv.total - newPaid) * 100) / 100;
+      const newBal = rawBal <= 0.01 ? 0 : rawBal;
+      const newStatus: InvoiceStatus = newBal === 0 ? 'paid' : 'partially_paid';
+      const updatedInvoiceSnapshot: Invoice = {
+        ...liveInv,
+        amountPaid: newPaid,
+        balanceDue: newBal,
+        status: newStatus,
+      };
+
       await onRefresh();
       setIsRecordPaymentOpen(false);
       setSelectedServiceIdToRenew('');
+      setConfirmDeletePaymentId(null);
       if (onClosePaymentModal) onClosePaymentModal();
-      setReceiptToMessage({ payment: createdPayment, invoice: targetInvoiceForPayment });
+      setReceiptToMessage({ payment: createdPayment, invoice: updatedInvoiceSnapshot });
       const renewalNote =
         createdPayment.renewedServices && createdPayment.renewedServices.length > 0
           ? ` Next renewal scheduled: ${createdPayment.renewedServices
               .map((r) => `${r.serviceName} (${formatDate(r.nextRenewalDate)})`)
               .join(', ')}.`
           : '';
+      const statusSummary =
+        newStatus === 'paid'
+          ? 'Invoice is now Paid Fully!'
+          : `Remaining balance: ${formatCurrency(newBal)} (Partially Paid).`;
       setActionFeedback({
         type: 'success',
-        message: `Payment of ₹${amt} recorded successfully for ${targetInvoiceForPayment.invoiceNumber}.${renewalNote}`,
+        message: `${resolvedStageLabel} of ${formatCurrency(amt)} recorded for ${liveInv.invoiceNumber}. ${statusSummary}${renewalNote}`,
       });
-      setTimeout(() => setActionFeedback(null), 5000);
+      setTimeout(() => setActionFeedback(null), 5500);
     } catch (error) {
       console.error('Failed to record payment:', error);
       setActionFeedback({
@@ -362,6 +561,37 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
       setTimeout(() => setActionFeedback(null), 5000);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleDeleteInstallmentPayment = async (payment: Payment, inv: Invoice) => {
+    try {
+      setDeletingPaymentId(payment.id);
+      const result = await deletePaymentAndRecalculateInvoice(payment.id, inv.id);
+      await onRefresh();
+      setConfirmDeletePaymentId(null);
+
+      // Update default payment amount if the Record Payment modal is open for this invoice
+      if (targetInvoiceForPayment && targetInvoiceForPayment.id === inv.id) {
+        setPaymentAmount(String(result.balanceDue));
+        setIsAdvance50Checked(false);
+        setStageManuallyEdited(false);
+      }
+
+      setActionFeedback({
+        type: 'success',
+        message: `Removed ${payment.installmentLabel || 'payment'} (${formatCurrency(result.removedAmount)}) from ${inv.invoiceNumber}. Updated balance: ${formatCurrency(result.balanceDue)}.`,
+      });
+      setTimeout(() => setActionFeedback(null), 5000);
+    } catch (error) {
+      console.error('Failed to remove payment:', error);
+      setActionFeedback({
+        type: 'error',
+        message: 'Failed to remove payment from Firestore.',
+      });
+      setTimeout(() => setActionFeedback(null), 5000);
+    } finally {
+      setDeletingPaymentId(null);
     }
   };
 
@@ -419,6 +649,13 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
   const handleQuickStatusChange = async (inv: Invoice, nextStatus: InvoiceStatus) => {
     const normalizedCurrent = inv.status === 'sent' ? 'due' : inv.status;
     if (normalizedCurrent === nextStatus) return;
+
+    // Selecting "Partially Paid" directly opens the Advance / Partial Payment modal
+    if (nextStatus === 'partially_paid') {
+      handleOpenRecordPayment(inv, { preselectAdvance50: (inv.amountPaid || 0) === 0 });
+      return;
+    }
+
     try {
       setUpdatingStatusId(inv.id);
       const res = await changeInvoiceStatus(inv, nextStatus);
@@ -674,6 +911,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
             icon={<Plus className="w-4 h-4" />}
             onClick={() => {
               setIsOneTimePrefill(false);
+              resetCreateAdvanceFields();
               if (clients.length > 0) setClientId(clients[0].id);
               setLineItems([
                 {
@@ -736,6 +974,9 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                   .filter(Boolean);
                 const primaryService = serviceNames[0] || '—';
                 const extraCount = Math.max(0, serviceNames.length - 1);
+                const invPayments = getInvoicePayments(inv);
+                const paidAmt = Math.min(inv.total || 0, inv.amountPaid || 0);
+                const paidPct = inv.total > 0 ? Math.min(100, Math.round((paidAmt / inv.total) * 100)) : 0;
 
                 return (
                   <div key={inv.id} className="p-4 space-y-3 bg-white dark:bg-[#1E293B] hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors">
@@ -770,9 +1011,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                       >
                         <option value="draft" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Draft</option>
                         <option value="due" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Due</option>
-                        {inv.status === 'partially_paid' && (
-                          <option value="partially_paid" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Partially Paid</option>
-                        )}
+                        <option value="partially_paid" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Partially Paid</option>
                         <option value="paid" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Paid</option>
                         <option value="overdue" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Overdue</option>
                         <option value="cancelled" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Cancelled</option>
@@ -788,19 +1027,45 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                       )}
                     </p>
 
-                    <div className="grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-slate-50 dark:bg-[#0F172A]/75 border border-[#E2E8F0] dark:border-[#334155] text-xs tabular-nums">
-                      <div>
-                        <span className="text-[10px] uppercase font-semibold text-[#64748B] dark:text-slate-400 block">Total</span>
-                        <span className="font-bold text-[#0F172A] dark:text-slate-100">{formatCurrency(inv.total)}</span>
+                    <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#0F172A]/75 border border-[#E2E8F0] dark:border-[#334155] space-y-2">
+                      <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
+                        <div>
+                          <span className="text-[10px] uppercase font-semibold text-[#64748B] dark:text-slate-400 block">Total</span>
+                          <span className="font-bold text-[#0F172A] dark:text-slate-100">{formatCurrency(inv.total)}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] uppercase font-semibold text-[#059669] dark:text-emerald-400 block">Paid</span>
+                          <span className="font-bold text-[#059669] dark:text-emerald-400">{formatCurrency(paidAmt)}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] uppercase font-semibold text-[#DC2626] dark:text-red-400 block">Balance</span>
+                          <span className="font-bold text-[#DC2626] dark:text-red-400">{formatCurrency(inv.balanceDue || 0)}</span>
+                        </div>
                       </div>
-                      <div>
-                        <span className="text-[10px] uppercase font-semibold text-[#059669] dark:text-emerald-400 block">Paid</span>
-                        <span className="font-bold text-[#059669] dark:text-emerald-400">{formatCurrency(Math.min(inv.total, inv.amountPaid || 0))}</span>
-                      </div>
-                      <div>
-                        <span className="text-[10px] uppercase font-semibold text-[#DC2626] dark:text-red-400 block">Balance</span>
-                        <span className="font-bold text-[#DC2626] dark:text-red-400">{formatCurrency(inv.balanceDue || 0)}</span>
-                      </div>
+                      {(inv.status === 'partially_paid' || invPayments.length > 1) && (
+                        <div className="pt-1.5 border-t border-[#E2E8F0] dark:border-[#334155]/80 space-y-1">
+                          <div className="flex items-center justify-between text-[10.5px]">
+                            <span className="font-medium text-[#475569] dark:text-slate-300">
+                              {invPayments.length > 0
+                                ? invPayments
+                                    .map((p, i) => getPaymentStageLabel(p, i, invPayments.length, inv))
+                                    .join(' · ')
+                                : 'Partial payment recorded'}
+                            </span>
+                            <span className={`font-bold tabular-nums ${inv.status === 'paid' ? 'text-[#059669] dark:text-emerald-400' : 'text-[#D97706] dark:text-amber-400'}`}>
+                              {paidPct}% paid
+                            </span>
+                          </div>
+                          {inv.status === 'partially_paid' && (
+                            <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-[#F59E0B] dark:bg-amber-400 transition-all"
+                                style={{ width: `${paidPct}%` }}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5 pt-1">
@@ -834,9 +1099,16 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                       {inv.status !== 'paid' && inv.status !== 'cancelled' && (
                         <button
                           onClick={() => handleOpenRecordPayment(inv)}
-                          className="px-2.5 py-2 min-h-[38px] text-xs font-semibold rounded-lg bg-[#ECFDF5]/60 dark:bg-emerald-500/15 text-[#059669] dark:text-emerald-300 hover:bg-[#ECFDF5] dark:hover:bg-emerald-500/25 border border-[#A7F3D0] dark:border-emerald-500/30 flex items-center gap-1 transition-colors cursor-pointer"
+                          className={`px-2.5 py-2 min-h-[38px] text-xs font-semibold rounded-lg flex items-center gap-1 transition-colors cursor-pointer border ${
+                            inv.status === 'partially_paid'
+                              ? 'bg-[#FFFBEB] dark:bg-amber-500/15 text-[#B45309] dark:text-amber-300 hover:bg-[#FEF3C7] dark:hover:bg-amber-500/25 border-[#FDE68A] dark:border-amber-500/35'
+                              : 'bg-[#ECFDF5]/60 dark:bg-emerald-500/15 text-[#059669] dark:text-emerald-300 hover:bg-[#ECFDF5] dark:hover:bg-emerald-500/25 border-[#A7F3D0] dark:border-emerald-500/30'
+                          }`}
                         >
-                          <CreditCard className="w-3.5 h-3.5" /> Pay
+                          <CreditCard className="w-3.5 h-3.5" />
+                          {inv.status === 'partially_paid'
+                            ? `+ Payment ${invPayments.length + 1}`
+                            : 'Pay'}
                         </button>
                       )}
 
@@ -900,6 +1172,9 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                     .filter(Boolean);
                   const primaryService = serviceNames[0] || '—';
                   const extraCount = Math.max(0, serviceNames.length - 1);
+                  const invPayments = getInvoicePayments(inv);
+                  const paidAmt = Math.min(inv.total || 0, inv.amountPaid || 0);
+                  const paidPct = inv.total > 0 ? Math.min(100, Math.round((paidAmt / inv.total) * 100)) : 0;
 
                   return (
                   <tr key={inv.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/45 transition-colors">
@@ -934,8 +1209,29 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                       {formatCurrency(inv.total)}
                     </td>
 
-                    <td className="py-3.5 px-3 text-right font-medium text-[#059669] dark:text-emerald-400 tabular-nums">
-                      {formatCurrency(Math.min(inv.total, inv.amountPaid || 0))}
+                    <td className="py-3.5 px-3 text-right tabular-nums">
+                      <div className="font-medium text-[#059669] dark:text-emerald-400">
+                        {formatCurrency(paidAmt)}
+                      </div>
+                      {(inv.status === 'partially_paid' || invPayments.length > 1) && (
+                        <div className="mt-0.5 flex flex-col items-end gap-0.5">
+                          <span className="text-[10px] font-medium text-[#64748B] dark:text-slate-400 whitespace-nowrap">
+                            {invPayments.length === 1
+                              ? `${getPaymentStageLabel(invPayments[0], 0, 1, inv)} · ${paidPct}%`
+                              : invPayments.length > 1
+                              ? `${invPayments.length} payments · ${paidPct}%`
+                              : `${paidPct}% paid`}
+                          </span>
+                          {inv.status === 'partially_paid' && (
+                            <div className="w-16 h-1 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-[#F59E0B] dark:bg-amber-400"
+                                style={{ width: `${paidPct}%` }}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </td>
 
                     <td className="py-3.5 px-3 text-right font-bold text-[#DC2626] dark:text-red-400 tabular-nums">
@@ -962,9 +1258,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                       >
                         <option value="draft" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Draft</option>
                         <option value="due" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Due</option>
-                        {inv.status === 'partially_paid' && (
-                          <option value="partially_paid" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Partially Paid</option>
-                        )}
+                        <option value="partially_paid" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Partially Paid</option>
                         <option value="paid" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Paid</option>
                         <option value="overdue" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Overdue</option>
                         <option value="cancelled" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">Cancelled</option>
@@ -1008,10 +1302,17 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                         {inv.status !== 'paid' && inv.status !== 'cancelled' && (
                           <button
                             onClick={() => handleOpenRecordPayment(inv)}
-                            className="px-2 py-1 text-[11px] font-semibold rounded-lg bg-[#ECFDF5]/60 dark:bg-emerald-500/15 text-[#059669] dark:text-emerald-300 hover:bg-[#ECFDF5] dark:hover:bg-emerald-500/25 border border-[#A7F3D0] dark:border-emerald-500/30 flex items-center gap-1 transition-colors cursor-pointer"
-                            title="Record Payment"
+                            className={`px-2 py-1 text-[11px] font-semibold rounded-lg flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap border ${
+                              inv.status === 'partially_paid'
+                                ? 'bg-[#FFFBEB] dark:bg-amber-500/15 text-[#B45309] dark:text-amber-300 hover:bg-[#FEF3C7] dark:hover:bg-amber-500/25 border-[#FDE68A] dark:border-amber-500/35'
+                                : 'bg-[#ECFDF5]/60 dark:bg-emerald-500/15 text-[#059669] dark:text-emerald-300 hover:bg-[#ECFDF5] dark:hover:bg-emerald-500/25 border-[#A7F3D0] dark:border-emerald-500/30'
+                            }`}
+                            title={inv.status === 'partially_paid' ? `Record Payment ${invPayments.length + 1}` : 'Record Advance or Full Payment'}
                           >
-                            <CreditCard className="w-3 h-3" /> Pay
+                            <CreditCard className="w-3 h-3" />
+                            {inv.status === 'partially_paid'
+                              ? `+ Pay ${invPayments.length + 1}`
+                              : 'Pay'}
                           </button>
                         )}
 
@@ -1229,6 +1530,141 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
             </div>
           </div>
 
+          {/* Optional Advance Payment Recording on Create */}
+          <div className="p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] bg-slate-50/70 dark:bg-[#0F172A]/60 space-y-3">
+            <label className="flex items-start gap-2.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={recordAdvanceOnCreate}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setRecordAdvanceOnCreate(checked);
+                  if (checked) {
+                    setCreateAdvanceMode('50_percent');
+                    setCreateAdvanceAmount(String(Math.round(grandTotal * 0.5 * 100) / 100));
+                    setCreateAdvanceLabel('Advance Payment');
+                    setCreateAdvanceDate(issueDate || getTodayKolkata());
+                  }
+                }}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#2563EB] focus:ring-[#2563EB] cursor-pointer"
+              />
+              <div className="min-w-0">
+                <span className="font-semibold text-[#0F172A] dark:text-slate-100 block">
+                  Record Advance Payment now (Optional)
+                </span>
+                <span className="text-[11px] text-[#64748B] dark:text-slate-400">
+                  Tick this if the client already paid a 50% advance ({formatCurrency(Math.round(grandTotal * 0.5 * 100) / 100)}) or custom advance amount. You can also record payments later.
+                </span>
+              </div>
+            </label>
+
+            {recordAdvanceOnCreate && (() => {
+              const halfAmt = Math.round(grandTotal * 0.5 * 100) / 100;
+              const effectiveAdv =
+                createAdvanceMode === '50_percent'
+                  ? halfAmt
+                  : Math.max(0, Math.round((Number(createAdvanceAmount) || 0) * 100) / 100);
+              const remainingAfterAdv = Math.max(0, Math.round((grandTotal - effectiveAdv) * 100) / 100);
+
+              return (
+                <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#334155] space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCreateAdvanceMode('50_percent');
+                        setCreateAdvanceAmount(String(halfAmt));
+                        setCreateAdvanceLabel('Advance Payment');
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                        createAdvanceMode === '50_percent'
+                          ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                          : 'bg-white dark:bg-slate-800 text-[#334155] dark:text-slate-200 border-[#CBD5E1] dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700'
+                      }`}
+                    >
+                      50% Advance ({formatCurrency(halfAmt)})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCreateAdvanceMode('custom');
+                        if (!createAdvanceAmount) setCreateAdvanceAmount(String(halfAmt));
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                        createAdvanceMode === 'custom'
+                          ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                          : 'bg-white dark:bg-slate-800 text-[#334155] dark:text-slate-200 border-[#CBD5E1] dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700'
+                      }`}
+                    >
+                      Custom Amount
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                    <div>
+                      <label className="block font-semibold text-[#0F172A] dark:text-slate-200 mb-1">Advance Amount (₹)</label>
+                      <input
+                        type="number"
+                        step="any"
+                        min="1"
+                        max={grandTotal}
+                        required={recordAdvanceOnCreate}
+                        value={createAdvanceMode === '50_percent' ? halfAmt : createAdvanceAmount}
+                        onChange={(e) => {
+                          setCreateAdvanceMode('custom');
+                          setCreateAdvanceAmount(e.target.value);
+                        }}
+                        className="w-full px-2.5 py-1.5 bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-xs font-bold tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#0F172A] dark:text-slate-200 mb-1">Payment Label</label>
+                      <input
+                        type="text"
+                        value={createAdvanceLabel}
+                        onChange={(e) => setCreateAdvanceLabel(e.target.value)}
+                        placeholder="Advance Payment"
+                        className="w-full px-2.5 py-1.5 bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#0F172A] dark:text-slate-200 mb-1">Method</label>
+                      <select
+                        value={createAdvanceMethod}
+                        onChange={(e) => setCreateAdvanceMethod(e.target.value as PaymentMethod)}
+                        className="w-full px-2.5 py-1.5 bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-xs"
+                      >
+                        <option value="upi">UPI</option>
+                        <option value="bank_transfer">Bank Transfer</option>
+                        <option value="cash">Cash</option>
+                        <option value="card">Card</option>
+                        <option value="other">Other</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#0F172A] dark:text-slate-200 mb-1">Date</label>
+                      <input
+                        type="date"
+                        value={createAdvanceDate}
+                        onChange={(e) => setCreateAdvanceDate(e.target.value)}
+                        className="w-full px-2.5 py-1.5 bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#FFFBEB] dark:bg-amber-500/10 border border-[#FDE68A] dark:border-amber-500/30 text-[11px] tabular-nums">
+                    <span className="font-semibold text-[#92400E] dark:text-amber-300">
+                      Paid Now: {formatCurrency(effectiveAdv)} · Remaining Balance: {formatCurrency(remainingAfterAdv)}
+                    </span>
+                    <span className="font-bold text-[#B45309] dark:text-amber-200">
+                      Status → {remainingAfterAdv <= 0.01 && grandTotal > 0 ? 'Paid Fully' : 'Partially Paid'}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+
           <div className="pt-2 border-t border-[#E2E8F0]">
             <div className="flex items-center justify-between mb-1">
               <label className="block font-semibold text-[#0F172A]">Terms and Condition</label>
@@ -1284,9 +1720,54 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
       </Modal>
 
       {targetInvoiceForPayment && (() => {
+        const livePaymentInvoice =
+          invoices.find((i) => i.id === targetInvoiceForPayment.id) || targetInvoiceForPayment;
+        const existingInvPayments = getInvoicePayments(livePaymentInvoice);
+        const invTotal = Math.max(0, Math.round((Number(livePaymentInvoice.total) || 0) * 100) / 100);
+        const paidSoFar = Math.min(invTotal, Math.max(0, Math.round((Number(livePaymentInvoice.amountPaid) || 0) * 100) / 100));
+        const remainingBal = Math.max(0, Math.round((invTotal - paidSoFar) * 100) / 100);
+        const currentPaidPct = invTotal > 0 ? Math.min(100, Math.round((paidSoFar / invTotal) * 100)) : 0;
+
+        const enteredAmt = Math.round((Number(paymentAmount) || 0) * 100) / 100;
+        const isOverpaying = enteredAmt > remainingBal + 0.01;
+        const projectedPaid = Math.min(invTotal, Math.max(paidSoFar, Math.round((paidSoFar + Math.max(0, enteredAmt)) * 100) / 100));
+        const projectedBalRaw = Math.round((invTotal - projectedPaid) * 100) / 100;
+        const projectedBal = projectedBalRaw <= 0.01 ? 0 : projectedBalRaw;
+        const projectedPct = invTotal > 0 ? Math.min(100, Math.round((projectedPaid / invTotal) * 100)) : 0;
+        const willCompletePayment = enteredAmt > 0 && projectedBal === 0;
+        const halfOfTotal = Math.round(invTotal * 0.5 * 100) / 100;
+        const quarterOfTotal = Math.round(invTotal * 0.25 * 100) / 100;
+        const thirtyPctOfTotal = Math.round(invTotal * 0.3 * 100) / 100;
+        const halfOfRemaining = Math.round(remainingBal * 0.5 * 100) / 100;
+
+        const nextInstallmentNum = existingInvPayments.length + 1;
+        const stageOptions: string[] =
+          existingInvPayments.length === 0
+            ? ['Advance Payment', 'Payment 2', 'Payment 3', 'Full Payment', 'Custom']
+            : ['Advance Payment', 'Payment 2', 'Payment 3', 'Payment 4', 'Final Payment', 'Custom'];
+
+        const applyQuickAmount = (amt: number, suggestedLabel?: string, advance50Flag = false) => {
+          const clamped = Math.min(remainingBal, Math.max(0, Math.round(amt * 100) / 100));
+          setPaymentAmount(String(clamped));
+          setIsAdvance50Checked(advance50Flag);
+          if (suggestedLabel && !stageManuallyEdited) {
+            setPaymentStagePreset(suggestedLabel);
+          }
+        };
+
+        const handleAmountInputChange = (val: string) => {
+          setPaymentAmount(val);
+          const num = Math.round((Number(val) || 0) * 100) / 100;
+          setIsAdvance50Checked(paidSoFar === 0 && Math.abs(num - halfOfTotal) < 0.5);
+          if (!stageManuallyEdited) {
+            const completes = num >= remainingBal - 0.01 && remainingBal > 0;
+            setPaymentStagePreset(getSuggestedStage(existingInvPayments.length, completes));
+          }
+        };
+
         const clientRecurringServices = services.filter(
           (s) =>
-            s.clientId === targetInvoiceForPayment.clientId &&
+            s.clientId === livePaymentInvoice.clientId &&
             s.billingFrequency !== 'one-time' &&
             s.billingFrequency !== 'custom' &&
             s.status !== 'cancelled'
@@ -1294,14 +1775,12 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
         const selectedRenewalService = clientRecurringServices.find(
           (s) => s.id === selectedServiceIdToRenew
         );
-        const willCompletePayment =
-          Number(paymentAmount || 0) >= (targetInvoiceForPayment.balanceDue || 0);
         const todayStr = getTodayKolkata();
         let previewNextDate = '';
         if (selectedRenewalService) {
           const baseDate =
             selectedRenewalService.nextRenewalDate ||
-            targetInvoiceForPayment.dueDate ||
+            livePaymentInvoice.dueDate ||
             todayStr;
           previewNextDate = computeNextRenewalDate(
             baseDate,
@@ -1324,6 +1803,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
         const handleClosePayment = () => {
           setIsRecordPaymentOpen(false);
           setSelectedServiceIdToRenew('');
+          setConfirmDeletePaymentId(null);
           if (onClosePaymentModal) onClosePaymentModal();
         };
 
@@ -1331,45 +1811,271 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
           <Modal
             isOpen={isRecordPaymentOpen}
             onClose={handleClosePayment}
-            title={`Record Payment for ${targetInvoiceForPayment.invoiceNumber}`}
-            description={`Client: ${targetInvoiceForPayment.clientName} · Remaining Balance: ${formatCurrency(
-              targetInvoiceForPayment.balanceDue
-            )}`}
-            maxWidth="md"
+            title={`Record Payment · ${livePaymentInvoice.invoiceNumber}`}
+            description={`Client: ${livePaymentInvoice.clientName}`}
+            maxWidth="lg"
           >
             <form onSubmit={handleSavePayment} className="space-y-4 text-xs">
+              {/* Invoice Payment Progress Summary Card */}
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0F172A]/80 border border-[#E2E8F0] dark:border-[#334155] space-y-2.5">
+                <div className="grid grid-cols-3 gap-2 tabular-nums">
+                  <div>
+                    <span className="text-[10px] uppercase font-semibold text-[#64748B] dark:text-slate-400 block">
+                      Invoice Total
+                    </span>
+                    <span className="text-sm font-bold text-[#0F172A] dark:text-white">
+                      {formatCurrency(invTotal)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-semibold text-[#059669] dark:text-emerald-400 block">
+                      Paid So Far
+                    </span>
+                    <span className="text-sm font-bold text-[#059669] dark:text-emerald-400">
+                      {formatCurrency(paidSoFar)}
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] uppercase font-semibold text-[#DC2626] dark:text-red-400 block">
+                      Remaining Due
+                    </span>
+                    <span className="text-sm font-bold text-[#DC2626] dark:text-red-400">
+                      {formatCurrency(remainingBal)}
+                    </span>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden flex">
+                    {currentPaidPct > 0 && (
+                      <div
+                        className="h-full bg-[#059669] dark:bg-emerald-500 transition-all"
+                        style={{ width: `${currentPaidPct}%` }}
+                      />
+                    )}
+                    {enteredAmt > 0 && !isOverpaying && projectedPct > currentPaidPct && (
+                      <div
+                        className="h-full bg-[#F59E0B] dark:bg-amber-400 transition-all"
+                        style={{ width: `${projectedPct - currentPaidPct}%` }}
+                      />
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between text-[10.5px] text-[#64748B] dark:text-slate-400 tabular-nums">
+                    <span>
+                      {existingInvPayments.length === 0
+                        ? 'No payments recorded yet'
+                        : `${existingInvPayments.length} payment${existingInvPayments.length > 1 ? 's' : ''} recorded (${currentPaidPct}%)`}
+                    </span>
+                    <span>
+                      Recording #{nextInstallmentNum}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Quick Advance Payment (50%) Checkbox for Unpaid Invoices */}
+              {paidSoFar === 0 && remainingBal > 0 && (
+                <label className="flex items-center justify-between gap-3 p-3 rounded-xl border border-[#FDE68A] dark:border-amber-500/35 bg-[#FFFBEB] dark:bg-amber-500/10 cursor-pointer select-none">
+                  <div className="flex items-center gap-2.5">
+                    <input
+                      type="checkbox"
+                      checked={isAdvance50Checked}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setIsAdvance50Checked(checked);
+                        setStageManuallyEdited(false);
+                        if (checked) {
+                          setPaymentAmount(String(halfOfTotal));
+                          setPaymentStagePreset('Advance Payment');
+                        } else {
+                          setPaymentAmount(String(remainingBal));
+                          setPaymentStagePreset('Full Payment');
+                        }
+                      }}
+                      className="h-4 w-4 rounded border-amber-400 text-[#D97706] focus:ring-[#D97706] cursor-pointer"
+                    />
+                    <div>
+                      <span className="font-bold text-[#92400E] dark:text-amber-300 block">
+                        Advance Payment (50%)
+                      </span>
+                      <span className="text-[11px] text-[#B45309] dark:text-amber-200/80">
+                        Check to record 50% advance ({formatCurrency(halfOfTotal)}) and keep remaining {formatCurrency(Math.max(0, invTotal - halfOfTotal))} due
+                      </span>
+                    </div>
+                  </div>
+                  <span className="font-mono font-bold text-xs text-[#92400E] dark:text-amber-300 tabular-nums shrink-0">
+                    {formatCurrency(halfOfTotal)}
+                  </span>
+                </label>
+              )}
+
+              {/* Payment Stage / Installment Label */}
               <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Payment Amount (₹ INR) *</label>
+                <label className="block font-semibold text-[#0F172A] dark:text-slate-100 mb-1.5">
+                  Payment Stage / Label
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {stageOptions.map((stage) => {
+                    const active = paymentStagePreset === stage;
+                    return (
+                      <button
+                        key={stage}
+                        type="button"
+                        onClick={() => {
+                          setPaymentStagePreset(stage);
+                          setStageManuallyEdited(true);
+                          if (stage === 'Advance Payment' && paidSoFar === 0 && enteredAmt >= remainingBal - 0.01) {
+                            setPaymentAmount(String(halfOfTotal));
+                            setIsAdvance50Checked(true);
+                          } else if (stage === 'Full Payment' || stage === 'Final Payment') {
+                            setPaymentAmount(String(remainingBal));
+                            setIsAdvance50Checked(false);
+                          }
+                        }}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#2563EB] dark:bg-blue-600 text-white border-[#2563EB] dark:border-blue-500 shadow-2xs'
+                            : 'bg-white dark:bg-slate-800 text-[#475569] dark:text-slate-300 border-[#CBD5E1] dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700'
+                        }`}
+                      >
+                        {stage}
+                      </button>
+                    );
+                  })}
+                </div>
+                {paymentStagePreset === 'Custom' && (
+                  <input
+                    type="text"
+                    placeholder={`e.g. Milestone ${nextInstallmentNum}, Design Sign-off, Installment ${nextInstallmentNum}`}
+                    value={customStageLabel}
+                    onChange={(e) => setCustomStageLabel(e.target.value)}
+                    className="mt-2 w-full px-3 py-2 bg-white dark:bg-[#0F172A] border border-[#E2E8F0] dark:border-[#334155] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none text-xs"
+                  />
+                )}
+              </div>
+
+              {/* Payment Amount + Quick Presets */}
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                  <label className="font-semibold text-[#0F172A] dark:text-slate-100">
+                    Payment Amount (₹ INR) *
+                  </label>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {paidSoFar === 0 ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => applyQuickAmount(quarterOfTotal, 'Advance Payment', false)}
+                          className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[10.5px] font-semibold text-[#334155] dark:text-slate-300 border border-[#E2E8F0] dark:border-slate-700 cursor-pointer"
+                        >
+                          25%
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => applyQuickAmount(thirtyPctOfTotal, 'Advance Payment', false)}
+                          className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[10.5px] font-semibold text-[#334155] dark:text-slate-300 border border-[#E2E8F0] dark:border-slate-700 cursor-pointer"
+                        >
+                          30%
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => applyQuickAmount(halfOfTotal, 'Advance Payment', true)}
+                          className="px-2 py-0.5 rounded bg-[#FFFBEB] dark:bg-amber-500/15 hover:bg-[#FEF3C7] dark:hover:bg-amber-500/25 text-[10.5px] font-semibold text-[#B45309] dark:text-amber-300 border border-[#FDE68A] dark:border-amber-500/35 cursor-pointer"
+                        >
+                          50% Advance
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => applyQuickAmount(remainingBal, 'Full Payment', false)}
+                          className="px-2 py-0.5 rounded bg-[#ECFDF5] dark:bg-emerald-500/15 hover:bg-[#D1FAE5] dark:hover:bg-emerald-500/25 text-[10.5px] font-semibold text-[#059669] dark:text-emerald-300 border border-[#A7F3D0] dark:border-emerald-500/35 cursor-pointer"
+                        >
+                          100% Full
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            applyQuickAmount(halfOfRemaining, `Payment ${nextInstallmentNum}`, false)
+                          }
+                          className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[10.5px] font-semibold text-[#334155] dark:text-slate-300 border border-[#E2E8F0] dark:border-slate-700 cursor-pointer"
+                        >
+                          50% of Due ({formatCurrency(halfOfRemaining)})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => applyQuickAmount(remainingBal, 'Final Payment', false)}
+                          className="px-2 py-0.5 rounded bg-[#ECFDF5] dark:bg-emerald-500/15 hover:bg-[#D1FAE5] dark:hover:bg-emerald-500/25 text-[10.5px] font-semibold text-[#059669] dark:text-emerald-300 border border-[#A7F3D0] dark:border-emerald-500/35 cursor-pointer"
+                        >
+                          Full Balance ({formatCurrency(remainingBal)})
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
                 <input
                   type="number"
+                  step="any"
+                  min="1"
                   required
                   value={paymentAmount}
-                  onChange={(e) => setPaymentAmount(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none font-bold text-sm"
+                  onChange={(e) => handleAmountInputChange(e.target.value)}
+                  className="w-full px-3 py-2 bg-white dark:bg-[#0F172A] border border-[#E2E8F0] dark:border-[#334155] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none font-bold text-sm tabular-nums"
                 />
-                <p className="text-[11px] text-[#64748B] mt-1">
-                  Enter partial or full amount. Balance due will update automatically.
-                </p>
+
+                {/* Live Post-Payment Status Outcome Preview */}
+                {enteredAmt > 0 && (
+                  <div
+                    className={`mt-2 px-3 py-2 rounded-lg border text-[11px] flex flex-wrap items-center justify-between gap-1.5 tabular-nums ${
+                      isOverpaying
+                        ? 'bg-[#FEF2F2] dark:bg-red-950/40 border-[#FECACA] dark:border-red-800/60 text-[#991B1B] dark:text-red-300'
+                        : willCompletePayment
+                        ? 'bg-[#ECFDF5] dark:bg-emerald-950/40 border-[#A7F3D0] dark:border-emerald-800/60 text-[#065F46] dark:text-emerald-300'
+                        : 'bg-[#FFFBEB] dark:bg-amber-950/35 border-[#FDE68A] dark:border-amber-700/50 text-[#92400E] dark:text-amber-300'
+                    }`}
+                  >
+                    {isOverpaying ? (
+                      <span className="font-semibold">
+                        Amount exceeds remaining balance ({formatCurrency(remainingBal)}). Please enter up to {formatCurrency(remainingBal)}.
+                      </span>
+                    ) : willCompletePayment ? (
+                      <>
+                        <span className="font-semibold flex items-center gap-1">
+                          <Check className="w-3.5 h-3.5" />
+                          Total Paid: {formatCurrency(projectedPaid)} (100%) · Remaining: ₹0
+                        </span>
+                        <span className="font-bold">Status → Paid Fully</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-semibold">
+                          Total Paid: {formatCurrency(projectedPaid)} ({projectedPct}%) · Remaining: {formatCurrency(projectedBal)}
+                        </span>
+                        <span className="font-bold">Status → Partially Paid</span>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">Payment Date *</label>
+                  <label className="block font-semibold text-[#0F172A] dark:text-slate-100 mb-1">Payment Date *</label>
                   <input
                     type="date"
                     required
                     value={paymentDate}
                     onChange={(e) => setPaymentDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                    className="w-full px-3 py-2 bg-white dark:bg-[#0F172A] border border-[#E2E8F0] dark:border-[#334155] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">Payment Method</label>
+                  <label className="block font-semibold text-[#0F172A] dark:text-slate-100 mb-1">Payment Method</label>
                   <select
                     value={paymentMethod}
                     onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                    className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                    className="w-full px-3 py-2 bg-white dark:bg-[#0F172A] border border-[#E2E8F0] dark:border-[#334155] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
                   >
                     <option value="upi">UPI (GPay / PhonePe / Paytm)</option>
                     <option value="bank_transfer">Bank Transfer (NEFT / IMPS)</option>
@@ -1380,7 +2086,30 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                 </div>
               </div>
 
-              {!targetInvoiceForPayment.serviceRenewed && clientRecurringServices.length > 0 && (
+              {(() => {
+                const invAttr = resolveInvoiceRevenueAttribution(livePaymentInvoice, services);
+                const payMonth = (paymentDate || '').slice(0, 7);
+                if (!invAttr.revenueDate || !payMonth || invAttr.revenueMonthKey === payMonth) return null;
+                const [y, m] = invAttr.revenueMonthKey.split('-').map(Number);
+                const monthLabel =
+                  y && m
+                    ? new Date(y, m - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' })
+                    : invAttr.revenueMonthKey;
+                return (
+                  <div className="px-3 py-2 rounded-lg bg-[#EFF6FF] dark:bg-blue-950/35 border border-[#BFDBFE] dark:border-blue-800/50 text-[11px] text-[#1E40AF] dark:text-blue-300 flex items-start gap-2">
+                    <CheckCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                    <span>
+                      Revenue will be counted in <strong>{monthLabel}</strong> (
+                      {invAttr.attributionSource === 'service_added'
+                        ? `service added on ${formatDate(invAttr.revenueDate)}`
+                        : `invoice dated ${formatDate(invAttr.revenueDate)}`}
+                      ), while keeping the actual payment receipt date as {formatDate(paymentDate)}.
+                    </span>
+                  </div>
+                );
+              })()}
+
+              {!livePaymentInvoice.serviceRenewed && clientRecurringServices.length > 0 && (
                 <div className="p-3 rounded-lg border border-[#BFDBFE] dark:border-blue-800/55 bg-[#EFF6FF]/60 dark:bg-blue-950/35 space-y-2">
                   <label className="block font-semibold text-[#0F172A] dark:text-slate-100">
                     Auto-Renew Linked Service Schedule
@@ -1388,7 +2117,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                   <select
                     value={selectedServiceIdToRenew}
                     onChange={(e) => setSelectedServiceIdToRenew(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none text-xs"
+                    className="w-full px-3 py-2 bg-white dark:bg-[#0F172A] border border-[#CBD5E1] dark:border-[#334155] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none text-xs"
                   >
                     <option value="">Select recurring service to advance...</option>
                     {clientRecurringServices.map((srv) => (
@@ -1414,34 +2143,119 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                 </div>
               )}
 
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Transaction Reference / UTR (Optional)</label>
-                <input
-                  type="text"
-                  placeholder="e.g. UPI Ref / Bank UTR Number"
-                  value={txnRef}
-                  onChange={(e) => setTxnRef(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-[#0F172A] dark:text-slate-100 mb-1">Transaction Reference / UTR (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. UPI Ref / Bank UTR Number"
+                    value={txnRef}
+                    onChange={(e) => setTxnRef(e.target.value)}
+                    className="w-full px-3 py-2 bg-white dark:bg-[#0F172A] border border-[#E2E8F0] dark:border-[#334155] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#0F172A] dark:text-slate-100 mb-1">Notes (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Received via GPay"
+                    value={paymentNotes}
+                    onChange={(e) => setPaymentNotes(e.target.value)}
+                    className="w-full px-3 py-2 bg-white dark:bg-[#0F172A] border border-[#E2E8F0] dark:border-[#334155] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Notes</label>
-                <textarea
-                  rows={2}
-                  placeholder="Payment notes"
-                  value={paymentNotes}
-                  onChange={(e) => setPaymentNotes(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
-                />
-              </div>
+              {/* Previously Recorded Installments History */}
+              {existingInvPayments.length > 0 && (
+                <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#334155] space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-[#0F172A] dark:text-slate-100 flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-[#2563EB] dark:text-blue-400" />
+                      Recorded Payments ({existingInvPayments.length})
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#059669] dark:text-emerald-400 tabular-nums">
+                      Total: {formatCurrency(paidSoFar)}
+                    </span>
+                  </div>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
+                    {existingInvPayments.map((p, idx) => {
+                      const stageName = getPaymentStageLabel(p, idx, existingInvPayments.length, livePaymentInvoice);
+                      const isConfirming = confirmDeletePaymentId === p.id;
+                      const isDeleting = deletingPaymentId === p.id;
+                      return (
+                        <div
+                          key={p.id}
+                          className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-[#0F172A]/75 border border-[#E2E8F0] dark:border-[#334155]"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-semibold text-[#0F172A] dark:text-slate-100">
+                                {stageName}
+                              </span>
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-[#475569] dark:text-slate-300 uppercase font-medium">
+                                {p.paymentMethod.replace('_', ' ')}
+                              </span>
+                            </div>
+                            <div className="text-[10.5px] text-[#64748B] dark:text-slate-400 tabular-nums">
+                              {formatDate(p.paymentDate)}
+                              {p.transactionReference ? ` · Ref: ${p.transactionReference}` : ''}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-bold text-[#059669] dark:text-emerald-400 tabular-nums">
+                              {formatCurrency(p.amount)}
+                            </span>
+                            {isConfirming ? (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={isDeleting}
+                                  onClick={() => void handleDeleteInstallmentPayment(p, livePaymentInvoice)}
+                                  className="px-2 py-1 rounded bg-[#DC2626] text-white text-[10px] font-semibold hover:bg-[#B91C1C] cursor-pointer disabled:opacity-50"
+                                >
+                                  {isDeleting ? '...' : 'Remove'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isDeleting}
+                                  onClick={() => setConfirmDeletePaymentId(null)}
+                                  className="px-1.5 py-1 rounded bg-slate-200 dark:bg-slate-700 text-[#334155] dark:text-slate-200 text-[10px] font-semibold cursor-pointer"
+                                >
+                                  No
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeletePaymentId(p.id)}
+                                title="Remove this payment entry"
+                                className="p-1 text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-red-400 rounded cursor-pointer transition-colors"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
-              <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
+              <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
                 <Button type="button" variant="secondary" onClick={handleClosePayment}>
                   Cancel
                 </Button>
-                <Button type="submit" variant="primary" loading={submitting}>
-                  Confirm & Record Payment
+                <Button
+                  type="submit"
+                  variant="primary"
+                  loading={submitting}
+                  disabled={isOverpaying || enteredAmt <= 0}
+                >
+                  {willCompletePayment
+                    ? `Record ${paymentStagePreset === 'Custom' ? customStageLabel.trim() || 'Final Payment' : paymentStagePreset} & Mark Paid`
+                    : `Record ${paymentStagePreset === 'Custom' ? customStageLabel.trim() || `Payment ${nextInstallmentNum}` : paymentStagePreset}`}
                 </Button>
               </div>
             </form>
@@ -1450,21 +2264,27 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
       })()}
 
       {selectedInvoice && (() => {
-        const previewClient = clients.find((c) => c.id === selectedInvoice.clientId);
-        const resolvedAddress = formatClientAddress(selectedInvoice.clientAddress || previewClient?.billingAddress);
+        const livePreviewInv =
+          invoices.find((i) => i.id === selectedInvoice.id) || selectedInvoice;
+        const previewClient = clients.find((c) => c.id === livePreviewInv.clientId);
+        const previewPayments = getInvoicePayments(livePreviewInv);
+        const resolvedAddress = formatClientAddress(livePreviewInv.clientAddress || previewClient?.billingAddress);
         const formattedCompanyAddress = formatCompanyAddress(companySettings.address);
-        const resolvedEmail = selectedInvoice.clientEmail || previewClient?.email;
+        const resolvedEmail = livePreviewInv.clientEmail || previewClient?.email;
         const previewTerms = resolveInvoiceTermsLines(
-          selectedInvoice.terms,
+          livePreviewInv.terms,
           companySettings.invoiceTerms,
-          selectedInvoice.termsCustomized
+          livePreviewInv.termsCustomized
         );
 
         return (
           <Modal
             isOpen={isPreviewOpen}
-            onClose={() => setIsPreviewOpen(false)}
-            title={`Invoice Preview: ${selectedInvoice.invoiceNumber}`}
+            onClose={() => {
+              setIsPreviewOpen(false);
+              setConfirmDeletePaymentId(null);
+            }}
+            title={`Invoice Preview: ${livePreviewInv.invoiceNumber}`}
             maxWidth="2xl"
           >
             <div className="bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-xl overflow-hidden text-xs">
@@ -1498,12 +2318,12 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
                   <div className="text-left sm:text-right">
                     <p className="text-2xl font-extrabold text-[#111111] dark:text-white tracking-tight">INVOICE</p>
-                    <p className="text-xs font-bold text-[#F59315] mt-0.5 tabular-nums">#{selectedInvoice.invoiceNumber}</p>
-                    <p className="text-[11px] text-[#475569] dark:text-slate-400 font-medium mt-1.5 tabular-nums">Date: <span className="text-[#111111] dark:text-slate-100 font-semibold">{formatDate(selectedInvoice.issueDate)}</span></p>
-                    <p className="text-[11px] text-[#475569] dark:text-slate-400 font-medium tabular-nums">Due: <span className="text-[#111111] dark:text-slate-100 font-semibold">{formatDate(selectedInvoice.dueDate)}</span></p>
+                    <p className="text-xs font-bold text-[#F59315] mt-0.5 tabular-nums">#{livePreviewInv.invoiceNumber}</p>
+                    <p className="text-[11px] text-[#475569] dark:text-slate-400 font-medium mt-1.5 tabular-nums">Date: <span className="text-[#111111] dark:text-slate-100 font-semibold">{formatDate(livePreviewInv.issueDate)}</span></p>
+                    <p className="text-[11px] text-[#475569] dark:text-slate-400 font-medium tabular-nums">Due: <span className="text-[#111111] dark:text-slate-100 font-semibold">{formatDate(livePreviewInv.dueDate)}</span></p>
                     <div className="mt-2">
-                      <Badge variant={selectedInvoice.status === 'paid' ? 'success' : selectedInvoice.status === 'overdue' ? 'danger' : 'warning'} size="sm">
-                        {selectedInvoice.status === 'sent' ? 'DUE' : selectedInvoice.status.toUpperCase().replace('_', ' ')}
+                      <Badge variant={livePreviewInv.status === 'paid' ? 'success' : livePreviewInv.status === 'overdue' ? 'danger' : 'warning'} size="sm">
+                        {livePreviewInv.status === 'sent' ? 'DUE' : livePreviewInv.status.toUpperCase().replace('_', ' ')}
                       </Badge>
                     </div>
                   </div>
@@ -1511,7 +2331,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
                 <div className="max-w-sm">
                   <p className="font-bold text-[#F59315] uppercase tracking-wider text-[10px] mb-1">Bill To</p>
-                  <p className="font-bold text-[#111111] dark:text-white text-sm">{selectedInvoice.clientName}</p>
+                  <p className="font-bold text-[#111111] dark:text-white text-sm">{livePreviewInv.clientName}</p>
                   {resolvedAddress ? (
                     <p className="text-[#334155] dark:text-slate-300 font-medium text-[11.5px] leading-relaxed whitespace-pre-line mt-1">{resolvedAddress}</p>
                   ) : (
@@ -1536,7 +2356,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#334155]">
-                      {selectedInvoice.items?.map((item, idx) => (
+                      {livePreviewInv.items?.map((item, idx) => (
                         <tr key={idx}>
                           <td className="p-2.5 text-[#111111] dark:text-slate-100 font-semibold">{item.description}</td>
                           <td className="p-2.5 text-center text-[#334155] dark:text-slate-300 font-medium tabular-nums">{item.quantity}</td>
@@ -1549,35 +2369,104 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                 </div>
 
                 <div className="flex justify-end">
-                  <div className="w-full sm:w-64 space-y-1.5 text-right">
+                  <div className="w-full sm:w-72 space-y-1.5 text-right">
                     <div className="flex justify-between text-[#475569] dark:text-slate-400 font-medium px-2">
                       <span>Subtotal</span>
-                      <span className="tabular-nums font-semibold text-[#111111] dark:text-slate-100">₹{selectedInvoice.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                      <span className="tabular-nums font-semibold text-[#111111] dark:text-slate-100">₹{livePreviewInv.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                     </div>
-                    {selectedInvoice.discount > 0 && (
+                    {livePreviewInv.discount > 0 && (
                       <div className="flex justify-between text-[#059669] dark:text-emerald-400 px-2">
                         <span>Discount</span>
-                        <span className="tabular-nums font-semibold">-₹{selectedInvoice.discount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                        <span className="tabular-nums font-semibold">-₹{livePreviewInv.discount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                       </div>
                     )}
                     <div className="flex justify-between text-sm font-bold text-[#111111] dark:text-amber-200 px-3 py-2 bg-[#FFF7ED] dark:bg-amber-500/15 border border-[#FED7AA] dark:border-amber-500/35 border-l-4 border-l-[#F59315] rounded-md">
                       <span>Grand Total</span>
-                      <span className="tabular-nums">₹{selectedInvoice.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                      <span className="tabular-nums">₹{livePreviewInv.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                     </div>
-                    {selectedInvoice.amountPaid > 0 && (
+                    {livePreviewInv.amountPaid > 0 && (
                       <div className="flex justify-between text-xs text-[#047857] dark:text-emerald-400 px-2">
-                        <span className="font-semibold">Amount Paid</span>
-                        <span className="tabular-nums font-bold">₹{selectedInvoice.amountPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                        <span className="font-semibold">{previewPayments.length > 1 ? 'Total Paid' : 'Amount Paid'}</span>
+                        <span className="tabular-nums font-bold">₹{livePreviewInv.amountPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                       </div>
                     )}
-                    {selectedInvoice.balanceDue > 0 && (
+                    {livePreviewInv.balanceDue > 0 && (
                       <div className="flex justify-between text-xs font-bold text-[#DC2626] dark:text-red-400 px-2">
                         <span>Balance Due</span>
-                        <span className="tabular-nums">₹{selectedInvoice.balanceDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                        <span className="tabular-nums">₹{livePreviewInv.balanceDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                       </div>
                     )}
                   </div>
                 </div>
+
+                {/* Payment History / Installments Breakdown */}
+                {previewPayments.length > 0 && (
+                  <div className="p-3.5 rounded-lg bg-[#ECFDF5]/40 dark:bg-emerald-950/20 border border-[#A7F3D0] dark:border-emerald-800/45 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#047857] dark:text-emerald-400 flex items-center gap-1.5">
+                        <Layers className="w-3.5 h-3.5" />
+                        Payment Installments History ({previewPayments.length})
+                      </span>
+                      <span className="text-[11px] font-bold text-[#047857] dark:text-emerald-300 tabular-nums">
+                        {livePreviewInv.total > 0
+                          ? `${Math.min(100, Math.round(((livePreviewInv.amountPaid || 0) / livePreviewInv.total) * 100))}% Paid`
+                          : ''}
+                      </span>
+                    </div>
+                    <div className="divide-y divide-[#D1FAE5] dark:divide-emerald-800/40">
+                      {previewPayments.map((p, idx) => {
+                        const label = getPaymentStageLabel(p, idx, previewPayments.length, livePreviewInv);
+                        const isConfirming = confirmDeletePaymentId === p.id;
+                        const isDeleting = deletingPaymentId === p.id;
+                        return (
+                          <div key={p.id} className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-2 text-[11.5px]">
+                            <div className="min-w-0">
+                              <span className="font-bold text-[#0F172A] dark:text-slate-100">{label}</span>
+                              <span className="text-[#475569] dark:text-slate-400 ml-2 tabular-nums">
+                                {formatDate(p.paymentDate)} · {p.paymentMethod.toUpperCase().replace('_', ' ')}
+                                {p.transactionReference ? ` · Ref: ${p.transactionReference}` : ''}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="font-bold text-[#047857] dark:text-emerald-400 tabular-nums">
+                                {formatCurrency(p.amount)}
+                              </span>
+                              {isConfirming ? (
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={isDeleting}
+                                    onClick={() => void handleDeleteInstallmentPayment(p, livePreviewInv)}
+                                    className="px-2 py-0.5 rounded bg-[#DC2626] text-white text-[10px] font-semibold hover:bg-[#B91C1C] cursor-pointer disabled:opacity-50"
+                                  >
+                                    {isDeleting ? '...' : 'Remove'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isDeleting}
+                                    onClick={() => setConfirmDeletePaymentId(null)}
+                                    className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-[#334155] dark:text-slate-200 text-[10px] font-semibold cursor-pointer"
+                                  >
+                                    No
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeletePaymentId(p.id)}
+                                  title="Undo / remove this installment payment"
+                                  className="p-1 text-[#64748B] hover:text-[#DC2626] dark:hover:text-red-400 rounded cursor-pointer transition-colors"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {/* Bank Details & Authorized Signatory */}
                 <div className="p-4 bg-slate-50 dark:bg-[#0F172A]/75 border border-[#E2E8F0] dark:border-[#334155] rounded-lg flex flex-col sm:flex-row justify-between gap-4">
@@ -1618,11 +2507,28 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                 )}
 
                 <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#334155] flex flex-col sm:flex-row sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
+                  {livePreviewInv.status !== 'paid' && livePreviewInv.status !== 'cancelled' && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      icon={<CreditCard className="w-3.5 h-3.5" />}
+                      onClick={() => {
+                        setIsPreviewOpen(false);
+                        handleOpenRecordPayment(livePreviewInv);
+                      }}
+                      className="border-[#FDE68A] dark:border-amber-500/35 bg-[#FFFBEB] dark:bg-amber-500/15 text-[#B45309] dark:text-amber-300 hover:bg-[#FEF3C7] dark:hover:bg-amber-500/25 sm:mr-auto"
+                    >
+                      {previewPayments.length === 0
+                        ? 'Record Advance / Payment'
+                        : `Record Payment ${previewPayments.length + 1}`}
+                    </Button>
+                  )}
+
                   <Button
                     variant="outline"
                     size="sm"
                     icon={<WhatsAppIcon className="w-3.5 h-3.5" />}
-                    onClick={() => handleDirectWhatsApp(selectedInvoice)}
+                    onClick={() => handleDirectWhatsApp(livePreviewInv)}
                     className="border-[#A7F3D0] dark:border-emerald-500/35 bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#065F46] dark:text-emerald-300 hover:bg-[#D1FAE5] dark:hover:bg-emerald-500/25"
                     title="Send invoice via WhatsApp directly"
                   >
@@ -1633,7 +2539,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                     variant="outline"
                     size="sm"
                     icon={<GmailIcon className="w-3.5 h-3.5" />}
-                    onClick={() => handleDirectGmail(selectedInvoice)}
+                    onClick={() => handleDirectGmail(livePreviewInv)}
                     className="border-[#FECACA] dark:border-slate-700 bg-[#FEF2F2] dark:bg-slate-800/90 text-[#991B1B] dark:text-slate-200 hover:bg-[#FEE2E2] dark:hover:bg-slate-700"
                     title="Send invoice via Gmail directly"
                   >
@@ -1644,7 +2550,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                     variant="primary"
                     size="sm"
                     icon={<Download className="w-3.5 h-3.5" />}
-                    onClick={() => void downloadInvoicePDF(selectedInvoice, companySettings, previewClient)}
+                    onClick={() => void downloadInvoicePDF(livePreviewInv, companySettings, previewClient)}
                   >
                     Download A4 PDF
                   </Button>

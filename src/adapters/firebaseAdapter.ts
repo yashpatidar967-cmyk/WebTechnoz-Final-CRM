@@ -348,8 +348,11 @@ export class FirebaseAdapter implements ICRMRepository {
   async recordPayment(payment: Omit<Payment, 'id' | 'createdAt'>): Promise<Payment> {
     const id = `pay_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const now = new Date().toISOString();
+    const round2 = (v: number) => Math.round((Number(v) || 0) * 100) / 100;
+    const normalizedAmount = round2(payment.amount);
     const newPayment: Payment = {
       ...payment,
+      amount: normalizedAmount,
       id,
       createdAt: now,
     };
@@ -359,13 +362,27 @@ export class FirebaseAdapter implements ICRMRepository {
         const invSnap = await tx.get(invRef);
         if (!invSnap.exists()) throw new Error('Invoice not found');
         const inv = invSnap.data() as Invoice;
-        const currentPaid = inv.amountPaid || 0;
-        // If invoice was already created with status paid for this exact amount, avoid doubling
-        const newPaid = (currentPaid >= inv.total && currentPaid === payment.amount)
-          ? payment.amount
-          : Math.min(inv.total, currentPaid + payment.amount);
-        const newBal = Math.max(0, inv.total - newPaid);
-        const newStatus = newBal === 0 ? 'paid' : 'partially_paid';
+        const invTotal = round2(inv.total || 0);
+        const currentPaid = round2(inv.amountPaid || 0);
+        let newPaid: number;
+        if (payment.type === 'refund') {
+          newPaid = Math.max(0, round2(currentPaid - normalizedAmount));
+        } else if (currentPaid >= invTotal && Math.abs(currentPaid - normalizedAmount) < 0.01) {
+          // If invoice was already created with status paid for this exact amount, avoid doubling
+          newPaid = invTotal;
+        } else {
+          newPaid = Math.min(invTotal, round2(currentPaid + normalizedAmount));
+        }
+        const rawBal = round2(invTotal - newPaid);
+        const newBal = rawBal <= 0.01 ? 0 : rawBal;
+        const newStatus: Invoice['status'] =
+          newBal === 0 && invTotal > 0
+            ? 'paid'
+            : newPaid > 0
+            ? 'partially_paid'
+            : inv.status === 'cancelled'
+            ? 'cancelled'
+            : 'due';
 
         tx.set(doc(db, 'payments', id), cleanFirestoreData(newPayment));
         tx.update(invRef, {
@@ -376,11 +393,12 @@ export class FirebaseAdapter implements ICRMRepository {
         });
       });
 
+      const stagePrefix = payment.installmentLabel ? `${payment.installmentLabel}` : (payment.type === 'refund' ? 'Refund' : 'Payment');
       await this.logActivity({
         clientId: payment.clientId,
         clientName: payment.clientName,
-        actionType: 'payment_recorded',
-        description: `Payment of ₹${payment.amount} recorded for Invoice ${payment.invoiceNumber}.`,
+        actionType: payment.type === 'refund' ? 'refund_recorded' : 'payment_recorded',
+        description: `${stagePrefix} of ₹${normalizedAmount.toLocaleString('en-IN')} recorded for Invoice ${payment.invoiceNumber}.`,
       });
       return newPayment;
     } catch (error) {

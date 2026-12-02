@@ -145,6 +145,8 @@ export interface Payment {
   paymentDate: string; // YYYY-MM-DD
   paymentMethod: PaymentMethod;
   transactionReference?: string;
+  installmentLabel?: string; // e.g. "Advance Payment", "Payment 2", "Payment 3", "Final Payment"
+  installmentNumber?: number; // 1, 2, 3...
   notes?: string;
   type: PaymentType;
   createdAt: string;
