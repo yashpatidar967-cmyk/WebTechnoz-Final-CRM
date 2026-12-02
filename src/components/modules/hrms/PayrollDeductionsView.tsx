@@ -14,8 +14,14 @@ import {
 import { CompanySettings } from '../../../types';
 import { hrmsRepo, getKolkataDateString } from '../../../modules/hrms/storage/hrmsRepository';
 import { calculateEmployeePayroll } from '../../../modules/hrms/services/payrollEngine';
+import {
+  getEmployeeStatusForMonth,
+  isEmployeeActiveForMonth,
+  formatMonthYearLong,
+} from '../../../modules/hrms/utils/employeeStatus';
 import { formatINR } from '../../../modules/hrms/utils/numberToWords';
 import { PayslipModal } from './PayslipModal';
+import { MonthlyEmployeeStatusModal } from './MonthlyEmployeeStatusModal';
 import {
   IndianRupee,
   Calendar,
@@ -91,23 +97,35 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
   const [isGeneratingBulk, setIsGeneratingBulk] = useState(false);
   const [isGeneratingBooklet, setIsGeneratingBooklet] = useState(false);
 
+  // Monthly Status Modal
+  const [isMonthlyStatusModalOpen, setIsMonthlyStatusModalOpen] = useState(false);
+
   // Search in History
   const [historySearch, setHistorySearch] = useState('');
 
-  // Active employees
+  // Active employees strictly for selectedMonthYear (excludes Resigned/Inactive for that month)
   const activeEmployees = useMemo(() => {
-    return employees.filter((e) => e.employmentStatus === 'Active');
-  }, [employees]);
+    return employees.filter((e) => isEmployeeActiveForMonth(e, selectedMonthYear));
+  }, [employees, selectedMonthYear]);
+
+  const inactiveEmployeesForMonth = useMemo(() => {
+    return employees.filter((e) => !isEmployeeActiveForMonth(e, selectedMonthYear));
+  }, [employees, selectedMonthYear]);
 
   const loadData = async () => {
     setLoading(true);
-    const [entries, deductions, slips, attendanceRecords, overtimeRecords] = await Promise.all([
+    const activeIds = new Set(activeEmployees.map((e) => e.id));
+    const [rawEntries, rawDeductions, slips, attendanceRecords, overtimeRecords] = await Promise.all([
       hrmsRepo.getPayrollEntries(selectedMonthYear),
       hrmsRepo.getSalaryDeductions(selectedMonthYear),
       hrmsRepo.getSalarySlips(selectedMonthYear),
       hrmsRepo.getAttendanceByMonth(selectedMonthYear),
       hrmsRepo.getOvertimeRecords(selectedMonthYear),
     ]);
+
+    // Strictly exclude employees who are Resigned/Inactive in selectedMonthYear
+    const entries = rawEntries.filter((e) => activeIds.has(e.employeeId));
+    const deductions = rawDeductions.filter((d) => activeIds.has(d.employeeId));
 
     if (entries.length === 0 && activeEmployees.length > 0) {
       // Auto-compile preview on initial view based on attendance, absent, overtime, and half-day records
@@ -127,7 +145,26 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
       }
       setPayrollEntries(compiled);
     } else {
-      setPayrollEntries(entries);
+      // Ensure any active employee missing from saved entries also gets a preview row
+      const existingIds = new Set(entries.map((e) => e.employeeId));
+      const missingPreviews: PayrollEntry[] = [];
+      for (const emp of activeEmployees) {
+        if (!existingIds.has(emp.id)) {
+          missingPreviews.push(
+            calculateEmployeePayroll(
+              emp,
+              selectedMonthYear,
+              attendanceRecords,
+              overtimeRecords,
+              policy,
+              [],
+              [],
+              deductions
+            )
+          );
+        }
+      }
+      setPayrollEntries([...entries, ...missingPreviews]);
     }
 
     setSalaryDeductions(deductions);
@@ -137,7 +174,7 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
 
   useEffect(() => {
     loadData();
-  }, [selectedMonthYear]);
+  }, [selectedMonthYear, employees, policy]);
 
   // Check if any saved payroll is outdated
   const hasOutdatedEntries = useMemo(() => {
@@ -761,6 +798,18 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
             <Button
               variant="outline"
               size="sm"
+              icon={<Users className="w-3.5 h-3.5" />}
+              onClick={() => setIsMonthlyStatusModalOpen(true)}
+              title="Mark employees Active, Inactive, or Resigned for this month"
+            >
+              {inactiveEmployeesForMonth.length > 0
+                ? `Monthly Status (${inactiveEmployeesForMonth.length} off)`
+                : 'Monthly Status'}
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
               icon={<Plus className="w-3.5 h-3.5" />}
               onClick={() => {
                 setDeductionEmpId(activeEmployees[0]?.id || '');
@@ -792,6 +841,27 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
             </Button>
           </div>
         </div>
+
+        {/* Excluded Employees Banner for Selected Month */}
+        {activeTab === 'payroll' && inactiveEmployeesForMonth.length > 0 && (
+          <div className="px-4 py-2.5 bg-slate-50 dark:bg-[#111827] border-b border-[#E2E8F0] dark:border-[#334155] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div className="text-slate-600 dark:text-slate-300">
+              <span className="font-semibold text-slate-800 dark:text-white">
+                Excluded from {formatMonthYearLong(selectedMonthYear)} payroll & deductions:{' '}
+              </span>
+              {inactiveEmployeesForMonth
+                .map((e) => `${e.fullName} (${getEmployeeStatusForMonth(e, selectedMonthYear)})`)
+                .join(', ')}
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsMonthlyStatusModalOpen(true)}
+              className="text-blue-600 dark:text-blue-400 font-semibold hover:underline cursor-pointer self-start sm:self-auto shrink-0"
+            >
+              Change Monthly Status
+            </button>
+          </div>
+        )}
 
         {/* Tab 1: Monthly Payroll Processing */}
         {activeTab === 'payroll' && (
@@ -1691,6 +1761,20 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
           }}
         />
       )}
+
+      {/* Monthly Employee Status Modal */}
+      <MonthlyEmployeeStatusModal
+        isOpen={isMonthlyStatusModalOpen}
+        onClose={() => setIsMonthlyStatusModalOpen(false)}
+        monthYear={selectedMonthYear}
+        employees={employees}
+        onUpdated={async (msg) => {
+          onRefresh();
+          await loadData();
+          setStatusMessage(msg);
+          setTimeout(() => setStatusMessage(null), 4000);
+        }}
+      />
     </div>
   );
 };

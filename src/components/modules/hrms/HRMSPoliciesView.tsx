@@ -51,7 +51,8 @@ export const HRMSPoliciesView: React.FC<HRMSPoliciesViewProps> = ({
     const current = new Set(formData.weeklyOffDays || [0]);
     if (current.has(dayVal)) {
       if (current.size === 1) {
-        alert('At least one weekly off day is required by employment regulations.');
+        setStatusMessage('At least one weekly off day is required.');
+        setTimeout(() => setStatusMessage(null), 3500);
         return;
       }
       current.delete(dayVal);
@@ -66,22 +67,19 @@ export const HRMSPoliciesView: React.FC<HRMSPoliciesViewProps> = ({
     setSaving(true);
     await hrmsRepo.savePolicy(formData);
     setSaving(false);
-    setStatusMessage('HR Policies updated successfully and synced with attendance & payroll engines.');
+    setStatusMessage('HR Policies updated successfully and synced with Cloud Firestore.');
     setTimeout(() => setStatusMessage(null), 4000);
     onRefresh();
   };
 
-  const handleResetData = async () => {
-    if (
-      window.confirm(
-        'Reset HRMS dataset back to the initial 10 fictional employees with clean attendance, leaves, and overtime records?'
-      )
-    ) {
-      await hrmsRepo.resetHRMSDemoData();
-      setStatusMessage('HRMS data reset to initial 10-employee demo state.');
-      setTimeout(() => setStatusMessage(null), 4000);
-      onRefresh();
-    }
+  const handleResetDefaultPolicy = async () => {
+    setSaving(true);
+    const resetPol = await hrmsRepo.resetPolicyToDefault();
+    setFormData({ ...resetPol });
+    setSaving(false);
+    setStatusMessage('HR policy parameters restored to default settings (staff records unchanged).');
+    setTimeout(() => setStatusMessage(null), 4000);
+    onRefresh();
   };
 
   return (
@@ -135,10 +133,11 @@ export const HRMSPoliciesView: React.FC<HRMSPoliciesViewProps> = ({
           variant="outline"
           size="sm"
           className="w-full md:w-auto shrink-0"
-          icon={<RotateCcw className="w-3.5 h-3.5 text-rose-500" />}
-          onClick={handleResetData}
+          icon={<RotateCcw className="w-3.5 h-3.5 text-slate-500" />}
+          onClick={handleResetDefaultPolicy}
+          disabled={saving}
         >
-          Reset Demo HR Data
+          Reset Default Policy
         </Button>
       </div>
 

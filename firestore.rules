@@ -269,5 +269,363 @@ service cloud.firestore {
       allow create, update: if isValidFunnelPackage(incoming(), packageId);
       allow delete: if isValidId(packageId);
     }
+
+    // =========================================================================
+    // HRMS & STAFF COLLECTIONS (Schema-Validated Cloud Firestore Persistence)
+    // =========================================================================
+    function isValidMonthYear(val) {
+      return val is string && val.size() == 7 && val.matches('^[0-9]{4}-[0-9]{2}$');
+    }
+
+    function isValidHRMSEmployee(data, employeeId) {
+      return data.keys().hasAll([
+          'id', 'fullName', 'email', 'phone', 'department', 'designation',
+          'dateOfJoining', 'employmentType', 'employmentStatus',
+          'monthlyBaseSalary', 'salaryEffectiveDate', 'standardWorkingDays',
+          'standardDailyHours', 'overtimeEligible', 'overtimeMultiplier',
+          'paidLeaveEntitlement', 'bankDetails', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'fullName', 'email', 'phone', 'department', 'designation',
+          'dateOfJoining', 'relievingDate', 'statusEffectiveMonth', 'monthlyStatuses',
+          'employmentType', 'employmentStatus', 'monthlyBaseSalary',
+          'salaryEffectiveDate', 'standardWorkingDays', 'standardDailyHours',
+          'weeklyOffDays', 'overtimeEligible', 'overtimeMultiplier',
+          'paidLeaveEntitlement', 'bankDetails', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(employeeId) &&
+        data.id == employeeId &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 150 &&
+        data.email is string && data.email.size() <= 200 &&
+        data.phone is string && data.phone.size() <= 50 &&
+        data.department is string && data.department.size() <= 120 &&
+        data.designation is string && data.designation.size() <= 120 &&
+        isValidDateString(data.dateOfJoining) &&
+        (!('relievingDate' in data) || data.relievingDate == '' || isValidDateString(data.relievingDate)) &&
+        (!('statusEffectiveMonth' in data) || data.statusEffectiveMonth == '' || isValidMonthYear(data.statusEffectiveMonth)) &&
+        (!('monthlyStatuses' in data) || data.monthlyStatuses is map) &&
+        data.employmentType in ['Full-time', 'Part-time', 'Contract'] &&
+        data.employmentStatus in ['Active', 'Inactive', 'Resigned'] &&
+        data.monthlyBaseSalary is number && data.monthlyBaseSalary >= 0 && data.monthlyBaseSalary <= 100000000 &&
+        isValidDateString(data.salaryEffectiveDate) &&
+        data.standardWorkingDays is number && data.standardWorkingDays >= 1 && data.standardWorkingDays <= 31 &&
+        data.standardDailyHours is number && data.standardDailyHours >= 1 && data.standardDailyHours <= 24 &&
+        (!('weeklyOffDays' in data) || (data.weeklyOffDays is list && data.weeklyOffDays.size() <= 7)) &&
+        data.overtimeEligible is bool &&
+        data.overtimeMultiplier is number && data.overtimeMultiplier >= 0 && data.overtimeMultiplier <= 10 &&
+        data.paidLeaveEntitlement is number && data.paidLeaveEntitlement >= 0 && data.paidLeaveEntitlement <= 365 &&
+        data.bankDetails is map &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000)) &&
+        isValidIsoTimestamp(data.createdAt) &&
+        isValidIsoTimestamp(data.updatedAt);
+    }
+
+    function isValidHRMSAttendance(data, attendanceId) {
+      return data.keys().hasAll(['id', 'employeeId', 'date', 'status', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'employeeId', 'date', 'status', 'checkInTime', 'checkOutTime',
+          'workedHours', 'overtimeHours', 'deductedHours', 'notes',
+          'correctionReason', 'auditHistory', 'updatedAt'
+        ]) &&
+        isValidId(attendanceId) &&
+        data.id == attendanceId &&
+        isValidId(data.employeeId) &&
+        isValidDateString(data.date) &&
+        data.status in ['P', 'A', 'HD', 'OT', 'PL', 'UL', 'WO', 'PH', 'WFH', 'OD'] &&
+        (!('checkInTime' in data) || (data.checkInTime is string && data.checkInTime.size() <= 20)) &&
+        (!('checkOutTime' in data) || (data.checkOutTime is string && data.checkOutTime.size() <= 20)) &&
+        (!('workedHours' in data) || (data.workedHours is number && data.workedHours >= 0 && data.workedHours <= 24)) &&
+        (!('overtimeHours' in data) || (data.overtimeHours is number && data.overtimeHours >= 0 && data.overtimeHours <= 24)) &&
+        (!('deductedHours' in data) || (data.deductedHours is number && data.deductedHours >= 0 && data.deductedHours <= 24)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+        (!('correctionReason' in data) || (data.correctionReason is string && data.correctionReason.size() <= 1000)) &&
+        (!('auditHistory' in data) || (data.auditHistory is list && data.auditHistory.size() <= 100)) &&
+        isValidIsoTimestamp(data.updatedAt);
+    }
+
+    function isValidHRMSLeave(data, leaveId) {
+      return data.keys().hasAll([
+          'id', 'employeeId', 'leaveType', 'startDate', 'endDate',
+          'isHalfDay', 'chargeableDays', 'reason', 'recordedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'employeeId', 'employeeName', 'leaveType', 'startDate', 'endDate',
+          'isHalfDay', 'chargeableDays', 'reason', 'recordedAt', 'recordedBy', 'remarks'
+        ]) &&
+        isValidId(leaveId) &&
+        data.id == leaveId &&
+        isValidId(data.employeeId) &&
+        (!('employeeName' in data) || (data.employeeName is string && data.employeeName.size() <= 150)) &&
+        data.leaveType in ['Paid Leave', 'Sick/Casual Leave', 'Unpaid Leave'] &&
+        isValidDateString(data.startDate) &&
+        isValidDateString(data.endDate) &&
+        data.isHalfDay is bool &&
+        data.chargeableDays is number && data.chargeableDays >= 0 && data.chargeableDays <= 366 &&
+        data.reason is string && data.reason.size() <= 1000 &&
+        isValidIsoTimestamp(data.recordedAt) &&
+        (!('recordedBy' in data) || (data.recordedBy is string && data.recordedBy.size() <= 150)) &&
+        (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 1000));
+    }
+
+    function isValidHRMSLeaveBalance(data, balanceId) {
+      return data.keys().hasAll([
+          'id', 'employeeId', 'year', 'openingBalance', 'accrued',
+          'used', 'manualAdjustment', 'expired', 'closingBalance'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'employeeId', 'year', 'openingBalance', 'accrued',
+          'used', 'manualAdjustment', 'expired', 'closingBalance'
+        ]) &&
+        isValidId(balanceId) &&
+        data.id == balanceId &&
+        isValidId(data.employeeId) &&
+        data.year is number && data.year >= 2000 && data.year <= 2100 &&
+        data.openingBalance is number &&
+        data.accrued is number &&
+        data.used is number &&
+        data.manualAdjustment is number &&
+        data.expired is number &&
+        data.closingBalance is number;
+    }
+
+    function isValidHRMSLeaveLedger(data, entryId) {
+      return data.keys().hasAll([
+          'id', 'employeeId', 'date', 'type', 'days', 'description', 'balanceAfter', 'timestamp'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'employeeId', 'date', 'type', 'days', 'referenceId', 'description', 'balanceAfter', 'timestamp'
+        ]) &&
+        isValidId(entryId) &&
+        data.id == entryId &&
+        isValidId(data.employeeId) &&
+        isValidDateString(data.date) &&
+        data.type in ['credit', 'debit', 'adjustment', 'cancellation_credit'] &&
+        data.days is number && data.days >= -366 && data.days <= 366 &&
+        (!('referenceId' in data) || (data.referenceId is string && data.referenceId.size() <= 128)) &&
+        data.description is string && data.description.size() <= 500 &&
+        data.balanceAfter is number &&
+        isValidIsoTimestamp(data.timestamp);
+    }
+
+    function isValidHRMSHoliday(data, holidayId) {
+      return data.keys().hasAll(['id', 'name', 'date', 'type', 'paid', 'recurring']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'date', 'type', 'paid', 'recurring',
+          'description', 'applicableLocation', 'enabled', 'applicableEmployeeIds'
+        ]) &&
+        isValidId(holidayId) &&
+        data.id == holidayId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
+        isValidDateString(data.date) &&
+        data.type in ['National', 'Festival', 'Company', 'Restricted'] &&
+        data.paid is bool &&
+        data.recurring is bool &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
+        (!('applicableLocation' in data) || (data.applicableLocation is string && data.applicableLocation.size() <= 150)) &&
+        (!('enabled' in data) || data.enabled is bool) &&
+        (!('applicableEmployeeIds' in data) || (data.applicableEmployeeIds is list && data.applicableEmployeeIds.size() <= 500));
+    }
+
+    function isValidHRMSOvertime(data, overtimeId) {
+      return data.keys().hasAll([
+          'id', 'employeeId', 'date', 'totalHours', 'multiplier',
+          'reason', 'compensationType', 'calculatedPay', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'employeeId', 'employeeName', 'date', 'startTime', 'endTime',
+          'breakDurationMinutes', 'totalHours', 'multiplier', 'reason',
+          'compensationType', 'calculatedPay', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(overtimeId) &&
+        data.id == overtimeId &&
+        isValidId(data.employeeId) &&
+        (!('employeeName' in data) || (data.employeeName is string && data.employeeName.size() <= 150)) &&
+        isValidDateString(data.date) &&
+        (!('startTime' in data) || (data.startTime is string && data.startTime.size() <= 20)) &&
+        (!('endTime' in data) || (data.endTime is string && data.endTime.size() <= 20)) &&
+        (!('breakDurationMinutes' in data) || (data.breakDurationMinutes is number && data.breakDurationMinutes >= 0 && data.breakDurationMinutes <= 720)) &&
+        data.totalHours is number && data.totalHours >= 0 && data.totalHours <= 24 &&
+        data.multiplier is number && data.multiplier >= 0 && data.multiplier <= 10 &&
+        data.reason is string && data.reason.size() <= 500 &&
+        data.compensationType in ['pay', 'comp-off'] &&
+        data.calculatedPay is number && data.calculatedPay >= 0 && data.calculatedPay <= 100000000 &&
+        isValidIsoTimestamp(data.createdAt) &&
+        (!('updatedAt' in data) || isValidIsoTimestamp(data.updatedAt));
+    }
+
+    function isValidHRMSSalaryDeduction(data, deductionId) {
+      return data.keys().hasAll([
+          'id', 'employeeId', 'monthYear', 'category', 'title', 'amount', 'reason', 'recordedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'employeeId', 'monthYear', 'category', 'title', 'amount', 'reason', 'recordedAt'
+        ]) &&
+        isValidId(deductionId) &&
+        data.id == deductionId &&
+        isValidId(data.employeeId) &&
+        isValidMonthYear(data.monthYear) &&
+        data.category in ['advance_salary', 'loan_recovery', 'damage_penalty', 'tax_tds', 'other'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.amount is number && data.amount >= 0 && data.amount <= 100000000 &&
+        data.reason is string && data.reason.size() <= 500 &&
+        isValidIsoTimestamp(data.recordedAt);
+    }
+
+    function isValidHRMSPayroll(data, payrollId) {
+      return data.keys().hasAll([
+          'id', 'employeeId', 'employeeName', 'monthYear',
+          'monthlyBaseSalary', 'netPayable', 'isSaved', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'employeeId', 'employeeName', 'employeeDesignation', 'department',
+          'bankAccount', 'bankName', 'ifscCode', 'panNumber', 'dateOfJoining',
+          'monthYear', 'calendarDays', 'scheduledWorkingDays', 'presentDays',
+          'halfDays', 'paidLeaveDays', 'unpaidLeaveDays', 'absentDays',
+          'weeklyOffs', 'publicHolidays', 'payableDays', 'totalOvertimeHours',
+          'totalDeductedHours', 'monthlyBaseSalary', 'earnedBaseSalary',
+          'allowances', 'totalAllowances', 'overtimePay', 'bonuses', 'grossEarnings',
+          'unpaidDeduction', 'halfDayDeduction', 'shortHoursDeduction',
+          'manualDeductions', 'totalManualDeductions', 'otherDeductions',
+          'totalDeductions', 'netPayable', 'netPayableInWords',
+          'isSaved', 'isOutdated', 'savedAt', 'paidAt', 'paymentReference',
+          'remarks', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(payrollId) &&
+        data.id == payrollId &&
+        isValidId(data.employeeId) &&
+        data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 150 &&
+        isValidMonthYear(data.monthYear) &&
+        data.monthlyBaseSalary is number && data.monthlyBaseSalary >= 0 &&
+        data.netPayable is number && data.netPayable >= 0 &&
+        data.isSaved is bool &&
+        isValidIsoTimestamp(data.createdAt) &&
+        isValidIsoTimestamp(data.updatedAt);
+    }
+
+    function isValidHRMSSalarySlip(data, slipId) {
+      return data.keys().hasAll([
+          'id', 'payslipNumber', 'sequenceNumber', 'employeeId', 'employeeName',
+          'monthYear', 'version', 'generatedAt', 'generatedBy', 'snapshot', 'status'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'payslipNumber', 'sequenceNumber', 'employeeId', 'employeeName',
+          'monthYear', 'version', 'generatedAt', 'generatedBy', 'snapshot', 'status',
+          'supersededReason'
+        ]) &&
+        isValidId(slipId) &&
+        data.id == slipId &&
+        data.payslipNumber is string && data.payslipNumber.size() >= 1 && data.payslipNumber.size() <= 64 &&
+        data.sequenceNumber is number && data.sequenceNumber >= 1 &&
+        isValidId(data.employeeId) &&
+        data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 150 &&
+        isValidMonthYear(data.monthYear) &&
+        data.version is number && data.version >= 1 &&
+        isValidIsoTimestamp(data.generatedAt) &&
+        data.generatedBy is string && data.generatedBy.size() <= 120 &&
+        data.snapshot is map &&
+        data.status in ['Active', 'Superseded'] &&
+        (!('supersededReason' in data) || (data.supersededReason is string && data.supersededReason.size() <= 500));
+    }
+
+    function isValidHRMSPolicy(data, policyId) {
+      return data.keys().hasAll([
+          'id', 'annualPaidLeaves', 'leaveAccrualMethod', 'monthlyAccrualRate',
+          'maxCarryForward', 'weeklyOffDays', 'standardDailyHours',
+          'standardMonthlyWorkingDays', 'halfDayMultiplier', 'holidayPayable',
+          'defaultOvertimeMultiplier', 'defaultCurrency', 'currencySymbol',
+          'timezone', 'payrollCutoffDay', 'allowCompOff', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'annualPaidLeaves', 'leaveAccrualMethod', 'monthlyAccrualRate',
+          'maxCarryForward', 'weeklyOffDays', 'standardDailyHours',
+          'standardMonthlyWorkingDays', 'halfDayMultiplier', 'holidayPayable',
+          'defaultOvertimeMultiplier', 'defaultCurrency', 'currencySymbol',
+          'timezone', 'payrollCutoffDay', 'allowCompOff', 'updatedAt'
+        ]) &&
+        isValidId(policyId) &&
+        data.id == policyId &&
+        data.annualPaidLeaves is number && data.annualPaidLeaves >= 0 && data.annualPaidLeaves <= 365 &&
+        data.leaveAccrualMethod in ['annual_upfront', 'monthly_accrual'] &&
+        data.monthlyAccrualRate is number && data.monthlyAccrualRate >= 0 && data.monthlyAccrualRate <= 31 &&
+        data.maxCarryForward is number && data.maxCarryForward >= 0 && data.maxCarryForward <= 365 &&
+        data.weeklyOffDays is list && data.weeklyOffDays.size() >= 1 && data.weeklyOffDays.size() <= 7 &&
+        data.standardDailyHours is number && data.standardDailyHours >= 1 && data.standardDailyHours <= 24 &&
+        data.standardMonthlyWorkingDays is number && data.standardMonthlyWorkingDays >= 1 && data.standardMonthlyWorkingDays <= 31 &&
+        data.halfDayMultiplier is number && data.halfDayMultiplier > 0 && data.halfDayMultiplier <= 1 &&
+        data.holidayPayable is bool &&
+        data.defaultOvertimeMultiplier is number && data.defaultOvertimeMultiplier >= 0 && data.defaultOvertimeMultiplier <= 10 &&
+        data.defaultCurrency is string && data.defaultCurrency.size() <= 16 &&
+        data.currencySymbol is string && data.currencySymbol.size() <= 8 &&
+        data.timezone is string && data.timezone.size() <= 64 &&
+        data.payrollCutoffDay is number && data.payrollCutoffDay >= 1 && data.payrollCutoffDay <= 31 &&
+        data.allowCompOff is bool &&
+        isValidIsoTimestamp(data.updatedAt);
+    }
+
+    match /hrmsEmployees/{employeeId} {
+      allow read: if true;
+      allow create, update: if isValidHRMSEmployee(incoming(), employeeId);
+      allow delete: if isValidId(employeeId);
+    }
+
+    match /hrmsAttendance/{attendanceId} {
+      allow read: if true;
+      allow create, update: if isValidHRMSAttendance(incoming(), attendanceId);
+      allow delete: if isValidId(attendanceId);
+    }
+
+    match /hrmsLeaves/{leaveId} {
+      allow read: if true;
+      allow create, update: if isValidHRMSLeave(incoming(), leaveId);
+      allow delete: if isValidId(leaveId);
+    }
+
+    match /hrmsLeaveBalances/{balanceId} {
+      allow read: if true;
+      allow create, update: if isValidHRMSLeaveBalance(incoming(), balanceId);
+      allow delete: if isValidId(balanceId);
+    }
+
+    match /hrmsLeaveLedger/{entryId} {
+      allow read: if true;
+      allow create, update: if isValidHRMSLeaveLedger(incoming(), entryId);
+      allow delete: if isValidId(entryId);
+    }
+
+    match /hrmsHolidays/{holidayId} {
+      allow read: if true;
+      allow create, update: if isValidHRMSHoliday(incoming(), holidayId);
+      allow delete: if isValidId(holidayId);
+    }
+
+    match /hrmsOvertime/{overtimeId} {
+      allow read: if true;
+      allow create, update: if isValidHRMSOvertime(incoming(), overtimeId);
+      allow delete: if isValidId(overtimeId);
+    }
+
+    match /hrmsSalaryDeductions/{deductionId} {
+      allow read: if true;
+      allow create, update: if isValidHRMSSalaryDeduction(incoming(), deductionId);
+      allow delete: if isValidId(deductionId);
+    }
+
+    match /hrmsPayroll/{payrollId} {
+      allow read: if true;
+      allow create, update: if isValidHRMSPayroll(incoming(), payrollId);
+      allow delete: if isValidId(payrollId);
+    }
+
+    match /hrmsSalarySlips/{slipId} {
+      allow read: if true;
+      allow create, update: if isValidHRMSSalarySlip(incoming(), slipId);
+      allow delete: if isValidId(slipId);
+    }
+
+    match /hrmsPolicies/{policyId} {
+      allow read: if true;
+      allow create, update: if isValidHRMSPolicy(incoming(), policyId);
+      allow delete: if isValidId(policyId);
+    }
   }
 }

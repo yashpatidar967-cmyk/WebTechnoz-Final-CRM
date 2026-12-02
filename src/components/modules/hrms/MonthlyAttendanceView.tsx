@@ -8,7 +8,14 @@ import {
   AttendanceAuditItem,
 } from '../../../modules/hrms/types';
 import { hrmsRepo, getKolkataDateString } from '../../../modules/hrms/storage/hrmsRepository';
+import {
+  getEmployeeStatusForMonth,
+  isEmployeeActiveForMonth,
+  isEmployeeActiveOnDate,
+  formatMonthYearLong,
+} from '../../../modules/hrms/utils/employeeStatus';
 import { HolidayCalendarView } from './HolidayCalendarView';
+import { MonthlyEmployeeStatusModal } from './MonthlyEmployeeStatusModal';
 import {
   Calendar,
   ChevronLeft,
@@ -142,8 +149,9 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
   const [attendanceList, setAttendanceList] = useState<AttendanceRecord[]>([]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-  // Manage Holidays Modal
+  // Manage Holidays & Monthly Employee Status Modals
   const [isHolidaysModalOpen, setIsHolidaysModalOpen] = useState(false);
+  const [isMonthlyStatusModalOpen, setIsMonthlyStatusModalOpen] = useState(false);
 
   // Edit Cell Modal State
   const [editingCell, setEditingCell] = useState<{
@@ -231,12 +239,22 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
     return map;
   }, [attendanceList]);
 
-  // Active employees list
+  // Active employees strictly for selectedMonthYear (respects per-month Resigned/Inactive status)
   const activeEmployees = useMemo(() => {
-    return employees.filter((e) => e.employmentStatus === 'Active');
-  }, [employees]);
+    return employees.filter((e) => isEmployeeActiveForMonth(e, selectedMonthYear));
+  }, [employees, selectedMonthYear]);
 
-  // Attendance Summary above calendar (strictly for dates on or before today)
+  const inactiveEmployeesForMonth = useMemo(() => {
+    return employees.filter((e) => !isEmployeeActiveForMonth(e, selectedMonthYear));
+  }, [employees, selectedMonthYear]);
+
+  const activeEmployeeMap = useMemo(() => {
+    const map = new Map<string, HRMSEmployee>();
+    activeEmployees.forEach((e) => map.set(e.id, e));
+    return map;
+  }, [activeEmployees]);
+
+  // Attendance Summary above calendar (strictly for active employees in this month, on or before today)
   const attendanceSummary = useMemo(() => {
     let presentDays = 0;
     let absentDays = 0;
@@ -245,6 +263,8 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
     let deductedHours = 0;
 
     attendanceList.forEach((r) => {
+      const emp = activeEmployeeMap.get(r.employeeId);
+      if (!emp || !isEmployeeActiveOnDate(emp, r.date)) return;
       if (r.date <= todayKolkata) {
         if (
           r.status === 'P' ||
@@ -281,7 +301,7 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
       overtimeHours,
       deductedHours: Math.round(deductedHours * 100) / 100,
     };
-  }, [attendanceList, activeEmployees, todayKolkata]);
+  }, [attendanceList, activeEmployees, activeEmployeeMap, todayKolkata]);
 
   // Month navigation
   const handlePrevMonth = () => {
@@ -311,6 +331,17 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
       setStatusMessage(
         `Cannot mark attendance for future date (${dateStr}). Attendance is automatically marked Present on each eligible day.`
       );
+      setTimeout(() => setStatusMessage(null), 4000);
+      return;
+    }
+
+    // Edge case: Outside employee's active tenure (before joining or after relieving date)
+    if (!isEmployeeActiveOnDate(emp, dateStr)) {
+      const reason =
+        emp.relievingDate && dateStr > emp.relievingDate
+          ? `${emp.fullName} was relieved on ${emp.relievingDate}. Attendance is not calculated after relieving date.`
+          : `${emp.fullName} joined on ${emp.dateOfJoining}. Attendance cannot be marked before joining date.`;
+      setStatusMessage(reason);
       setTimeout(() => setStatusMessage(null), 4000);
       return;
     }
@@ -648,6 +679,19 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
             <span>PH</span>
           </div>
 
+          {/* Monthly Employee Status Button */}
+          <Button
+            variant="outline"
+            size="sm"
+            icon={<Users className="w-4 h-4 text-blue-600 dark:text-blue-400" />}
+            onClick={() => setIsMonthlyStatusModalOpen(true)}
+            className="w-full sm:w-auto"
+          >
+            {inactiveEmployeesForMonth.length > 0
+              ? `Monthly Status (${inactiveEmployeesForMonth.length} off)`
+              : 'Monthly Status'}
+          </Button>
+
           {/* Manage Holidays Secondary Button */}
           <Button
             variant="outline"
@@ -817,8 +861,9 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                       {monthDates.map((d) => {
                         const rec = attendanceMap.get(`${emp.id}_${d.dateStr}`);
                         const isFuture = d.isFuture;
+                        const isOutOfTenure = !isEmployeeActiveOnDate(emp, d.dateStr);
 
-                        if (isFuture) {
+                        if (isFuture || isOutOfTenure) {
                           return (
                             <td
                               key={d.dateStr}
@@ -828,7 +873,13 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
                                   ? 'bg-slate-100/50 dark:bg-[#0B1220]/75'
                                   : 'bg-slate-50/40 dark:bg-[#0F172A]/55'
                               }`}
-                              title={`Future date (${d.dateStr}) — automatically marked on the day`}
+                              title={
+                                isOutOfTenure
+                                  ? emp.relievingDate && d.dateStr > emp.relievingDate
+                                    ? `Relieved on ${emp.relievingDate} — excluded`
+                                    : `Before joining date (${emp.dateOfJoining})`
+                                  : `Future date (${d.dateStr}) — automatically marked on the day`
+                              }
                             >
                               <span className="text-xs font-mono">—</span>
                             </td>
@@ -912,6 +963,27 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
             </tbody>
           </table>
         </div>
+
+        {/* Excluded Employees Footer Note for Selected Month */}
+        {inactiveEmployeesForMonth.length > 0 && (
+          <div className="px-4 py-3 bg-slate-50 dark:bg-[#111827] border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div className="text-slate-600 dark:text-slate-300">
+              <span className="font-semibold text-slate-800 dark:text-white">
+                Excluded in {formatMonthYearLong(selectedMonthYear)}:{' '}
+              </span>
+              {inactiveEmployeesForMonth
+                .map((e) => `${e.fullName} (${getEmployeeStatusForMonth(e, selectedMonthYear)})`)
+                .join(', ')}
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsMonthlyStatusModalOpen(true)}
+              className="text-blue-600 dark:text-blue-400 font-semibold hover:underline cursor-pointer self-start sm:self-auto shrink-0"
+            >
+              Change Monthly Status
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 2.3 Inline Attendance Editing Modal / Popover */}
@@ -1276,6 +1348,20 @@ export const MonthlyAttendanceView: React.FC<MonthlyAttendanceViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* 4. Monthly Employee Status Modal */}
+      <MonthlyEmployeeStatusModal
+        isOpen={isMonthlyStatusModalOpen}
+        onClose={() => setIsMonthlyStatusModalOpen(false)}
+        monthYear={selectedMonthYear}
+        employees={employees}
+        onUpdated={async (msg) => {
+          await onRefresh();
+          await loadMonthData();
+          setStatusMessage(msg);
+          setTimeout(() => setStatusMessage(null), 4000);
+        }}
+      />
     </div>
   );
 };

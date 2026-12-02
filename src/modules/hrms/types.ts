@@ -17,7 +17,9 @@ export interface HRMSEmployee {
   department: string;
   designation: string;
   dateOfJoining: string; // YYYY-MM-DD
-  relievingDate?: string; // YYYY-MM-DD
+  relievingDate?: string; // YYYY-MM-DD (last working date)
+  statusEffectiveMonth?: string; // YYYY-MM (month from which Resigned/Inactive takes effect)
+  monthlyStatuses?: Record<string, EmploymentStatus>; // Per-month status timeline (YYYY-MM -> status)
   employmentType: EmploymentType;
   employmentStatus: EmploymentStatus;
   monthlyBaseSalary: number;

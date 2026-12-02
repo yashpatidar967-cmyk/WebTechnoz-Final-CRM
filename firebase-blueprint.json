@@ -364,6 +364,213 @@
         "updatedAt": { "type": "string", "description": "ISO update timestamp", "maxLength": 64 }
       },
       "required": ["id", "name", "items", "discountAmount", "createdAt", "updatedAt"]
+    },
+    "HRMSEmployee": {
+      "title": "HRMSEmployee",
+      "description": "Staff member record in the HRMS Employee Directory with month-wise status support",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique Employee ID (e.g. EMP-0001)", "maxLength": 128 },
+        "fullName": { "type": "string", "description": "Full name of staff member", "minLength": 1, "maxLength": 150 },
+        "email": { "type": "string", "description": "Work email address", "maxLength": 200 },
+        "phone": { "type": "string", "description": "Contact phone number", "maxLength": 50 },
+        "department": { "type": "string", "description": "Department name", "maxLength": 120 },
+        "designation": { "type": "string", "description": "Job designation", "maxLength": 120 },
+        "dateOfJoining": { "type": "string", "description": "Joining date YYYY-MM-DD" },
+        "relievingDate": { "type": "string", "description": "Optional last working date YYYY-MM-DD" },
+        "statusEffectiveMonth": { "type": "string", "description": "Optional effective month YYYY-MM for Inactive/Resigned status" },
+        "monthlyStatuses": { "type": "object", "description": "Optional per-month status timeline (YYYY-MM -> Active/Inactive/Resigned)" },
+        "employmentType": { "type": "string", "enum": ["Full-time", "Part-time", "Contract"] },
+        "employmentStatus": { "type": "string", "enum": ["Active", "Inactive", "Resigned"] },
+        "monthlyBaseSalary": { "type": "number", "description": "Monthly base salary in INR" },
+        "salaryEffectiveDate": { "type": "string", "description": "Salary effective date YYYY-MM-DD" },
+        "standardWorkingDays": { "type": "number", "description": "Standard monthly working days" },
+        "standardDailyHours": { "type": "number", "description": "Standard daily working hours" },
+        "weeklyOffDays": { "type": "array", "description": "Weekly off day indices (0-6)" },
+        "overtimeEligible": { "type": "boolean", "description": "Whether eligible for overtime pay" },
+        "overtimeMultiplier": { "type": "number", "description": "Overtime rate multiplier (default 1.5)" },
+        "paidLeaveEntitlement": { "type": "number", "description": "Annual paid leave entitlement" },
+        "bankDetails": { "type": "object", "description": "Bank and payout details" },
+        "notes": { "type": "string", "description": "Optional HR notes", "maxLength": 2000 },
+        "createdAt": { "type": "string", "description": "ISO creation timestamp" },
+        "updatedAt": { "type": "string", "description": "ISO update timestamp" }
+      },
+      "required": ["id", "fullName", "dateOfJoining", "employmentType", "employmentStatus", "monthlyBaseSalary", "createdAt", "updatedAt"]
+    },
+    "HRMSAttendance": {
+      "title": "HRMSAttendance",
+      "description": "Daily attendance record for a staff member",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Composite ID employeeId_YYYY-MM-DD", "maxLength": 128 },
+        "employeeId": { "type": "string", "description": "Staff member ID", "maxLength": 128 },
+        "date": { "type": "string", "description": "Attendance date YYYY-MM-DD" },
+        "status": { "type": "string", "enum": ["P", "A", "HD", "OT", "PL", "UL", "WO", "PH", "WFH", "OD"] },
+        "workedHours": { "type": "number", "description": "Worked hours" },
+        "overtimeHours": { "type": "number", "description": "Overtime hours" },
+        "deductedHours": { "type": "number", "description": "Short/deducted hours" },
+        "notes": { "type": "string", "description": "Attendance notes", "maxLength": 1000 },
+        "updatedAt": { "type": "string", "description": "ISO update timestamp" }
+      },
+      "required": ["id", "employeeId", "date", "status", "updatedAt"]
+    },
+    "HRMSLeave": {
+      "title": "HRMSLeave",
+      "description": "Staff leave entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "leaveType": { "type": "string", "enum": ["Paid Leave", "Sick/Casual Leave", "Unpaid Leave"] },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "isHalfDay": { "type": "boolean" },
+        "chargeableDays": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 1000 },
+        "recordedAt": { "type": "string" }
+      },
+      "required": ["id", "employeeId", "leaveType", "startDate", "endDate", "isHalfDay", "chargeableDays", "reason", "recordedAt"]
+    },
+    "HRMSLeaveBalance": {
+      "title": "HRMSLeaveBalance",
+      "description": "Annual paid leave balance per staff member",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "year": { "type": "number" },
+        "openingBalance": { "type": "number" },
+        "accrued": { "type": "number" },
+        "used": { "type": "number" },
+        "manualAdjustment": { "type": "number" },
+        "expired": { "type": "number" },
+        "closingBalance": { "type": "number" }
+      },
+      "required": ["id", "employeeId", "year", "openingBalance", "closingBalance"]
+    },
+    "HRMSLeaveLedger": {
+      "title": "HRMSLeaveLedger",
+      "description": "Audit ledger of leave balance debits and credits",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string" },
+        "type": { "type": "string", "enum": ["credit", "debit", "adjustment", "cancellation_credit"] },
+        "days": { "type": "number" },
+        "description": { "type": "string", "maxLength": 500 },
+        "balanceAfter": { "type": "number" },
+        "timestamp": { "type": "string" }
+      },
+      "required": ["id", "employeeId", "date", "type", "days", "description", "balanceAfter", "timestamp"]
+    },
+    "HRMSHoliday": {
+      "title": "HRMSHoliday",
+      "description": "Company and public holiday calendar entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 150 },
+        "date": { "type": "string" },
+        "type": { "type": "string", "enum": ["National", "Festival", "Company", "Restricted"] },
+        "paid": { "type": "boolean" },
+        "recurring": { "type": "boolean" }
+      },
+      "required": ["id", "name", "date", "type", "paid", "recurring"]
+    },
+    "HRMSOvertime": {
+      "title": "HRMSOvertime",
+      "description": "Staff overtime log record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string" },
+        "totalHours": { "type": "number" },
+        "multiplier": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 500 },
+        "compensationType": { "type": "string", "enum": ["pay", "comp-off"] },
+        "calculatedPay": { "type": "number" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "employeeId", "date", "totalHours", "multiplier", "compensationType", "calculatedPay", "createdAt"]
+    },
+    "HRMSSalaryDeduction": {
+      "title": "HRMSSalaryDeduction",
+      "description": "Manual salary deduction entry for a staff member and month",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "monthYear": { "type": "string" },
+        "category": { "type": "string", "enum": ["advance_salary", "loan_recovery", "damage_penalty", "tax_tds", "other"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "amount": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 500 },
+        "recordedAt": { "type": "string" }
+      },
+      "required": ["id", "employeeId", "monthYear", "category", "title", "amount", "recordedAt"]
+    },
+    "HRMSPayroll": {
+      "title": "HRMSPayroll",
+      "description": "Monthly calculated and saved payroll snapshot per staff member",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "employeeName": { "type": "string", "maxLength": 150 },
+        "monthYear": { "type": "string" },
+        "monthlyBaseSalary": { "type": "number" },
+        "netPayable": { "type": "number" },
+        "isSaved": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "employeeId", "employeeName", "monthYear", "monthlyBaseSalary", "netPayable", "isSaved", "createdAt", "updatedAt"]
+    },
+    "HRMSSalarySlip": {
+      "title": "HRMSSalarySlip",
+      "description": "Official versioned salary slip snapshot",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "payslipNumber": { "type": "string", "maxLength": 64 },
+        "sequenceNumber": { "type": "number" },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "employeeName": { "type": "string", "maxLength": 150 },
+        "monthYear": { "type": "string" },
+        "version": { "type": "number" },
+        "generatedAt": { "type": "string" },
+        "generatedBy": { "type": "string", "maxLength": 120 },
+        "snapshot": { "type": "object" },
+        "status": { "type": "string", "enum": ["Active", "Superseded"] }
+      },
+      "required": ["id", "payslipNumber", "sequenceNumber", "employeeId", "employeeName", "monthYear", "version", "generatedAt", "snapshot", "status"]
+    },
+    "HRMSPolicy": {
+      "title": "HRMSPolicy",
+      "description": "Corporate HR and payroll calculation policy configuration",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "annualPaidLeaves": { "type": "number" },
+        "leaveAccrualMethod": { "type": "string", "enum": ["annual_upfront", "monthly_accrual"] },
+        "monthlyAccrualRate": { "type": "number" },
+        "maxCarryForward": { "type": "number" },
+        "weeklyOffDays": { "type": "array" },
+        "standardDailyHours": { "type": "number" },
+        "standardMonthlyWorkingDays": { "type": "number" },
+        "halfDayMultiplier": { "type": "number" },
+        "holidayPayable": { "type": "boolean" },
+        "defaultOvertimeMultiplier": { "type": "number" },
+        "defaultCurrency": { "type": "string" },
+        "currencySymbol": { "type": "string" },
+        "timezone": { "type": "string" },
+        "payrollCutoffDay": { "type": "number" },
+        "allowCompOff": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "annualPaidLeaves", "weeklyOffDays", "standardDailyHours", "standardMonthlyWorkingDays", "updatedAt"]
     }
   },
   "firestore": {
@@ -446,6 +653,50 @@
     "/clientFunnelPackages/{packageId}": {
       "schema": { "$ref": "#/entities/ClientFunnelPackage" },
       "description": "Editable default and custom service bundles for Client Funnel"
+    },
+    "/hrmsEmployees/{employeeId}": {
+      "schema": { "$ref": "#/entities/HRMSEmployee" },
+      "description": "Staff directory records persisted in Cloud Firestore"
+    },
+    "/hrmsAttendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/HRMSAttendance" },
+      "description": "Daily staff attendance records"
+    },
+    "/hrmsLeaves/{leaveId}": {
+      "schema": { "$ref": "#/entities/HRMSLeave" },
+      "description": "Staff leave records"
+    },
+    "/hrmsLeaveBalances/{balanceId}": {
+      "schema": { "$ref": "#/entities/HRMSLeaveBalance" },
+      "description": "Annual staff paid leave balances"
+    },
+    "/hrmsLeaveLedger/{entryId}": {
+      "schema": { "$ref": "#/entities/HRMSLeaveLedger" },
+      "description": "Leave balance debit and credit audit entries"
+    },
+    "/hrmsHolidays/{holidayId}": {
+      "schema": { "$ref": "#/entities/HRMSHoliday" },
+      "description": "Public, festival, and company holiday calendar"
+    },
+    "/hrmsOvertime/{overtimeId}": {
+      "schema": { "$ref": "#/entities/HRMSOvertime" },
+      "description": "Staff overtime log entries"
+    },
+    "/hrmsSalaryDeductions/{deductionId}": {
+      "schema": { "$ref": "#/entities/HRMSSalaryDeduction" },
+      "description": "Manual salary deductions per staff member and month"
+    },
+    "/hrmsPayroll/{payrollId}": {
+      "schema": { "$ref": "#/entities/HRMSPayroll" },
+      "description": "Monthly payroll calculations and snapshots"
+    },
+    "/hrmsSalarySlips/{slipId}": {
+      "schema": { "$ref": "#/entities/HRMSSalarySlip" },
+      "description": "Official versioned salary slip records"
+    },
+    "/hrmsPolicies/{policyId}": {
+      "schema": { "$ref": "#/entities/HRMSPolicy" },
+      "description": "Global HR and payroll configuration policies"
     }
   }
 }

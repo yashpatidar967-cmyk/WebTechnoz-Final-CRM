@@ -1,6 +1,7 @@
 import { HRMSEmployee, AttendanceRecord, HRMSPolicy, Holiday } from '../types';
 import { hrmsRepo } from '../storage/hrmsRepository';
 import { getKolkataDateString, getKolkataDayOfWeek } from '../utils/kolkataTime';
+import { isEmployeeActiveForMonth, isEmployeeActiveOnDate } from '../utils/employeeStatus';
 
 /**
  * Automated attendance reconciliation service.
@@ -48,7 +49,7 @@ export async function reconcileMonthlyAttendance(
     holidayMap.set(h.date, h);
   });
 
-  const activeEmployees = employees.filter((e) => e.employmentStatus === 'Active');
+  const activeEmployees = employees.filter((e) => isEmployeeActiveForMonth(e, monthYear));
   const newRecords: AttendanceRecord[] = [];
 
   // Determine boundary day: if current month, only up to today's date
@@ -74,13 +75,8 @@ export async function reconcileMonthlyAttendance(
         continue;
       }
 
-      // 2. Joining date boundary
-      if (emp.dateOfJoining && dateStr < emp.dateOfJoining) {
-        continue;
-      }
-
-      // 3. Relieving date boundary
-      if (emp.relievingDate && dateStr > emp.relievingDate) {
+      // 2. Joining date, relieving date, and monthly status boundaries
+      if (!isEmployeeActiveOnDate(emp, dateStr)) {
         continue;
       }
 

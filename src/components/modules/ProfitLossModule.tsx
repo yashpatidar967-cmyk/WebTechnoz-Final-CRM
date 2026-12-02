@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   TrendingUp,
   Plus,
@@ -43,13 +43,34 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
   const { designStyle } = useTheme();
   const isBento = designStyle === 'bento';
 
-  // Current month in YYYY-MM format
-  const currentMonthStr = getTodayKolkata().slice(0, 7);
+  // Current month (YYYY-MM) and year (YYYY)
+  const todayStr = getTodayKolkata();
+  const currentMonthStr = todayStr.slice(0, 7);
+  const currentYearStr = todayStr.slice(0, 4);
+  const [viewMode, setViewMode] = useState<'month' | 'year'>('month');
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthStr);
+  const [selectedYear, setSelectedYear] = useState<string>(currentYearStr);
   const [activeTab, setActiveTab] = useState<'all' | 'revenue' | 'invoiced' | 'project' | 'other' | 'salary' | 'net_profit'>('all');
   const [filterType, setFilterType] = useState<string>('all');
   const [invoicedSubFilter, setInvoicedSubFilter] = useState<'all' | 'collected' | 'pending'>('all');
   const [netProfitSubFilter, setNetProfitSubFilter] = useState<'all' | 'revenue' | 'project' | 'other' | 'salary'>('all');
+
+  const availableYears = useMemo(() => {
+    const currYr = Number(currentYearStr);
+    const yearSet = new Set<number>([currYr, currYr - 1]);
+    const collectYear = (d?: string) => {
+      if (!d || d.length < 4) return;
+      const y = Number(d.slice(0, 4));
+      if (!Number.isNaN(y) && y >= 2000 && y <= 2100) yearSet.add(y);
+    };
+    payments.forEach((p) => collectYear(p.paymentDate || p.createdAt));
+    invoices.forEach((inv) => collectYear(inv.issueDate || inv.createdAt));
+    expenses.forEach((exp) => collectYear(exp.expenseDate || exp.createdAt));
+    return Array.from(yearSet).sort((a, b) => b - a);
+  }, [payments, invoices, expenses, currentYearStr]);
+
+  const activePeriodPrefix = viewMode === 'year' ? selectedYear : selectedMonth;
+  const periodUnitLabel = viewMode === 'year' ? `year ${selectedYear}` : 'this month';
 
   const handleSelectSummaryTab = (tab: 'revenue' | 'invoiced' | 'project' | 'other' | 'salary' | 'net_profit') => {
     setInvoicedSubFilter('all');
@@ -205,7 +226,7 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
     }
   };
 
-  // Filtering payments and expenses by selectedMonth (YYYY-MM)
+  // Filtering payments and expenses by activePeriodPrefix (YYYY-MM for Month-wise or YYYY for Year-wise)
   // Ensure payments tied to deleted or cancelled invoices are never counted towards revenue
   const existingInvoiceIds = new Set(invoices.map((inv) => inv.id));
   const existingInvoiceNumbers = new Set(invoices.map((inv) => inv.invoiceNumber));
@@ -218,7 +239,7 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
     if (inv && inv.status === 'cancelled') return false;
 
     const pDate = p.paymentDate || p.createdAt?.slice(0, 10) || '';
-    if (!pDate.startsWith(selectedMonth)) return false;
+    if (!pDate.startsWith(activePeriodPrefix)) return false;
     return true;
   });
 
@@ -229,7 +250,7 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
   const activeExpenses = expenses.filter((e) => {
     if (e.status === 'archived') return false;
     const eDate = e.expenseDate || '';
-    return eDate.startsWith(selectedMonth);
+    return eDate.startsWith(activePeriodPrefix);
   });
 
   const projectExpenses = activeExpenses
@@ -257,11 +278,11 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
     return dateB.localeCompare(dateA);
   });
 
-  // Valid issued invoices for selected month (excluding cancelled and drafts, matching Business Analytics)
+  // Valid issued invoices for selected month or year (excluding cancelled and drafts, matching Business Analytics)
   const monthlyInvoices = invoices.filter((inv) => {
     if (inv.status === 'cancelled' || inv.status === 'draft') return false;
     const invDate = inv.issueDate || inv.createdAt?.slice(0, 10) || '';
-    return invDate.startsWith(selectedMonth);
+    return invDate.startsWith(activePeriodPrefix);
   });
 
   const sortedMonthlyInvoices = [...monthlyInvoices].sort((a, b) => {
@@ -332,9 +353,9 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
 
   const displayedExpenses = expenses.filter((e) => {
     const eDate = e.expenseDate || '';
-    const matchesMonth = selectedMonth === 'all' || eDate.startsWith(selectedMonth);
+    const matchesPeriod = activePeriodPrefix === 'all' || eDate.startsWith(activePeriodPrefix);
     const matchesType = filterType === 'all' || eTypeMatch(e.type, filterType);
-    return matchesMonth && matchesType;
+    return matchesPeriod && matchesType;
   });
 
   function eTypeMatch(type: ExpenseType, filter: string) {
@@ -375,17 +396,60 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
         </div>
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
+          {/* Month-wise / Year-wise Mode Switcher */}
+          <div className="flex items-center bg-slate-100 dark:bg-[#0F172A] p-1 rounded-lg border border-[#E2E8F0] dark:border-[#334155]">
+            <button
+              type="button"
+              onClick={() => setViewMode('month')}
+              className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer transition-all ${
+                viewMode === 'month'
+                  ? 'bg-white dark:bg-[#1E293B] text-[#2563EB] dark:text-blue-400 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              Month-wise
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('year')}
+              className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer transition-all ${
+                viewMode === 'year'
+                  ? 'bg-white dark:bg-[#1E293B] text-[#2563EB] dark:text-blue-400 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              Year-wise
+            </button>
+          </div>
+
           <div className="flex items-center justify-between sm:justify-start gap-2 bg-[#FFFFFF] dark:bg-[#1E293B] px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#334155] shadow-2xs min-h-[44px] sm:min-h-0">
             <div className="flex items-center gap-2">
               <Calendar className="w-4 h-4 text-[#2563EB] dark:text-blue-400 shrink-0" />
-              <span className="text-sm sm:text-xs font-semibold text-[#0F172A] dark:text-slate-200">Month:</span>
+              <span className="text-sm sm:text-xs font-semibold text-[#0F172A] dark:text-slate-200">
+                {viewMode === 'year' ? 'Year:' : 'Month:'}
+              </span>
             </div>
-            <input
-              type="month"
-              value={selectedMonth}
-              onChange={(e) => setSelectedMonth(e.target.value)}
-              className="text-base sm:text-xs bg-transparent dark:!bg-transparent dark:!border-0 text-[#0F172A] dark:text-slate-100 font-medium focus:outline-none cursor-pointer"
-            />
+            {viewMode === 'year' ? (
+              <select
+                value={selectedYear}
+                onChange={(e) => setSelectedYear(e.target.value)}
+                aria-label="Select year for Profit and Loss"
+                className="text-base sm:text-xs bg-transparent dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100 font-medium focus:outline-none cursor-pointer pr-1"
+              >
+                {availableYears.map((yr) => (
+                  <option key={yr} value={String(yr)}>
+                    {yr}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="month"
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(e.target.value)}
+                className="text-base sm:text-xs bg-transparent dark:!bg-transparent dark:!border-0 text-[#0F172A] dark:text-slate-100 font-medium focus:outline-none cursor-pointer"
+              />
+            )}
           </div>
 
           <Button
@@ -653,10 +717,10 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
           {filteredMonthlyInvoices.length === 0 ? (
             <div className="p-8 text-center text-sm sm:text-xs text-[#64748B]">
               {invoicedSubFilter === 'collected'
-                ? 'No invoices with collected payments for this month.'
+                ? `No invoices with collected payments for ${periodUnitLabel}.`
                 : invoicedSubFilter === 'pending'
-                ? 'No invoices with pending balance due for this month.'
-                : 'No invoices issued for this month.'}
+                ? `No invoices with pending balance due for ${periodUnitLabel}.`
+                : `No invoices issued for ${periodUnitLabel}.`}
             </div>
           ) : (
             <>
@@ -784,7 +848,7 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
 
           {sortedActivePayments.length === 0 ? (
             <div className="p-8 text-center text-sm sm:text-xs text-[#64748B]">
-              No payments received recorded for this month.
+              No payments received recorded for {periodUnitLabel}.
             </div>
           ) : (
             <>
@@ -877,7 +941,7 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
             <div className="flex items-center gap-2">
               <TrendingUp className={`w-4 h-4 shrink-0 ${finalNetProfit >= 0 ? 'text-[#059669] dark:text-emerald-400' : 'text-[#DC2626] dark:text-red-400'}`} />
               <h2 className="text-base sm:text-sm font-semibold text-[#0F172A] dark:text-white">
-                Net Profit Breakdown & Monthly Cash Flow ({netProfitLedger.length} entries)
+                Net Profit Breakdown & {viewMode === 'year' ? `Yearly Cash Flow (${selectedYear})` : 'Monthly Cash Flow'} ({netProfitLedger.length} entries)
               </h2>
             </div>
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   HRMSEmployee,
   HRMSPolicy,
@@ -14,8 +14,10 @@ import {
   Users,
   CalendarCheck,
   IndianRupee,
-  ShieldCheck,
   Building2,
+  AlertTriangle,
+  Database,
+  CheckCircle2,
 } from 'lucide-react';
 
 interface HRMSModuleProps {
@@ -34,6 +36,8 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
   const [policy, setPolicy] = useState<HRMSPolicy>(DEFAULT_HRMS_POLICY);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [migrationNotice, setMigrationNotice] = useState<string | null>(null);
 
   // Sync if prop changes
   useEffect(() => {
@@ -42,9 +46,10 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
     }
   }, [initialSubTab]);
 
-  const loadAllHRMSData = async (silent = false) => {
+  const loadAllHRMSData = useCallback(async (silent = false) => {
     try {
       if (!silent) setLoading(true);
+      setLoadError(null);
       const [empList, pol, holList] = await Promise.all([
         hrmsRepo.getEmployees(),
         hrmsRepo.getPolicy(),
@@ -54,14 +59,58 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
       setPolicy(pol);
       setHolidays(holList);
     } catch (err) {
-      console.error('Failed to load HRMS data:', err);
+      console.error('Failed to load HRMS data from Firestore:', err);
+      setLoadError('Unable to fetch staff records from Cloud Firestore. Please check your connection or permissions.');
     } finally {
       if (!silent) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadAllHRMSData();
+    let active = true;
+    let initialLoaded = false;
+
+    void hrmsRepo.migrateLegacyIndexedDBToFirestore().then((res) => {
+      if (active && res.migratedEmployees > 0) {
+        setMigrationNotice(
+          `Recovered ${res.migratedEmployees} staff profile${res.migratedEmployees > 1 ? 's' : ''} (${res.migratedRecords} total records) from local browser storage and synced them to Cloud Firestore.`
+        );
+      }
+    });
+
+    const handleSubError = (err: Error) => {
+      if (!active) return;
+      console.error('HRMS Firestore subscription error:', err);
+      setLoadError('Unable to sync staff records with Cloud Firestore. Please refresh or verify connection.');
+      setLoading(false);
+    };
+
+    const unsubEmployees = hrmsRepo.subscribeEmployees((empList) => {
+      if (!active) return;
+      setEmployees(empList);
+      setLoadError(null);
+      if (!initialLoaded) {
+        initialLoaded = true;
+        setLoading(false);
+      }
+    }, handleSubError);
+
+    const unsubPolicy = hrmsRepo.subscribePolicy((pol) => {
+      if (!active) return;
+      setPolicy(pol);
+    }, handleSubError);
+
+    const unsubHolidays = hrmsRepo.subscribeHolidays((holList) => {
+      if (!active) return;
+      setHolidays(holList);
+    }, handleSubError);
+
+    return () => {
+      active = false;
+      unsubEmployees();
+      unsubPolicy();
+      unsubHolidays();
+    };
   }, []);
 
   const handleTabChange = (tab: HRMSSubTab) => {
@@ -98,12 +147,44 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
           </div>
         </div>
 
-        {/* Global Persistence Badge */}
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#0F172A]/85 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 self-start md:self-auto">
-          <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          <span>Standalone Mode (IndexedDB Persistent)</span>
+        {/* Cloud Firestore Database Badge */}
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/50 text-xs font-medium text-emerald-700 dark:text-emerald-300 self-start md:self-auto">
+          <Database className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <span>Cloud Firestore Synced</span>
         </div>
       </div>
+
+      {migrationNotice && (
+        <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 px-4 py-3 rounded-xl text-xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <span>{migrationNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMigrationNotice(null)}
+            className="text-emerald-700 dark:text-emerald-300 font-semibold hover:underline cursor-pointer shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {loadError && (
+        <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 px-4 py-3 rounded-xl text-xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+            <span>{loadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadAllHRMSData()}
+            className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-semibold hover:bg-rose-700 transition-colors cursor-pointer shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Navigation Sub-Tabs Bar (Exactly 3 tabs) */}
       <div
@@ -143,11 +224,11 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
 
       {/* Active Tab View */}
       {loading ? (
-        <div className="py-20 text-center text-xs text-slate-400">Loading HRMS records...</div>
+        <div className="py-20 text-center text-xs text-slate-400">Loading staff records from database...</div>
       ) : (
         <>
           {activeTab === 'directory' && (
-            <EmployeeDirectoryView employees={employees} onRefresh={() => loadAllHRMSData(true)} />
+            <EmployeeDirectoryView employees={employees} onRefresh={() => void loadAllHRMSData(true)} />
           )}
 
           {(activeTab === 'attendance' ||
@@ -159,7 +240,7 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
               employees={employees}
               policy={policy}
               holidays={holidays}
-              onRefresh={() => loadAllHRMSData(true)}
+              onRefresh={() => void loadAllHRMSData(true)}
             />
           )}
 
@@ -168,7 +249,7 @@ export const HRMSModule: React.FC<HRMSModuleProps> = ({
               employees={employees}
               policy={policy}
               companySettings={companySettings}
-              onRefresh={() => loadAllHRMSData(true)}
+              onRefresh={() => void loadAllHRMSData(true)}
             />
           )}
         </>

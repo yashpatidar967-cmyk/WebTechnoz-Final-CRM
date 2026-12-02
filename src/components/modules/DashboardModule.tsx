@@ -64,6 +64,7 @@ interface DashboardModuleProps {
 
 export type ReportingPeriod =
   | 'this_month'
+  | 'year_wise'
   | 'this_quarter'
   | 'this_year'
   | 'last_year'
@@ -165,12 +166,30 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
   // -------------------------------------------------------------
   // BUSINESS ANALYTICS FILTER STATE
   // -------------------------------------------------------------
-  const [period, setPeriod] = useState<ReportingPeriod>('this_year');
+  const currentYearNum = Number(getTodayKolkata().slice(0, 4));
+  const [period, setPeriod] = useState<ReportingPeriod>('this_month');
+  const [selectedYear, setSelectedYear] = useState<string>('all');
   const [calcMethod, setCalcMethod] = useState<BusinessCalculationMethod>('collected');
   const [customStartDate, setCustomStartDate] = useState<string>('');
   const [customEndDate, setCustomEndDate] = useState<string>('');
   const [isClientRankingModalOpen, setIsClientRankingModalOpen] = useState(false);
   const [clientSearchQuery, setClientSearchQuery] = useState('');
+
+  // Available years dynamically derived from payments, invoices, services + current & previous year
+  const availableYears = useMemo(() => {
+    const yearSet = new Set<number>([currentYearNum, currentYearNum - 1]);
+    const addYearFromDate = (dateStr?: string) => {
+      if (!dateStr || dateStr.length < 4) return;
+      const y = Number(dateStr.slice(0, 4));
+      if (!Number.isNaN(y) && y >= 2000 && y <= 2100) {
+        yearSet.add(y);
+      }
+    };
+    payments.forEach((p) => addYearFromDate(p.paymentDate || p.createdAt));
+    invoices.forEach((inv) => addYearFromDate(inv.issueDate || inv.createdAt));
+    services.forEach((s) => addYearFromDate(s.onboardingDate || s.startDate || s.createdAt));
+    return Array.from(yearSet).sort((a, b) => b - a);
+  }, [payments, invoices, services, currentYearNum]);
 
   // Date range resolution based on selected period
   const dateRange = useMemo(() => {
@@ -185,7 +204,29 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         month: 'short',
         year: 'numeric',
       });
-      return { start, end, label: `This Month (${label})`, isYearView: false, year: currentYear };
+      return { start, end, label: `This Month (${label})`, isYearView: false, isYearWiseAll: false, year: currentYear };
+    }
+
+    if (period === 'year_wise') {
+      if (selectedYear === 'all') {
+        return {
+          start: '1970-01-01',
+          end: '2099-12-31',
+          label: 'Year-wise (All Years)',
+          isYearView: false,
+          isYearWiseAll: true,
+          year: currentYear,
+        };
+      }
+      const targetYear = Number(selectedYear) || currentYear;
+      return {
+        start: `${targetYear}-01-01`,
+        end: `${targetYear}-12-31`,
+        label: `Year ${targetYear}`,
+        isYearView: true,
+        isYearWiseAll: false,
+        year: targetYear,
+      };
     }
 
     if (period === 'this_quarter') {
@@ -195,7 +236,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
       const start = `${currentYear}-${String(qStartMonth).padStart(2, '0')}-01`;
       const lastDay = new Date(currentYear, qEndMonth, 0).getDate();
       const end = `${currentYear}-${String(qEndMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
-      return { start, end, label: `Q${qIndex + 1} ${currentYear}`, isYearView: false, year: currentYear };
+      return { start, end, label: `Q${qIndex + 1} ${currentYear}`, isYearView: false, isYearWiseAll: false, year: currentYear };
     }
 
     if (period === 'this_year') {
@@ -204,6 +245,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         end: `${currentYear}-12-31`,
         label: `This Year (${currentYear})`,
         isYearView: true,
+        isYearWiseAll: false,
         year: currentYear,
       };
     }
@@ -214,6 +256,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         end: `${currentYear - 1}-12-31`,
         label: `Last Year (${currentYear - 1})`,
         isYearView: true,
+        isYearWiseAll: false,
         year: currentYear - 1,
       };
     }
@@ -224,6 +267,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         end: customEndDate || today,
         label: 'Custom Date Range',
         isYearView: false,
+        isYearWiseAll: false,
         year: currentYear,
       };
     }
@@ -233,9 +277,10 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
       end: '2099-12-31',
       label: 'All Time',
       isYearView: false,
+      isYearWiseAll: false,
       year: currentYear,
     };
-  }, [period, customStartDate, customEndDate]);
+  }, [period, selectedYear, customStartDate, customEndDate]);
 
   // Clients quick lookup map
   const clientsMap = useMemo(() => {
@@ -359,7 +404,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
 
         const sDate = s.onboardingDate || s.startDate || s.createdAt?.slice(0, 10);
         // If not all_time and startDate exists, check if onboarded or active within timeframe
-        if (period !== 'all_time' && sDate && (sDate > end)) return;
+        if (period !== 'all_time' && !dateRange.isYearWiseAll && sDate && sDate > end) return;
 
         const clientObj = clientsMap.get(s.clientId);
         const resolvedClientName = clientObj?.companyName || s.clientName || 'General Client';
@@ -576,6 +621,82 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
       }
     }
 
+    // 5. Year-wise Breakdown Aggregation
+    const yearMap = new Map<string, { business: number; count: number; clients: Set<string> }>();
+    items.forEach((item) => {
+      const yKey = item.date.slice(0, 4);
+      if (!yKey || yKey.length !== 4) return;
+      const existing = yearMap.get(yKey) || { business: 0, count: 0, clients: new Set<string>() };
+      existing.business += item.amount;
+      existing.count += 1;
+      if (item.clientId || item.clientName) {
+        existing.clients.add(item.clientId || item.clientName);
+      }
+      yearMap.set(yKey, existing);
+    });
+
+    const timelineYearSet = new Set<number>([currentYearNum]);
+    yearMap.forEach((_, yKey) => {
+      const y = Number(yKey);
+      if (!Number.isNaN(y)) timelineYearSet.add(y);
+    });
+    if (timelineYearSet.size < 2) {
+      timelineYearSet.add(currentYearNum - 1);
+    }
+
+    const sortedYearsAsc = Array.from(timelineYearSet).sort((a, b) => a - b);
+    const yearsTimeline = sortedYearsAsc.map((y, idx) => {
+      const yKey = String(y);
+      const entry = yearMap.get(yKey);
+      const business = entry?.business || 0;
+      const prevYearEntry = idx > 0 ? yearMap.get(String(sortedYearsAsc[idx - 1])) : undefined;
+      const prevBusiness = prevYearEntry?.business || 0;
+      let yoyChange: number | null = null;
+      if (idx > 0) {
+        if (prevBusiness > 0) {
+          yoyChange = ((business - prevBusiness) / prevBusiness) * 100;
+        } else if (business > 0) {
+          yoyChange = 100;
+        }
+      }
+      return {
+        year: yKey,
+        label: yKey,
+        fullLabel: `Year ${yKey}`,
+        business,
+        recordCount: entry?.count || 0,
+        clientsCount: entry?.clients.size || 0,
+        percentage: totalBusinessValue > 0 ? (business / totalBusinessValue) * 100 : 0,
+        yoyChange,
+      };
+    });
+
+    let peakYear = yearsTimeline[0] || null;
+    yearsTimeline.forEach((y) => {
+      if (!peakYear || y.business > peakYear.business) {
+        peakYear = y;
+      }
+    });
+
+    const activeYearsForAvg = yearsTimeline.filter((y) => y.business > 0);
+    const yearlyAverage =
+      activeYearsForAvg.length > 0
+        ? totalBusinessValue / activeYearsForAvg.length
+        : yearsTimeline.length > 0
+        ? totalBusinessValue / yearsTimeline.length
+        : 0;
+
+    let yoyGrowth: number | null = null;
+    if (activeYearsForAvg.length >= 2) {
+      const lastY = activeYearsForAvg[activeYearsForAvg.length - 1];
+      const prevY = activeYearsForAvg[activeYearsForAvg.length - 2];
+      if (prevY.business > 0) {
+        yoyGrowth = ((lastY.business - prevY.business) / prevY.business) * 100;
+      } else if (lastY.business > 0) {
+        yoyGrowth = 100;
+      }
+    }
+
     return {
       totalBusinessValue,
       totalRecordsCount: items.length,
@@ -588,6 +709,10 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
       peakMonth,
       monthlyAverage,
       momGrowth,
+      yearsTimeline,
+      peakYear,
+      yearlyAverage,
+      yoyGrowth,
     };
   }, [
     calcMethod,
@@ -599,6 +724,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
     existingInvoiceNumbers,
     clientsMap,
     period,
+    currentYearNum,
   ]);
 
   // Filtered clients list for the "View All" modal
@@ -901,15 +1027,36 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                   onChange={(e) => setPeriod(e.target.value as ReportingPeriod)}
                   className="w-full sm:w-auto appearance-none bg-slate-100 dark:bg-[#0F172A] text-slate-800 dark:text-slate-200 text-sm sm:text-xs font-semibold pl-3 pr-8 py-2 rounded-xl border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
                 >
-                  <option value="this_year">This Year (2026)</option>
                   <option value="this_month">This Month</option>
+                  <option value="year_wise">Year-wise</option>
+                  <option value="this_year">This Year ({currentYearNum})</option>
                   <option value="this_quarter">This Quarter</option>
-                  <option value="last_year">Last Year (2025)</option>
+                  <option value="last_year">Last Year ({currentYearNum - 1})</option>
                   <option value="all_time">All Time</option>
                   <option value="custom">Custom Range</option>
                 </select>
                 <Calendar className="w-3.5 h-3.5 text-slate-500 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
               </div>
+
+              {/* Year Selector if Year-wise mode selected */}
+              {period === 'year_wise' && (
+                <div className="relative flex-1 sm:flex-initial">
+                  <select
+                    value={selectedYear}
+                    onChange={(e) => setSelectedYear(e.target.value)}
+                    aria-label="Select year for year-wise calculation"
+                    className="w-full sm:w-auto appearance-none bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 text-sm sm:text-xs font-semibold pl-3 pr-8 py-2 rounded-xl border border-blue-200 dark:border-blue-800/60 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                  >
+                    <option value="all">All Years (Year-wise)</option>
+                    {availableYears.map((yr) => (
+                      <option key={yr} value={String(yr)}>
+                        Year {yr}
+                      </option>
+                    ))}
+                  </select>
+                  <Filter className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
+                </div>
+              )}
 
               {/* Custom Date Inputs if custom range selected */}
               {period === 'custom' && (
@@ -1260,122 +1407,349 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         </div>
 
         {/* ============================================================ */}
-        {/* ROW 2: FULL-WIDTH WIDGET (MONTHLY BUSINESS TREND)           */}
+        {/* ROW 2: FULL-WIDTH WIDGET (MONTHLY OR YEAR-WISE TREND)        */}
         {/* ============================================================ */}
         <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] p-4 sm:p-5 shadow-2xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-base font-bold text-[#0F172A] dark:text-white">
-                Monthly Business Trend
+                {dateRange.isYearWiseAll ? 'Year-wise Business Breakdown' : 'Monthly Business Trend'}
               </h3>
               <p className="text-sm sm:text-xs text-[#64748B] dark:text-[#94A3B8]">
-                Monthly business performance and trajectory over {dateRange.label}
+                {dateRange.isYearWiseAll
+                  ? 'Annual business performance and year-over-year comparison across all years'
+                  : `Monthly business performance and trajectory over ${dateRange.label}`}
               </p>
             </div>
 
             {/* Trend Summary Indicators */}
-            <div className="flex flex-wrap items-center gap-2">
-              {analyticsData.peakMonth && analyticsData.peakMonth.business > 0 && (
+            {dateRange.isYearWiseAll ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {analyticsData.peakYear && analyticsData.peakYear.business > 0 && (
+                  <div className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+                    <span className="text-slate-500 dark:text-slate-400">Peak Year: </span>
+                    <span className="font-bold text-slate-900 dark:text-white">
+                      {analyticsData.peakYear.label} ({formatCompactCurrency(analyticsData.peakYear.business)})
+                    </span>
+                  </div>
+                )}
+
                 <div className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
-                  <span className="text-slate-500 dark:text-slate-400">Peak: </span>
+                  <span className="text-slate-500 dark:text-slate-400">Avg: </span>
                   <span className="font-bold text-slate-900 dark:text-white">
-                    {analyticsData.peakMonth.label} ({formatCompactCurrency(analyticsData.peakMonth.business)})
+                    {formatCompactCurrency(analyticsData.yearlyAverage)}/yr
                   </span>
                 </div>
-              )}
 
-              <div className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
-                <span className="text-slate-500 dark:text-slate-400">Avg: </span>
-                <span className="font-bold text-slate-900 dark:text-white">
-                  {formatCompactCurrency(analyticsData.monthlyAverage)}/mo
-                </span>
+                {analyticsData.yoyGrowth !== null && (
+                  <div
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold ${
+                      analyticsData.yoyGrowth >= 0
+                        ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
+                        : 'bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/60'
+                    }`}
+                    title="Year-over-year growth vs preceding active year"
+                  >
+                    {analyticsData.yoyGrowth >= 0 ? (
+                      <TrendingUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <TrendingDown className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {analyticsData.yoyGrowth >= 0 ? '+' : ''}
+                      {analyticsData.yoyGrowth.toFixed(1)}% YoY
+                    </span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                {analyticsData.peakMonth && analyticsData.peakMonth.business > 0 && (
+                  <div className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+                    <span className="text-slate-500 dark:text-slate-400">Peak: </span>
+                    <span className="font-bold text-slate-900 dark:text-white">
+                      {analyticsData.peakMonth.label} ({formatCompactCurrency(analyticsData.peakMonth.business)})
+                    </span>
+                  </div>
+                )}
+
+                <div className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+                  <span className="text-slate-500 dark:text-slate-400">Avg: </span>
+                  <span className="font-bold text-slate-900 dark:text-white">
+                    {formatCompactCurrency(analyticsData.monthlyAverage)}/mo
+                  </span>
+                </div>
+
+                {analyticsData.momGrowth !== null && (
+                  <div
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold ${
+                      analyticsData.momGrowth >= 0
+                        ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
+                        : 'bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/60'
+                    }`}
+                    title="Period trajectory vs preceding month"
+                  >
+                    {analyticsData.momGrowth >= 0 ? (
+                      <TrendingUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <TrendingDown className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {analyticsData.momGrowth >= 0 ? '+' : ''}
+                      {analyticsData.momGrowth.toFixed(1)}%
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {dateRange.isYearWiseAll ? (
+            <>
+              {/* Year-wise Bar Chart */}
+              <div className="h-[260px] w-full pt-2">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={analyticsData.yearsTimeline}
+                    margin={{ top: 10, right: 15, left: -5, bottom: 0 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke="#E2E8F0"
+                      opacity={0.6}
+                    />
+                    <XAxis
+                      dataKey="label"
+                      stroke="#94A3B8"
+                      fontSize={12}
+                      tickLine={false}
+                      axisLine={false}
+                    />
+                    <YAxis
+                      stroke="#94A3B8"
+                      fontSize={11}
+                      tickLine={false}
+                      axisLine={false}
+                      tickFormatter={(v) => formatCompactCurrency(v)}
+                    />
+                    <Tooltip
+                      cursor={{ fill: 'rgba(37, 99, 235, 0.06)' }}
+                      content={({ active, payload }) => {
+                        if (!active || !payload || !payload.length) return null;
+                        const item = payload[0].payload;
+                        return (
+                          <div className="bg-slate-900 text-white p-3 rounded-xl text-xs shadow-xl border border-slate-700 space-y-1">
+                            <p className="font-bold text-white text-sm">{item.fullLabel}</p>
+                            <p className="text-emerald-400 font-bold text-base">
+                              {formatCurrency(item.business)}
+                            </p>
+                            <p className="text-slate-300 text-[11px]">
+                              {item.recordCount} transaction{item.recordCount === 1 ? '' : 's'} • {item.clientsCount} active client{item.clientsCount === 1 ? '' : 's'}
+                            </p>
+                            <p className="text-[10px] text-blue-300 italic pt-1">
+                              Click bar to inspect {item.year} month-by-month
+                            </p>
+                          </div>
+                        );
+                      }}
+                    />
+                    <Bar
+                      dataKey="business"
+                      fill="#2563EB"
+                      radius={[8, 8, 0, 0]}
+                      maxBarSize={64}
+                      onClick={(data: any) => {
+                        if (data?.year) setSelectedYear(String(data.year));
+                      }}
+                      className="cursor-pointer transition-all hover:opacity-85"
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
 
-              {analyticsData.momGrowth !== null && (
-                <div
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold ${
-                    analyticsData.momGrowth >= 0
-                      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
-                      : 'bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/60'
-                  }`}
-                  title="Period trajectory vs preceding month"
-                >
-                  {analyticsData.momGrowth >= 0 ? (
-                    <TrendingUp className="w-3.5 h-3.5" />
-                  ) : (
-                    <TrendingDown className="w-3.5 h-3.5" />
-                  )}
-                  <span>
-                    {analyticsData.momGrowth >= 0 ? '+' : ''}
-                    {analyticsData.momGrowth.toFixed(1)}%
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Area Chart Container */}
-          <div className="h-[280px] w-full pt-2">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart
-                data={analyticsData.monthsTimeline}
-                margin={{ top: 10, right: 15, left: -5, bottom: 0 }}
-              >
-                <defs>
-                  <linearGradient id="trendGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#2563EB" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="#2563EB" stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  vertical={false}
-                  stroke="#E2E8F0"
-                  opacity={0.6}
-                />
-                <XAxis
-                  dataKey="label"
-                  stroke="#94A3B8"
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <YAxis
-                  stroke="#94A3B8"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                  tickFormatter={(v) => formatCompactCurrency(v)}
-                />
-                <Tooltip
-                  content={({ active, payload }) => {
-                    if (!active || !payload || !payload.length) return null;
-                    const item = payload[0].payload;
-                    return (
-                      <div className="bg-slate-900 text-white p-3 rounded-xl text-xs shadow-xl border border-slate-700 space-y-1">
-                        <p className="font-bold text-white text-sm">{item.fullLabel}</p>
-                        <p className="text-emerald-400 font-bold text-base">
-                          {formatCurrency(item.business)}
-                        </p>
-                        <p className="text-slate-300 text-[11px]">
-                          {item.recordCount} recorded transaction{item.recordCount === 1 ? '' : 's'}
+              {/* Year-wise Summary Breakdown (Mobile Cards + Desktop Table) */}
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                  {[...analyticsData.yearsTimeline].reverse().map((row) => (
+                    <button
+                      key={row.year}
+                      type="button"
+                      onClick={() => setSelectedYear(row.year)}
+                      className="w-full text-left py-3 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded-lg px-2 transition-colors cursor-pointer"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-bold text-[#0F172A] dark:text-white">
+                            {row.year}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">
+                            {row.percentage.toFixed(1)}%
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                          {row.clientsCount} clients • {row.recordCount} transactions
                         </p>
                       </div>
-                    );
-                  }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="business"
-                  stroke="#2563EB"
-                  strokeWidth={2.5}
-                  fillOpacity={1}
-                  fill="url(#trendGradient)"
-                  activeDot={{ r: 6, fill: '#2563EB', stroke: '#FFFFFF', strokeWidth: 2 }}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+                      <div className="text-right flex items-center gap-2 shrink-0">
+                        <div>
+                          <p className="text-sm font-bold text-[#0F172A] dark:text-white tabular-nums">
+                            {formatCurrency(row.business)}
+                          </p>
+                          {row.yoyChange !== null && (
+                            <p
+                              className={`text-[11px] font-semibold ${
+                                row.yoyChange >= 0
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-red-600 dark:text-red-400'
+                              }`}
+                            >
+                              {row.yoyChange >= 0 ? '+' : ''}
+                              {row.yoyChange.toFixed(1)}% YoY
+                            </p>
+                          )}
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-slate-400" />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase border-b border-slate-100 dark:border-slate-800">
+                        <th className="py-2.5 px-3">Year</th>
+                        <th className="py-2.5 px-3 text-right">Active Clients</th>
+                        <th className="py-2.5 px-3 text-right">Transactions</th>
+                        <th className="py-2.5 px-3 text-right">
+                          {calcMethod === 'collected'
+                            ? 'Total Collected'
+                            : calcMethod === 'invoiced'
+                            ? 'Total Invoiced'
+                            : 'Total Contracted'}
+                        </th>
+                        <th className="py-2.5 px-3 text-right">Share</th>
+                        <th className="py-2.5 px-3 text-right">YoY Change</th>
+                        <th className="py-2.5 px-3 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {[...analyticsData.yearsTimeline].reverse().map((row) => (
+                        <tr
+                          key={row.year}
+                          onClick={() => setSelectedYear(row.year)}
+                          className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
+                        >
+                          <td className="py-2.5 px-3 font-bold text-[#0F172A] dark:text-white">
+                            {row.year}
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-slate-600 dark:text-slate-300 tabular-nums">
+                            {row.clientsCount}
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-slate-600 dark:text-slate-300 tabular-nums">
+                            {row.recordCount}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-bold text-[#0F172A] dark:text-white tabular-nums">
+                            {formatCurrency(row.business)}
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">
+                              {row.percentage.toFixed(1)}%
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-semibold tabular-nums">
+                            {row.yoyChange === null ? (
+                              <span className="text-slate-400">—</span>
+                            ) : (
+                              <span
+                                className={
+                                  row.yoyChange >= 0
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-red-600 dark:text-red-400'
+                                }
+                              >
+                                {row.yoyChange >= 0 ? '+' : ''}
+                                {row.yoyChange.toFixed(1)}%
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400">
+                              Inspect <ChevronRight className="w-3 h-3" />
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          ) : (
+            /* Area Chart Container */
+            <div className="h-[280px] w-full pt-2">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart
+                  data={analyticsData.monthsTimeline}
+                  margin={{ top: 10, right: 15, left: -5, bottom: 0 }}
+                >
+                  <defs>
+                    <linearGradient id="trendGradient" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#2563EB" stopOpacity={0.35} />
+                      <stop offset="95%" stopColor="#2563EB" stopOpacity={0.0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke="#E2E8F0"
+                    opacity={0.6}
+                  />
+                  <XAxis
+                    dataKey="label"
+                    stroke="#94A3B8"
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <YAxis
+                    stroke="#94A3B8"
+                    fontSize={11}
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(v) => formatCompactCurrency(v)}
+                  />
+                  <Tooltip
+                    content={({ active, payload }) => {
+                      if (!active || !payload || !payload.length) return null;
+                      const item = payload[0].payload;
+                      return (
+                        <div className="bg-slate-900 text-white p-3 rounded-xl text-xs shadow-xl border border-slate-700 space-y-1">
+                          <p className="font-bold text-white text-sm">{item.fullLabel}</p>
+                          <p className="text-emerald-400 font-bold text-base">
+                            {formatCurrency(item.business)}
+                          </p>
+                          <p className="text-slate-300 text-[11px]">
+                            {item.recordCount} recorded transaction{item.recordCount === 1 ? '' : 's'}
+                          </p>
+                        </div>
+                      );
+                    }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="business"
+                    stroke="#2563EB"
+                    strokeWidth={2.5}
+                    fillOpacity={1}
+                    fill="url(#trendGradient)"
+                    activeDot={{ r: 6, fill: '#2563EB', stroke: '#FFFFFF', strokeWidth: 2 }}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </div>
       </div>
 

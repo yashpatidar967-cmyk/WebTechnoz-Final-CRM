@@ -59,10 +59,6 @@ if (typeof window !== 'undefined') {
     keysToPurge.forEach((k) => localStorage.removeItem(k));
     if (typeof window !== 'undefined' && window.indexedDB && window.indexedDB.deleteDatabase) {
       window.indexedDB.deleteDatabase('webtechnoz_crm_demo_db');
-      if (!localStorage.getItem('wt_hrms_zero_reset_v2')) {
-        window.indexedDB.deleteDatabase('webtechnoz_hrms_db');
-        localStorage.setItem('wt_hrms_zero_reset_v2', 'true');
-      }
     }
   } catch {}
 }
