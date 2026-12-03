@@ -52,8 +52,8 @@ export const GoogleCalendarAutoSyncManager: React.FC<GoogleCalendarAutoSyncManag
   const timeLabel = formatReminderTimeLabel(cfg.reminderTime);
   const scheduleSummary =
     cfg.syncMode === 'daily_countdown'
-      ? `Daily at ${timeLabel} IST (${cfg.countdownDays}-day countdown)`
-      : `At ${timeLabel} IST (Milestone days: ${cfg.milestoneOffsets.join(', ')}d)`;
+      ? `Daily at ${timeLabel} IST (${cfg.countdownDays}-day countdown for yearly · Same-day only for monthly)`
+      : `At ${timeLabel} IST (Milestones: ${cfg.milestoneOffsets.join(', ')}d for yearly · Same-day only for monthly)`;
 
   const eligibleServices = useMemo(
     () => services.filter(isServiceEligibleForCalendar),

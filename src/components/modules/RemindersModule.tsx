@@ -195,14 +195,16 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
           ? dismissedOverride[s.id] === cycleKey
           : Boolean(s.dismissedRenewalDate && s.dismissedRenewalDate === cycleKey);
 
+      const isMonthly = s.billingFrequency === 'monthly';
       let milestone: ExtendedReminderItem['milestone'] = 'future';
       if (days < 0) milestone = 'overdue';
       else if (days === 0) milestone = 'today';
+      else if (isMonthly) milestone = 'future'; // Monthly services remind strictly on their renewal date (same day)
       else if (days === 1) milestone = '1d';
       else if (days === 7) milestone = '7d';
-      else if (s.billingFrequency !== 'monthly' && days === 30) milestone = '30d';
+      else if (days === 30) milestone = '30d';
       else if (days > 1 && days < 7) milestone = 'window_7d';
-      else if (s.billingFrequency !== 'monthly' && days > 7 && days < 30) milestone = 'window_30d';
+      else if (days > 7 && days < 30) milestone = 'window_30d';
       else milestone = 'future';
 
       let status: ReminderItem['status'] = 'upcoming';
@@ -234,25 +236,28 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
     })
     .sort((a, b) => a.daysRemaining - b.daysRemaining);
 
-  // Renewal Cycle Window (Default: less than or equal to 30 days, or <= 7 days for monthly):
-  // Surfaces all recurring services due within their active alert window
+  // Renewal Cycle Window:
+  // - Yearly / Half-yearly / Quarterly: surfaces within 30d / 7d / 1d / due date / overdue
+  // - Monthly: surfaces strictly on the exact renewal date (0d) or when overdue
   const qualifyingReminders = allReminderItems.filter((r) => {
     return r.milestone !== 'future'; // Exclude renewals outside reminder alert window
   });
 
-  // Tab counts
+  // Tab counts (all based on qualifyingReminders so monthly services only alert on their renewal date)
   const count30d = qualifyingReminders.filter((r) => {
     return r.status !== 'completed' && r.daysRemaining > 7 && r.daysRemaining <= 30;
   }).length;
 
-  const count7d = allReminderItems.filter((r) => {
+  const count7d = qualifyingReminders.filter((r) => {
     return r.status !== 'completed' && r.daysRemaining > 1 && r.daysRemaining <= 7;
   }).length;
 
-  const count1d = allReminderItems.filter((r) => r.daysRemaining >= 0 && r.daysRemaining <= 1 && r.status !== 'completed').length;
-  const countDueToday = allReminderItems.filter((r) => r.daysRemaining === 0 && r.status !== 'completed').length;
-  const countOverdue = allReminderItems.filter((r) => r.daysRemaining < 0 && r.status !== 'completed').length;
-  const countSnoozed = allReminderItems.filter((r) => r.status === 'snoozed').length;
+  const count1d = qualifyingReminders.filter(
+    (r) => r.daysRemaining >= 0 && r.daysRemaining <= 1 && r.status !== 'completed'
+  ).length;
+  const countDueToday = qualifyingReminders.filter((r) => r.daysRemaining === 0 && r.status !== 'completed').length;
+  const countOverdue = qualifyingReminders.filter((r) => r.daysRemaining < 0 && r.status !== 'completed').length;
+  const countSnoozed = qualifyingReminders.filter((r) => r.status === 'snoozed').length;
   const countCompleted = allReminderItems.filter((r) => r.status === 'completed').length;
   const countAll = qualifyingReminders.filter((r) => r.status !== 'completed').length;
 
@@ -341,13 +346,13 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
         <div>
           <h1 className="text-xl md:text-2xl font-bold text-[#0F172A] dark:text-white tracking-tight">Automated Renewal Reminders</h1>
           <p className="text-sm text-[#64748B] dark:text-slate-400 mt-0.5">
-            Automated alerts scheduled for services due within <strong className="text-[#0F172A] dark:text-slate-200 font-semibold">30 days</strong>.
+            Yearly &amp; multi-month services alert within <strong className="text-[#0F172A] dark:text-slate-200 font-semibold">30 / 7 / 3 / 1 / 0 days</strong>; monthly services remind strictly on their <strong className="text-[#0F172A] dark:text-slate-200 font-semibold">exact renewal date</strong>.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <div className="px-3 py-2 sm:py-1.5 bg-[#EFF6FF] dark:bg-blue-500/15 border border-[#BFDBFE] dark:border-blue-500/30 rounded-lg text-xs font-semibold text-[#2563EB] dark:text-blue-300 flex items-center gap-2 shadow-2xs">
             <BellRing className="w-4 h-4 text-[#2563EB] dark:text-blue-400 shrink-0" />
-            <span className="tabular-nums">Renewal Window: ≤ 30 Days</span>
+            <span className="tabular-nums">Monthly: Same-Day · Yearly: ≤ 30d</span>
           </div>
         </div>
       </div>

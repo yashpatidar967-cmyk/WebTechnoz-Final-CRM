@@ -131,17 +131,19 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
     );
   }, [services]);
 
-  // 2. Due in 1 Day (daysRemaining >= 0 && daysRemaining <= 1)
+  // 2. Due in 1 Day (monthly services alert on due date only: days === 0; other cycles: 0..1 days)
   const renewalsDueIn1Day = useMemo(() => {
     return recurringServices.filter((s) => {
       const days = calculateDaysRemaining(s.nextRenewalDate);
+      if (s.billingFrequency === 'monthly') return days === 0;
       return days >= 0 && days <= 1;
     });
   }, [recurringServices]);
 
-  // 3. Due in 7 Days (strictly due in 2 to 7 days, excluding due in 1 day)
+  // 3. Due in 7 Days (strictly due in 2 to 7 days for yearly/quarterly/half-yearly; monthly reminds on due date only)
   const renewalsDueNext7Days = useMemo(() => {
     return recurringServices.filter((s) => {
+      if (s.billingFrequency === 'monthly') return false;
       const days = calculateDaysRemaining(s.nextRenewalDate);
       return days > 1 && days <= 7;
     });

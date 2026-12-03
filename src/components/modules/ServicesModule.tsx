@@ -661,7 +661,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                                 <Badge variant="danger">{Math.abs(days)}d Overdue</Badge>
                               ) : days === 0 ? (
                                 <Badge variant="danger">Due Today</Badge>
-                              ) : days <= 7 ? (
+                              ) : srv.billingFrequency !== 'monthly' && days <= 7 ? (
                                 <Badge variant="warning">{days}d left</Badge>
                               ) : (
                                 <Badge variant="neutral">{days}d left</Badge>
@@ -830,7 +830,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                           <Badge variant="danger">{Math.abs(days)}d Overdue</Badge>
                         ) : days === 0 ? (
                           <Badge variant="danger">Due Today</Badge>
-                        ) : days <= 7 ? (
+                        ) : srv.billingFrequency !== 'monthly' && days <= 7 ? (
                           <Badge variant="warning">{days}d left</Badge>
                         ) : (
                           <Badge variant="neutral">{days}d left</Badge>

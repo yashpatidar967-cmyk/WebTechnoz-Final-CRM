@@ -565,7 +565,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
           )}
 
           {activeTab === 'notifications' && (
-            <div className="max-w-3xl space-y-6 text-sm sm:text-xs">
+            <div className="max-w-5xl space-y-6 text-sm sm:text-xs">
               {/* Google Calendar Connection & Sync Controls */}
               <GoogleCalendarSyncPanel
                 variant="full"
@@ -735,7 +735,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                       className="w-full px-3 py-2 bg-white dark:bg-[#172235] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-[#0F172A] dark:text-slate-100 focus:ring-2 focus:ring-[#2563EB] focus:outline-none font-mono"
                     />
                     <p className="text-xs sm:text-[11px] text-[#64748B] dark:text-slate-400 mt-1">
-                      Comma-separated days: 30, 7, 1, 0 (0 = on due date). Used by CRM Reminders &amp; Milestone Calendar mode.
+                      Comma-separated days for yearly / multi-month services: 30, 7, 3, 1, 0 (0 = on due date). Monthly services are always reminded strictly on their exact renewal date (same day).
                     </p>
                   </div>
                 </div>

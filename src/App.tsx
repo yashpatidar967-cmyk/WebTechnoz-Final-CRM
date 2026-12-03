@@ -202,11 +202,14 @@ function CRMContent() {
     return sum + (funnel.selectedServices?.length || 0);
   }, 0);
 
-  // Urgent reminders count (overdue + due in next 7 days, excluding dismissed cycle)
+  // Urgent reminders count:
+  // - Monthly services: due today or overdue (days <= 0)
+  // - Yearly / Half-yearly / Quarterly: overdue + due in next 7 days (days <= 7)
   const urgentRemindersCount = services.filter((s) => {
     if (s.billingFrequency === 'one-time' || !s.nextRenewalDate || s.status === 'cancelled') return false;
     if (s.dismissedRenewalDate && s.dismissedRenewalDate === s.nextRenewalDate) return false;
     const days = calculateDaysRemaining(s.nextRenewalDate);
+    if (s.billingFrequency === 'monthly') return days <= 0;
     return days <= 7;
   }).length;
 

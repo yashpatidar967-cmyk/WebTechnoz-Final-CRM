@@ -275,6 +275,7 @@ export function computeServiceSyncHash(
   const cfg = resolveCalendarConfig(settings);
   const clientName = (client?.companyName || service.clientName || '').trim();
   const renewalDate = service.nextRenewalDate || '';
+  const isMonthly = service.billingFrequency === 'monthly';
   return [
     renewalDate,
     String(service.price ?? 0),
@@ -282,11 +283,11 @@ export function computeServiceSyncHash(
     clientName,
     service.billingFrequency || '',
     cfg.reminderTime,
-    cfg.syncMode,
-    String(cfg.countdownDays),
+    isMonthly ? 'monthly_same_day' : cfg.syncMode,
+    isMonthly ? '0' : String(cfg.countdownDays),
     cfg.popupAlert ? '1' : '0',
     cfg.emailAlert ? '1' : '0',
-    cfg.milestoneOffsets.join(','),
+    isMonthly ? '0' : cfg.milestoneOffsets.join(','),
   ].join('|');
 }
 
@@ -299,6 +300,7 @@ export function buildRenewalEventPayload(
   const today = getTodayKolkata();
   const renewalDate = service.nextRenewalDate || today;
   const daysRemaining = calculateDaysRemaining(renewalDate);
+  const isMonthly = service.billingFrequency === 'monthly';
   const clientName = client?.companyName || service.clientName || 'Client';
   const contactPerson = client?.contactPerson || '';
   const phone = client?.whatsapp || client?.phone || '';
@@ -308,10 +310,16 @@ export function buildRenewalEventPayload(
   const endTime = `${addMinutesToHhmm(cfg.reminderTime, 30)}:00`;
 
   const isOverdue = daysRemaining < 0;
-  const isDueSoon = daysRemaining >= 0 && daysRemaining <= 7;
+  const isDueSoon = !isMonthly && daysRemaining >= 0 && daysRemaining <= 7;
 
   const summaryPrefix = isOverdue ? '[OVERDUE Renewal]' : '[Renewal]';
   const summary = `${summaryPrefix} ${clientName} — ${service.serviceName} (${formatCurrency(service.price)})`;
+
+  const scheduleDescription = isMonthly
+    ? `Same-day reminder on renewal date (${formatDate(renewalDate)}) at ${formatReminderTimeLabel(cfg.reminderTime)} IST (Monthly cycle)`
+    : cfg.syncMode === 'daily_countdown'
+    ? `Daily at ${formatReminderTimeLabel(cfg.reminderTime)} IST (${cfg.countdownDays}-day countdown)`
+    : `Renewal date at ${formatReminderTimeLabel(cfg.reminderTime)} IST (Milestone reminders)`;
 
   const descLines = [
     `WebTechnoz CRM Automated Renewal Reminder`,
@@ -329,11 +337,7 @@ export function buildRenewalEventPayload(
     service.websiteUrl ? `Website: ${service.websiteUrl}` : null,
     service.notes ? `Notes: ${service.notes}` : null,
     ``,
-    `Notification Schedule: ${
-      cfg.syncMode === 'daily_countdown'
-        ? `Daily at ${formatReminderTimeLabel(cfg.reminderTime)} IST (${cfg.countdownDays}-day countdown)`
-        : `Renewal date at ${formatReminderTimeLabel(cfg.reminderTime)} IST (Milestone reminders)`
-    }`,
+    `Notification Schedule: ${scheduleDescription}`,
     `Offline Ready: Cached locally by Google Calendar app — triggers even when mobile data is off.`,
   ].filter(Boolean);
 
@@ -341,7 +345,14 @@ export function buildRenewalEventPayload(
   let recurrence: string[] | undefined;
   const overrides: Array<{ method: 'popup' | 'email'; minutes: number }> = [];
 
-  if (cfg.syncMode === 'daily_countdown') {
+  if (isMonthly) {
+    // Monthly services (e.g. SEO, SMO, SMM): remind strictly on the exact renewal date (same day),
+    // never 7, 3, or 1 day early. If already overdue, surface on today's date.
+    eventStartDate = renewalDate < today ? today : renewalDate;
+    if (cfg.popupAlert) overrides.push({ method: 'popup', minutes: 0 });
+    if (cfg.emailAlert) overrides.push({ method: 'email', minutes: 0 });
+    if (overrides.length === 0) overrides.push({ method: 'popup', minutes: 0 });
+  } else if (cfg.syncMode === 'daily_countdown') {
     if (renewalDate < today) {
       // Overdue renewal: remind daily at 10:00 AM for the next 7 days until renewed
       eventStartDate = today;

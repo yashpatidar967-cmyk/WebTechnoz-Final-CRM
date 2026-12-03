@@ -501,35 +501,11 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
         <button
           type="button"
           role="tab"
-          aria-selected={activeTab === 'revenue'}
-          onClick={() => handleSelectSummaryTab('revenue')}
-          data-crm-card="kpi"
-          className={`text-left w-full p-3.5 sm:p-4 rounded-xl border shadow-2xs cursor-pointer transition-all hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] ${
-            isBento ? 'xl:col-span-4 xl:order-1 p-5' : ''
-          } ${
-            activeTab === 'revenue'
-              ? 'bg-[#ECFDF5]/70 dark:bg-emerald-500/15 border-[#059669] dark:border-emerald-400 ring-2 ring-[#059669]/20 dark:ring-emerald-500/25 shadow-xs'
-              : 'bg-[#FFFFFF] dark:bg-[#1E293B] border-[#E2E8F0] dark:border-[#334155] hover:border-[#A7F3D0] dark:hover:border-emerald-500/50'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-1.5">
-            <span className="text-xs sm:text-[11px] font-semibold text-[#64748B] dark:text-slate-400 uppercase">Total Revenue</span>
-            {activeTab === 'revenue' && <span className="w-2 h-2 rounded-full bg-[#059669] dark:bg-emerald-400 shrink-0" />}
-          </div>
-          <p className={`font-bold text-[#059669] dark:text-emerald-400 tabular-nums mt-1.5 truncate ${isBento ? 'text-2xl' : 'text-lg sm:text-xl'}`}>{formatCurrency(totalRevenue)}</p>
-          <p className="text-xs sm:text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5 tabular-nums">
-            Payments received ({activePayments.length})
-          </p>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
           aria-selected={activeTab === 'invoiced'}
           onClick={() => handleSelectSummaryTab('invoiced')}
           data-crm-card="kpi"
           className={`text-left w-full p-3.5 sm:p-4 rounded-xl border shadow-2xs cursor-pointer transition-all hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] ${
-            isBento ? 'xl:col-span-3 xl:order-2 p-5' : ''
+            isBento ? 'xl:col-span-4 xl:order-1 p-5' : ''
           } ${
             activeTab === 'invoiced'
               ? 'bg-[#EEF2FF]/80 dark:bg-indigo-500/15 border-[#4F46E5] dark:border-indigo-400 ring-2 ring-[#4F46E5]/20 dark:ring-indigo-500/25 shadow-xs'
@@ -543,6 +519,30 @@ export const ProfitLossModule: React.FC<ProfitLossModuleProps> = ({
           <p className={`font-bold text-[#4F46E5] dark:text-indigo-400 tabular-nums mt-1.5 truncate ${isBento ? 'text-2xl' : 'text-lg sm:text-xl'}`}>{formatCurrency(totalInvoiced)}</p>
           <p className="text-xs sm:text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5 tabular-nums">
             Invoices issued ({sortedMonthlyInvoices.length})
+          </p>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'revenue'}
+          onClick={() => handleSelectSummaryTab('revenue')}
+          data-crm-card="kpi"
+          className={`text-left w-full p-3.5 sm:p-4 rounded-xl border shadow-2xs cursor-pointer transition-all hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] ${
+            isBento ? 'xl:col-span-3 xl:order-2 p-5' : ''
+          } ${
+            activeTab === 'revenue'
+              ? 'bg-[#ECFDF5]/70 dark:bg-emerald-500/15 border-[#059669] dark:border-emerald-400 ring-2 ring-[#059669]/20 dark:ring-emerald-500/25 shadow-xs'
+              : 'bg-[#FFFFFF] dark:bg-[#1E293B] border-[#E2E8F0] dark:border-[#334155] hover:border-[#A7F3D0] dark:hover:border-emerald-500/50'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-xs sm:text-[11px] font-semibold text-[#64748B] dark:text-slate-400 uppercase">Total Revenue</span>
+            {activeTab === 'revenue' && <span className="w-2 h-2 rounded-full bg-[#059669] dark:bg-emerald-400 shrink-0" />}
+          </div>
+          <p className={`font-bold text-[#059669] dark:text-emerald-400 tabular-nums mt-1.5 truncate ${isBento ? 'text-2xl' : 'text-lg sm:text-xl'}`}>{formatCurrency(totalRevenue)}</p>
+          <p className="text-xs sm:text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5 tabular-nums">
+            Payments received ({activePayments.length})
           </p>
         </button>
 

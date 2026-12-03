@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Receipt,
   Plus,
@@ -10,6 +10,8 @@ import {
   IndianRupee,
   FileText,
   Calendar,
+  ChevronLeft,
+  ChevronRight,
   CheckCircle,
   AlertCircle,
   Clock,
@@ -85,6 +87,13 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | InvoiceStatus>('all');
+
+  // Month-wise invoice filter state (defaults to current month, e.g. 2026-12)
+  const todayStr = getTodayKolkata();
+  const currentMonthKey = todayStr.slice(0, 7);
+  const currentYearNum = Number(todayStr.slice(0, 4));
+  const [selectedYear, setSelectedYear] = useState<number>(currentYearNum);
+  const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey); // 'YYYY-MM' or 'all'
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
@@ -404,6 +413,11 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
       }
 
       await onRefresh();
+      const createdMonthKey = (created.issueDate || issueDate || '').slice(0, 7);
+      if (selectedMonth !== 'all' && /^\d{4}-\d{2}$/.test(createdMonthKey) && createdMonthKey !== selectedMonth) {
+        setSelectedYear(Number(createdMonthKey.slice(0, 4)));
+        setSelectedMonth(createdMonthKey);
+      }
       setIsCreateOpen(false);
       setIsOneTimePrefill(false);
       resetCreateAdvanceFields();
@@ -861,7 +875,145 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
     });
   };
 
-  const filteredInvoices = invoices.filter((inv) => {
+  const getInvoiceMonthKey = (inv: Invoice): string => {
+    const raw = (inv.issueDate || inv.createdAt || '').trim();
+    return /^\d{4}-\d{2}/.test(raw) ? raw.slice(0, 7) : '';
+  };
+
+  const availableYears = useMemo(() => {
+    const yearSet = new Set<number>([currentYearNum, currentYearNum - 1]);
+    invoices.forEach((inv) => {
+      const mk = getInvoiceMonthKey(inv);
+      if (mk.length >= 4) {
+        const y = Number(mk.slice(0, 4));
+        if (!Number.isNaN(y) && y >= 2000 && y <= 2100) yearSet.add(y);
+      }
+    });
+    return Array.from(yearSet).sort((a, b) => b - a);
+  }, [invoices, currentYearNum]);
+
+  const monthsOverviewForYear = useMemo(() => {
+    const statsByMonth = new Map<string, { count: number; totalBilled: number }>();
+    invoices.forEach((inv) => {
+      const mk = getInvoiceMonthKey(inv);
+      if (!mk || !mk.startsWith(`${selectedYear}-`)) return;
+      const prev = statsByMonth.get(mk) || { count: 0, totalBilled: 0 };
+      prev.count += 1;
+      if (inv.status !== 'cancelled') {
+        prev.totalBilled += Number(inv.total) || 0;
+      }
+      statsByMonth.set(mk, prev);
+    });
+
+    return Array.from({ length: 12 }, (_, idx) => {
+      const monthNum = idx + 1;
+      const monthKey = `${selectedYear}-${String(monthNum).padStart(2, '0')}`;
+      const d = new Date(selectedYear, idx, 1);
+      const shortLabel = d.toLocaleString('en-US', { month: 'short' });
+      const fullLabel = d.toLocaleString('en-US', { month: 'long', year: 'numeric' });
+      const entry = statsByMonth.get(monthKey) || { count: 0, totalBilled: 0 };
+      return {
+        monthKey,
+        shortLabel,
+        fullLabel,
+        count: entry.count,
+        totalBilled: entry.totalBilled,
+        isCurrentMonth: monthKey === currentMonthKey,
+      };
+    });
+  }, [invoices, selectedYear, currentMonthKey]);
+
+  const yearTotalInvoicesCount = useMemo(
+    () => monthsOverviewForYear.reduce((sum, m) => sum + m.count, 0),
+    [monthsOverviewForYear]
+  );
+
+  const activePeriodLabel = useMemo(() => {
+    if (selectedMonth === 'all') return 'All Months';
+    const [y, m] = selectedMonth.split('-').map(Number);
+    if (!y || !m) return selectedMonth;
+    return new Date(y, m - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' });
+  }, [selectedMonth]);
+
+  const handleStepMonth = (delta: -1 | 1) => {
+    const base = selectedMonth === 'all' ? currentMonthKey : selectedMonth;
+    const [y, m] = base.split('-').map(Number);
+    if (!y || !m) return;
+    const target = new Date(y, m - 1 + delta, 1);
+    const nextYear = target.getFullYear();
+    const nextMonth = `${nextYear}-${String(target.getMonth() + 1).padStart(2, '0')}`;
+    setSelectedYear(nextYear);
+    setSelectedMonth(nextMonth);
+  };
+
+  const handleSelectYear = (newYear: number) => {
+    setSelectedYear(newYear);
+    if (selectedMonth !== 'all') {
+      const monthPart = selectedMonth.slice(5, 7) || currentMonthKey.slice(5, 7);
+      setSelectedMonth(`${newYear}-${monthPart}`);
+    }
+  };
+
+  const monthFilteredInvoices = useMemo(() => {
+    if (selectedMonth === 'all') return invoices;
+    return invoices.filter((inv) => getInvoiceMonthKey(inv) === selectedMonth);
+  }, [invoices, selectedMonth]);
+
+  const activeMonthSummary = useMemo(() => {
+    let paidCount = 0;
+    let partialCount = 0;
+    let pendingCount = 0;
+    let totalBilled = 0;
+    let totalCollected = 0;
+    let totalBalance = 0;
+
+    monthFilteredInvoices.forEach((inv) => {
+      if (inv.status === 'paid') paidCount += 1;
+      else if (inv.status === 'partially_paid') partialCount += 1;
+      else if (inv.status === 'due' || inv.status === 'sent' || inv.status === 'overdue') pendingCount += 1;
+
+      if (inv.status !== 'cancelled') {
+        const total = Number(inv.total) || 0;
+        const paid = Math.min(total, Number(inv.amountPaid) || 0);
+        const bal = inv.balanceDue ?? Math.max(0, total - paid);
+        totalBilled += total;
+        totalCollected += paid;
+        totalBalance += Math.max(0, bal);
+      }
+    });
+
+    return {
+      totalCount: monthFilteredInvoices.length,
+      paidCount,
+      partialCount,
+      pendingCount,
+      totalBilled,
+      totalCollected,
+      totalBalance,
+    };
+  }, [monthFilteredInvoices]);
+
+  const statusCountsForActiveMonth = useMemo(() => {
+    const counts: Record<string, number> = {
+      all: monthFilteredInvoices.length,
+      draft: 0,
+      due: 0,
+      partially_paid: 0,
+      paid: 0,
+      overdue: 0,
+      cancelled: 0,
+    };
+    monthFilteredInvoices.forEach((inv) => {
+      if (inv.status === 'sent' || inv.status === 'due') {
+        counts.due += 1;
+      } else if (counts[inv.status] !== undefined) {
+        counts[inv.status] += 1;
+      }
+    });
+    return counts;
+  }, [monthFilteredInvoices]);
+
+  const filteredInvoices = monthFilteredInvoices.filter((inv) => {
     const q = searchQuery.toLowerCase();
     const matchesSearch =
       inv.invoiceNumber?.toLowerCase().includes(q) ||
@@ -930,13 +1082,170 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
         </div>
       </div>
 
+      {/* Month-Wise Invoices Overview & Dropdown Switcher */}
+      <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs overflow-hidden">
+        <div className="px-4 py-3 border-b border-[#E2E8F0] dark:border-[#334155] bg-slate-50/80 dark:bg-[#111827] flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="w-8 h-8 rounded-lg bg-[#EFF6FF] dark:bg-blue-500/15 border border-[#BFDBFE] dark:border-blue-500/30 flex items-center justify-center text-[#2563EB] dark:text-blue-400 shrink-0">
+              <Calendar className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-sm font-bold text-[#0F172A] dark:text-white tracking-tight">
+                  Month-Wise Invoices
+                </h2>
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#EFF6FF] dark:bg-blue-500/15 text-[#1D4ED8] dark:text-blue-300 border border-[#BFDBFE] dark:border-blue-500/30 tabular-nums">
+                  {activePeriodLabel} · {activeMonthSummary.totalCount}{' '}
+                  {activeMonthSummary.totalCount === 1 ? 'invoice' : 'invoices'}
+                </span>
+              </div>
+              <p className="text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">
+                {selectedYear} total: <strong className="text-[#334155] dark:text-slate-200 tabular-nums">{yearTotalInvoicesCount}</strong>{' '}
+                {yearTotalInvoicesCount === 1 ? 'invoice' : 'invoices'} · Select a month from the dropdown to filter invoices.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap w-full md:w-auto">
+            <div className="inline-flex items-center w-full sm:w-auto rounded-lg border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#172235] overflow-hidden shadow-2xs">
+              <button
+                type="button"
+                onClick={() => handleStepMonth(-1)}
+                title="Previous Month"
+                aria-label="Previous Month"
+                className="p-2 sm:p-1.5 text-[#475569] dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-[#0F172A] dark:hover:text-white transition-colors cursor-pointer border-r border-[#E2E8F0] dark:border-[#334155] shrink-0"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+
+              <select
+                aria-label="Select Month"
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(e.target.value)}
+                className="flex-1 sm:flex-initial min-w-0 sm:min-w-[165px] px-2.5 py-1.5 text-xs font-semibold bg-transparent text-[#0F172A] dark:text-slate-100 focus:outline-none cursor-pointer tabular-nums"
+              >
+                <option value="all" className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">
+                  All Months ({invoices.length})
+                </option>
+                {monthsOverviewForYear.map((m) => {
+                  const monthOnly = m.fullLabel.replace(` ${selectedYear}`, '');
+                  return (
+                    <option
+                      key={m.monthKey}
+                      value={m.monthKey}
+                      className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100"
+                    >
+                      {monthOnly} ({m.count})
+                    </option>
+                  );
+                })}
+              </select>
+
+              <select
+                aria-label="Select Year"
+                value={selectedYear}
+                onChange={(e) => handleSelectYear(Number(e.target.value))}
+                className="px-2 py-1.5 text-xs font-semibold bg-slate-50/70 dark:bg-slate-800/60 text-[#0F172A] dark:text-slate-100 border-l border-[#E2E8F0] dark:border-[#334155] focus:outline-none cursor-pointer tabular-nums shrink-0"
+              >
+                {availableYears.map((yr) => (
+                  <option key={yr} value={yr} className="bg-white dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100">
+                    {yr}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={() => handleStepMonth(1)}
+                title="Next Month"
+                aria-label="Next Month"
+                className="p-2 sm:p-1.5 text-[#475569] dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-[#0F172A] dark:hover:text-white transition-colors cursor-pointer border-l border-[#E2E8F0] dark:border-[#334155] shrink-0"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+
+            {selectedMonth !== currentMonthKey && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedYear(currentYearNum);
+                  setSelectedMonth(currentMonthKey);
+                }}
+                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 border border-[#BFDBFE] dark:border-blue-500/30 hover:bg-[#DBEAFE] dark:hover:bg-blue-500/25 transition-colors cursor-pointer"
+              >
+                This Month
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Active Month Summary Strip */}
+        <div className="p-3.5 sm:p-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          <div className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0F172A]/60 border border-[#E2E8F0]/80 dark:border-slate-800">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400 block">
+              {activePeriodLabel} Invoices
+            </span>
+            <div className="flex items-baseline gap-1.5 mt-0.5 flex-wrap">
+              <span className="text-sm font-bold text-[#0F172A] dark:text-white tabular-nums">
+                {activeMonthSummary.totalCount}
+              </span>
+              {activeMonthSummary.totalCount > 0 && (
+                <span className="text-[10.5px] text-[#64748B] dark:text-slate-400">
+                  {[
+                    activeMonthSummary.paidCount > 0 ? `${activeMonthSummary.paidCount} paid` : '',
+                    activeMonthSummary.partialCount > 0 ? `${activeMonthSummary.partialCount} partial` : '',
+                    activeMonthSummary.pendingCount > 0 ? `${activeMonthSummary.pendingCount} due` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0F172A]/60 border border-[#E2E8F0]/80 dark:border-slate-800">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400 block">
+              Total Billed
+            </span>
+            <span className="text-sm font-bold text-[#0F172A] dark:text-white tabular-nums mt-0.5 block">
+              {formatCurrency(activeMonthSummary.totalBilled)}
+            </span>
+          </div>
+
+          <div className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0F172A]/60 border border-[#E2E8F0]/80 dark:border-slate-800">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400 block">
+              Collected
+            </span>
+            <span className="text-sm font-bold text-[#059669] dark:text-emerald-400 tabular-nums mt-0.5 block">
+              {formatCurrency(activeMonthSummary.totalCollected)}
+            </span>
+          </div>
+
+          <div className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0F172A]/60 border border-[#E2E8F0]/80 dark:border-slate-800">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400 block">
+              Balance Due
+            </span>
+            <span
+              className={`text-sm font-bold tabular-nums mt-0.5 block ${
+                activeMonthSummary.totalBalance > 0
+                  ? 'text-[#D97706] dark:text-amber-400'
+                  : 'text-[#64748B] dark:text-slate-400'
+              }`}
+            >
+              {formatCurrency(activeMonthSummary.totalBalance)}
+            </span>
+          </div>
+        </div>
+      </div>
+
       <div className="bg-white dark:bg-[#1E293B] rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs overflow-hidden">
         <div className="p-3.5 sm:p-4 border-b border-[#E2E8F0] dark:border-[#334155] bg-slate-50 dark:bg-[#111827] flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
           <div className="relative w-full sm:w-72">
             <Search className="w-4 h-4 text-[#94A3B8] dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search invoice # or client..."
+              placeholder={`Search in ${activePeriodLabel}...`}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-9 pr-3 py-2 sm:py-1.5 text-base sm:text-xs bg-[#FFFFFF] dark:bg-[#172235] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
@@ -944,27 +1253,48 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0 text-xs w-full sm:w-auto">
-            {(['all', 'draft', 'due', 'partially_paid', 'paid', 'overdue', 'cancelled'] as const).map((st) => (
-              <button
-                key={st}
-                onClick={() => setStatusFilter(st)}
-                className={`px-3 sm:px-2.5 py-2 sm:py-1 min-h-[38px] sm:min-h-0 rounded-lg font-medium capitalize transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
-                  statusFilter === st
-                    ? 'bg-[#2563EB] dark:bg-blue-600 text-white border-[#2563EB] dark:border-blue-500 shadow-2xs'
-                    : 'bg-[#FFFFFF] dark:bg-slate-800/90 text-[#64748B] dark:text-slate-300 hover:text-[#0F172A] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 border-[#E2E8F0] dark:border-slate-700'
-                }`}
-              >
-                {st.replace('_', ' ')}
-              </button>
-            ))}
+            {(['all', 'draft', 'due', 'partially_paid', 'paid', 'overdue', 'cancelled'] as const).map((st) => {
+              const stCount = statusCountsForActiveMonth[st] || 0;
+              return (
+                <button
+                  key={st}
+                  onClick={() => setStatusFilter(st)}
+                  className={`px-3 sm:px-2.5 py-2 sm:py-1 min-h-[38px] sm:min-h-0 rounded-lg font-medium capitalize transition-colors cursor-pointer whitespace-nowrap shrink-0 border tabular-nums ${
+                    statusFilter === st
+                      ? 'bg-[#2563EB] dark:bg-blue-600 text-white border-[#2563EB] dark:border-blue-500 shadow-2xs'
+                      : 'bg-[#FFFFFF] dark:bg-slate-800/90 text-[#64748B] dark:text-slate-300 hover:text-[#0F172A] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 border-[#E2E8F0] dark:border-slate-700'
+                  }`}
+                >
+                  {st.replace('_', ' ')}
+                  {stCount > 0 ? ` (${stCount})` : ''}
+                </button>
+              );
+            })}
           </div>
         </div>
 
         {/* Mobile Invoice Cards */}
         <div className="md:hidden">
           {filteredInvoices.length === 0 ? (
-            <div className="p-10 text-center text-sm text-[#64748B] dark:text-slate-400">
-              No invoices found. Click "Create Invoice" to generate an invoice.
+            <div className="p-10 text-center space-y-3">
+              <p className="text-sm text-[#64748B] dark:text-slate-400">
+                {selectedMonth !== 'all'
+                  ? `No invoices found for ${activePeriodLabel}.`
+                  : 'No invoices found. Click "Create Invoice" to generate an invoice.'}
+              </p>
+              {selectedMonth !== 'all' && invoices.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedMonth('all');
+                    setStatusFilter('all');
+                    setSearchQuery('');
+                  }}
+                  className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 border border-[#BFDBFE] dark:border-blue-500/30 hover:bg-[#DBEAFE] transition-colors cursor-pointer"
+                >
+                  View All Months ({invoices.length})
+                </button>
+              )}
             </div>
           ) : (
             <div className="divide-y divide-[#E2E8F0] dark:divide-[#334155]">
@@ -982,9 +1312,16 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                   <div key={inv.id} className="p-4 space-y-3 bg-white dark:bg-[#1E293B] hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <span className="font-mono font-bold text-sm text-[#2563EB] dark:text-blue-400 block tabular-nums">
-                          {inv.invoiceNumber}
-                        </span>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono font-bold text-sm text-[#2563EB] dark:text-blue-400 tabular-nums">
+                            {inv.invoiceNumber}
+                          </span>
+                          {inv.issueDate && (
+                            <span className="text-[11px] font-mono text-[#64748B] dark:text-slate-400">
+                              {formatDate(inv.issueDate)}
+                            </span>
+                          )}
+                        </div>
                         <button
                           onClick={() => onNavigateToClient(inv.clientId)}
                           className="font-semibold text-sm text-[#0F172A] dark:text-slate-100 hover:text-[#2563EB] dark:hover:text-blue-400 hover:underline text-left cursor-pointer mt-0.5 block"
@@ -1148,8 +1485,25 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
         <div className="hidden md:block overflow-x-auto">
           {filteredInvoices.length === 0 ? (
-            <div className="p-12 text-center text-xs text-[#64748B] dark:text-slate-400">
-              No invoices found. Click "Create Invoice" to generate an invoice.
+            <div className="p-12 text-center space-y-3">
+              <p className="text-xs text-[#64748B] dark:text-slate-400">
+                {selectedMonth !== 'all'
+                  ? `No invoices found for ${activePeriodLabel}.`
+                  : 'No invoices found. Click "Create Invoice" to generate an invoice.'}
+              </p>
+              {selectedMonth !== 'all' && invoices.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedMonth('all');
+                    setStatusFilter('all');
+                    setSearchQuery('');
+                  }}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 border border-[#BFDBFE] dark:border-blue-500/30 hover:bg-[#DBEAFE] transition-colors cursor-pointer"
+                >
+                  View All Months ({invoices.length})
+                </button>
+              )}
             </div>
           ) : (
             <table className="w-full min-w-[780px] text-left border-collapse text-xs">
@@ -1178,8 +1532,15 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
                   return (
                   <tr key={inv.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/45 transition-colors">
-                    <td className="py-3.5 px-4 font-mono font-bold text-[#2563EB] dark:text-blue-400 whitespace-nowrap tabular-nums">
-                      {inv.invoiceNumber}
+                    <td className="py-3.5 px-4 whitespace-nowrap tabular-nums">
+                      <div className="font-mono font-bold text-[#2563EB] dark:text-blue-400">
+                        {inv.invoiceNumber}
+                      </div>
+                      {inv.issueDate && (
+                        <div className="text-[10.5px] font-mono text-[#64748B] dark:text-slate-400 mt-0.5">
+                          {formatDate(inv.issueDate)}
+                        </div>
+                      )}
                     </td>
 
                     <td className="py-3.5 px-4 font-medium text-[#0F172A] dark:text-slate-100">

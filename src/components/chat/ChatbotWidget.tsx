@@ -105,12 +105,13 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
       .map((s) => ({
         service: s.serviceName,
         client: s.clientName,
+        billingFrequency: s.billingFrequency,
         nextRenewal: s.nextRenewalDate,
         daysRemaining: calculateDaysRemaining(s.nextRenewalDate!),
         price: s.price,
         status: s.status,
       }))
-      .filter((s) => s.daysRemaining <= 30)
+      .filter((s) => (s.billingFrequency === 'monthly' ? s.daysRemaining <= 0 : s.daysRemaining <= 30))
       .sort((a, b) => a.daysRemaining - b.daysRemaining)
       .slice(0, 15);
 
@@ -142,7 +143,9 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
         totalClients: clients.length,
         totalServices: services.length,
         totalInvoices: invoices.length,
-        urgentRenewalsCount: upcomingRenewals.filter((r) => r.daysRemaining <= 7).length,
+        urgentRenewalsCount: upcomingRenewals.filter((r) =>
+          r.billingFrequency === 'monthly' ? r.daysRemaining <= 0 : r.daysRemaining <= 7
+        ).length,
         activeProspectsCount: activeProspects.length,
       },
       upcomingRenewals,

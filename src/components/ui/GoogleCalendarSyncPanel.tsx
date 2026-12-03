@@ -243,174 +243,331 @@ export const GoogleCalendarSyncPanel: React.FC<GoogleCalendarSyncPanelProps> = (
 
   const scheduleSummary =
     cfg.syncMode === 'daily_countdown'
-      ? `Daily at ${timeLabel} IST (${cfg.countdownDays}-day countdown)`
-      : `At ${timeLabel} IST (Milestone days: ${cfg.milestoneOffsets.join(', ')}d)`;
+      ? `Daily at ${timeLabel} IST (${cfg.countdownDays}-day countdown for yearly · Same-day only for monthly)`
+      : `At ${timeLabel} IST (Milestones: ${cfg.milestoneOffsets.join(', ')}d for yearly · Same-day only for monthly)`;
 
   return (
     <>
       <div
-        className={`rounded-xl border transition-colors ${
+        className={`rounded-xl border transition-colors overflow-hidden ${
           isLinked
             ? 'bg-white dark:bg-[#1E293B] border-[#BFDBFE] dark:border-blue-500/35'
             : 'bg-white dark:bg-[#1E293B] border-[#E2E8F0] dark:border-[#334155]'
-        } ${variant === 'full' ? 'p-4 sm:p-5 space-y-4' : 'p-4 space-y-3'} shadow-2xs`}
+        } shadow-2xs`}
       >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] dark:bg-blue-500/15 border border-[#BFDBFE]/80 dark:border-blue-500/30 flex items-center justify-center shrink-0 mt-0.5">
-              <GoogleCalendarIcon className="w-6 h-6" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm font-bold text-[#0F172A] dark:text-white">
-                  Google Calendar Offline Renewal Alerts
-                </h3>
-                {isConnected ? (
-                  <Badge variant="success" size="sm">Connected</Badge>
-                ) : isLinked ? (
-                  <Badge variant="success" size="sm">Linked · Alerts Active</Badge>
+        {variant === 'full' ? (
+          <>
+            {/* Zone 1: Header & Connection Identity */}
+            <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+              <div className="flex items-start gap-3.5 min-w-0">
+                <div className="w-11 h-11 rounded-xl bg-[#EFF6FF] dark:bg-blue-500/15 border border-[#BFDBFE]/80 dark:border-blue-500/30 flex items-center justify-center shrink-0">
+                  <GoogleCalendarIcon className="w-6 h-6" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-base sm:text-[15px] font-bold text-[#0F172A] dark:text-white tracking-tight">
+                      Google Calendar Offline Renewal Alerts
+                    </h3>
+                    {isConnected ? (
+                      <Badge variant="success" size="sm">Connected</Badge>
+                    ) : isLinked ? (
+                      <Badge variant="success" size="sm">Linked · Alerts Active</Badge>
+                    ) : (
+                      <Badge variant="neutral" size="sm">Not Connected</Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-[#64748B] dark:text-slate-400 mt-1 leading-relaxed">
+                    {isLinked ? (
+                      <>
+                        Linked account:{' '}
+                        <strong className="text-[#0F172A] dark:text-slate-200 font-semibold break-all">
+                          {linkedEmail || 'Primary Google Calendar'}
+                        </strong>
+                        {!isConnected && (
+                          <span className="block text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">
+                            Synced renewals remain active on your Google Calendar even after closing the CRM. Click Sync anytime to push new updates.
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        Sync active service renewals to Google Calendar for automated{' '}
+                        <strong className="text-[#0F172A] dark:text-slate-200">{timeLabel} IST</strong> morning alerts that ring even when mobile data is off.
+                      </>
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <div className="shrink-0 self-start sm:self-center">
+                {!isLinked ? (
+                  <GoogleSignInButton
+                    onClick={async () => {
+                      const ok = await connect();
+                      if (ok && onRefresh) await onRefresh().catch(() => {});
+                    }}
+                    loading={connecting}
+                    label="Sign in with Google"
+                    className="w-full sm:w-auto"
+                  />
                 ) : (
-                  <Badge variant="neutral" size="sm">Not Connected</Badge>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await disconnect();
+                      if (onRefresh) await onRefresh().catch(() => {});
+                    }}
+                    title="Unlink Google Calendar from this CRM"
+                    className="min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 dark:bg-slate-800 text-[#475569] dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-[#0F172A] dark:hover:text-white border border-[#E2E8F0] dark:border-slate-700 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Unlink Account</span>
+                  </button>
                 )}
               </div>
-              <p className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5 leading-relaxed">
-                {isLinked ? (
-                  <>
-                    Linked to <strong className="text-[#0F172A] dark:text-slate-200">{linkedEmail || 'Primary Google Calendar'}</strong> ·{' '}
-                    <span className="text-[#2563EB] dark:text-blue-400 font-semibold">{scheduleSummary}</span>
-                    {!isConnected && (
-                      <span className="block text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">
-                        Synced renewals stay active on your Google Calendar even after closing the CRM. Clicking Sync will quickly re-verify Google permission to push updates.
+            </div>
+
+            {/* Zone 2: Structured 4-Column Status & Schedule Strip */}
+            <div className="px-4 sm:px-5 pb-4 sm:pb-5 space-y-3">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <div className="px-3 py-2.5 rounded-lg bg-slate-50/90 dark:bg-[#0F172A]/65 border border-[#E2E8F0] dark:border-[#334155]">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400 flex items-center gap-1.5">
+                    <Clock className="w-3 h-3 text-[#2563EB] dark:text-blue-400 shrink-0" />
+                    Alert Time
+                  </span>
+                  <p className="text-sm font-bold text-[#0F172A] dark:text-white mt-1 tabular-nums">
+                    {timeLabel} IST
+                  </p>
+                </div>
+
+                <div className="px-3 py-2.5 rounded-lg bg-slate-50/90 dark:bg-[#0F172A]/65 border border-[#E2E8F0] dark:border-[#334155]">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400 flex items-center gap-1.5">
+                    <CalendarCheck className="w-3 h-3 text-[#2563EB] dark:text-blue-400 shrink-0" />
+                    Renewals Synced
+                  </span>
+                  <p className="text-sm font-bold text-[#0F172A] dark:text-white mt-1 tabular-nums">
+                    {syncedCount}/{eligibleServices.length}
+                    {unsyncedCount > 0 ? (
+                      <span className="ml-1.5 text-[11px] font-semibold text-[#D97706] dark:text-amber-400">
+                        ({unsyncedCount} pending)
+                      </span>
+                    ) : (
+                      <span className="ml-1.5 text-[11px] font-semibold text-[#059669] dark:text-emerald-400">
+                        All synced
                       </span>
                     )}
-                  </>
+                  </p>
+                </div>
+
+                <div className="px-3 py-2.5 rounded-lg bg-slate-50/90 dark:bg-[#0F172A]/65 border border-[#E2E8F0] dark:border-[#334155]">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400 flex items-center gap-1.5">
+                    <WifiOff className="w-3 h-3 text-[#059669] dark:text-emerald-400 shrink-0" />
+                    Delivery Mode
+                  </span>
+                  <p className="text-sm font-bold text-[#059669] dark:text-emerald-400 mt-1">
+                    Offline Ready
+                  </p>
+                </div>
+
+                <div className="px-3 py-2.5 rounded-lg bg-slate-50/90 dark:bg-[#0F172A]/65 border border-[#E2E8F0] dark:border-[#334155]">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400 flex items-center gap-1.5">
+                    <RefreshCw className="w-3 h-3 text-[#059669] dark:text-emerald-400 shrink-0" />
+                    Auto-Sync
+                  </span>
+                  <p className="text-sm font-bold text-[#0F172A] dark:text-white mt-1">
+                    {companySettings?.googleCalendarAutoSync !== false ? (
+                      <span className="text-[#059669] dark:text-emerald-400">Enabled</span>
+                    ) : (
+                      <span className="text-[#64748B] dark:text-slate-400">Manual</span>
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <div className="px-3.5 py-2.5 rounded-lg bg-[#EFF6FF]/75 dark:bg-blue-950/35 border border-[#BFDBFE]/80 dark:border-blue-800/50 flex items-center gap-2 text-xs text-[#1E40AF] dark:text-blue-200">
+                <CalendarClock className="w-4 h-4 text-[#2563EB] dark:text-blue-400 shrink-0" />
+                <span className="font-medium leading-snug">{scheduleSummary}</span>
+              </div>
+            </div>
+
+            {/* Zone 3: Dedicated Action Bar */}
+            {isLinked && (
+              <div className="px-4 sm:px-5 py-3 bg-slate-50/80 dark:bg-[#111827] border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    loading={preparingPlan || connecting}
+                    icon={<RefreshCw className="w-3.5 h-3.5" />}
+                    onClick={() => void handleOpenSyncConfirmation()}
+                    className="flex-1 sm:flex-initial"
+                  >
+                    {unsyncedCount > 0 ? `Sync Changes (${unsyncedCount})` : 'Check Calendar Sync'}
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    icon={<BellRing className="w-3.5 h-3.5 text-[#2563EB] dark:text-blue-400" />}
+                    onClick={() => setIsTestConfirmOpen(true)}
+                    className="flex-1 sm:flex-initial"
+                  >
+                    Test Alert (+2 min)
+                  </Button>
+                </div>
+
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  loading={preparingCleanup}
+                  icon={<Trash2 className="w-3.5 h-3.5 text-[#DC2626] dark:text-red-400" />}
+                  onClick={() => void handleOpenCleanupConfirmation()}
+                  className="w-full sm:w-auto text-[#B91C1C] dark:text-red-300 hover:bg-[#FEF2F2] dark:hover:bg-red-950/40 border-[#FECACA] dark:border-red-900/60"
+                >
+                  Remove CRM Events
+                </Button>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="p-4 space-y-3">
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] dark:bg-blue-500/15 border border-[#BFDBFE]/80 dark:border-blue-500/30 flex items-center justify-center shrink-0 mt-0.5">
+                  <GoogleCalendarIcon className="w-6 h-6" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-sm font-bold text-[#0F172A] dark:text-white">
+                      Google Calendar Offline Renewal Alerts
+                    </h3>
+                    {isConnected ? (
+                      <Badge variant="success" size="sm">Connected</Badge>
+                    ) : isLinked ? (
+                      <Badge variant="success" size="sm">Linked · Alerts Active</Badge>
+                    ) : (
+                      <Badge variant="neutral" size="sm">Not Connected</Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5 leading-relaxed">
+                    {isLinked ? (
+                      <>
+                        Linked to <strong className="text-[#0F172A] dark:text-slate-200">{linkedEmail || 'Primary Google Calendar'}</strong> ·{' '}
+                        <span className="text-[#2563EB] dark:text-blue-400 font-semibold">{scheduleSummary}</span>
+                        {!isConnected && (
+                          <span className="block text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">
+                            Synced renewals stay active on your Google Calendar even after closing the CRM. Clicking Sync will quickly re-verify Google permission to push updates.
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        Sync all active service renewals to your Google Calendar for automated <strong className="text-[#0F172A] dark:text-slate-200">{timeLabel} IST</strong> morning notifications that ring even when mobile data is off.
+                      </>
+                    )}
+                  </p>
+
+                  {/* Compact single-line info chips */}
+                  <div className="flex flex-wrap items-center gap-2 mt-2 text-[11px]">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/90 text-[#475569] dark:text-slate-300 border border-[#E2E8F0] dark:border-slate-700 font-medium whitespace-nowrap">
+                      <Clock className="w-3 h-3 text-[#2563EB] dark:text-blue-400 shrink-0" />
+                      {timeLabel} IST
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#065F46] dark:text-emerald-300 border border-[#A7F3D0] dark:border-emerald-500/30 font-medium whitespace-nowrap">
+                      <WifiOff className="w-3 h-3 shrink-0" />
+                      Works Offline (Data Off)
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#EFF6FF] dark:bg-blue-500/15 text-[#1E40AF] dark:text-blue-300 border border-[#BFDBFE] dark:border-blue-500/30 font-medium tabular-nums whitespace-nowrap">
+                      <CalendarCheck className="w-3 h-3 shrink-0" />
+                      {syncedCount}/{eligibleServices.length} Renewals Synced
+                      {unsyncedCount > 0 ? ` (${unsyncedCount} pending)` : ''}
+                    </span>
+                    {companySettings?.googleCalendarAutoSync !== false && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#065F46] dark:text-emerald-300 border border-[#A7F3D0] dark:border-emerald-500/30 font-medium whitespace-nowrap">
+                        <RefreshCw className="w-3 h-3 shrink-0" />
+                        Auto-Sync ON
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Right-side actions */}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {!isLinked ? (
+                  <GoogleSignInButton
+                    onClick={async () => {
+                      const ok = await connect();
+                      if (ok && onRefresh) await onRefresh().catch(() => {});
+                    }}
+                    loading={connecting}
+                    label="Sign in with Google"
+                    className="w-full sm:w-auto"
+                  />
                 ) : (
                   <>
-                    Sync all active service renewals to your Google Calendar for automated <strong className="text-[#0F172A] dark:text-slate-200">{timeLabel} IST</strong> morning notifications that ring even when mobile data is off.
-                  </>
-                )}
-              </p>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      loading={preparingPlan || connecting}
+                      icon={<RefreshCw className="w-3.5 h-3.5" />}
+                      onClick={() => void handleOpenSyncConfirmation()}
+                      className="flex-1 sm:flex-initial"
+                    >
+                      {unsyncedCount > 0 ? `Sync Changes (${unsyncedCount})` : 'Check Calendar Sync'}
+                    </Button>
 
-              {/* Compact info pills */}
-              <div className="flex flex-wrap items-center gap-2 mt-2 text-[11px]">
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/90 text-[#475569] dark:text-slate-300 border border-[#E2E8F0] dark:border-slate-700 font-medium">
-                  <Clock className="w-3 h-3 text-[#2563EB] dark:text-blue-400" />
-                  {timeLabel} IST
-                </span>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#065F46] dark:text-emerald-300 border border-[#A7F3D0] dark:border-emerald-500/30 font-medium">
-                  <WifiOff className="w-3 h-3" />
-                  Works Offline (Data Off)
-                </span>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#EFF6FF] dark:bg-blue-500/15 text-[#1E40AF] dark:text-blue-300 border border-[#BFDBFE] dark:border-blue-500/30 font-medium tabular-nums">
-                  <CalendarCheck className="w-3 h-3" />
-                  {syncedCount}/{eligibleServices.length} Renewals Synced
-                  {unsyncedCount > 0 ? ` (${unsyncedCount} pending)` : ''}
-                </span>
-                {companySettings?.googleCalendarAutoSync !== false && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#065F46] dark:text-emerald-300 border border-[#A7F3D0] dark:border-emerald-500/30 font-medium">
-                    <RefreshCw className="w-3 h-3" />
-                    Auto-Sync ON
-                  </span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await disconnect();
+                        if (onRefresh) await onRefresh().catch(() => {});
+                      }}
+                      title="Unlink Google Calendar from this CRM"
+                      className="min-h-[36px] px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 dark:bg-slate-800 text-[#475569] dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 border border-[#E2E8F0] dark:border-slate-700 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Unlink</span>
+                    </button>
+                  </>
                 )}
               </div>
             </div>
           </div>
-
-          {/* Right-side actions */}
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {!isLinked ? (
-              <GoogleSignInButton
-                onClick={async () => {
-                  const ok = await connect();
-                  if (ok && onRefresh) await onRefresh().catch(() => {});
-                }}
-                loading={connecting}
-                label="Sign in with Google"
-                className="w-full sm:w-auto"
-              />
-            ) : (
-              <>
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  loading={preparingPlan || connecting}
-                  icon={<RefreshCw className="w-3.5 h-3.5" />}
-                  onClick={() => void handleOpenSyncConfirmation()}
-                  className="flex-1 sm:flex-initial"
-                >
-                  {unsyncedCount > 0 ? `Sync Changes (${unsyncedCount})` : 'Check Calendar Sync'}
-                </Button>
-
-                {variant === 'full' && (
-                  <>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      icon={<BellRing className="w-3.5 h-3.5 text-[#2563EB] dark:text-blue-400" />}
-                      onClick={() => setIsTestConfirmOpen(true)}
-                      className="flex-1 sm:flex-initial"
-                    >
-                      Test Alert (+2 min)
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      loading={preparingCleanup}
-                      icon={<Trash2 className="w-3.5 h-3.5 text-[#DC2626] dark:text-red-400" />}
-                      onClick={() => void handleOpenCleanupConfirmation()}
-                      className="flex-1 sm:flex-initial"
-                    >
-                      Remove CRM Events
-                    </Button>
-                  </>
-                )}
-
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await disconnect();
-                    if (onRefresh) await onRefresh().catch(() => {});
-                  }}
-                  title="Unlink Google Calendar from this CRM"
-                  className="min-h-[36px] px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 dark:bg-slate-800 text-[#475569] dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 border border-[#E2E8F0] dark:border-slate-700 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Unlink</span>
-                </button>
-              </>
-            )}
-          </div>
-        </div>
+        )}
 
         {(authError || localStatus) && (
-          <div
-            className={`p-3 rounded-lg text-xs flex items-center justify-between gap-2 border ${
-              authError || localStatus?.type === 'error'
-                ? 'bg-[#FEF2F2] dark:bg-red-950/40 border-[#FECACA] dark:border-red-800/60 text-[#991B1B] dark:text-red-300'
-                : 'bg-[#ECFDF5] dark:bg-emerald-950/40 border-[#A7F3D0] dark:border-emerald-800/60 text-[#065F46] dark:text-emerald-300'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              {authError || localStatus?.type === 'error' ? (
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-              ) : (
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-              )}
-              <span>{authError || localStatus?.text}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                clearError();
-                setLocalStatus(null);
-              }}
-              className="font-bold opacity-75 hover:opacity-100 cursor-pointer px-1"
+          <div className="px-4 sm:px-5 py-3 border-t border-[#E2E8F0] dark:border-[#334155]">
+            <div
+              className={`p-3 rounded-lg text-xs flex items-center justify-between gap-2 border ${
+                authError || localStatus?.type === 'error'
+                  ? 'bg-[#FEF2F2] dark:bg-red-950/40 border-[#FECACA] dark:border-red-800/60 text-[#991B1B] dark:text-red-300'
+                  : 'bg-[#ECFDF5] dark:bg-emerald-950/40 border-[#A7F3D0] dark:border-emerald-800/60 text-[#065F46] dark:text-emerald-300'
+              }`}
             >
-              ✕
-            </button>
+              <div className="flex items-center gap-2">
+                {authError || localStatus?.type === 'error' ? (
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                )}
+                <span>{authError || localStatus?.text}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  clearError();
+                  setLocalStatus(null);
+                }}
+                className="font-bold opacity-75 hover:opacity-100 cursor-pointer px-1"
+              >
+                ✕
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -754,7 +911,9 @@ export const GoogleCalendarServiceActionModal: React.FC<GoogleCalendarServiceAct
             <div className="pt-1.5 border-t border-[#E2E8F0] dark:border-[#334155] text-[11px] text-[#475569] dark:text-slate-300 flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5 text-[#2563EB] dark:text-blue-400 shrink-0" />
               <span>
-                {cfg.syncMode === 'daily_countdown'
+                {service.billingFrequency === 'monthly'
+                  ? `Same-day notification at ${timeLabel} IST on ${service.nextRenewalDate ? formatDate(service.nextRenewalDate) : 'renewal date'} (monthly cycle — no early 7/3/1-day alerts).`
+                  : cfg.syncMode === 'daily_countdown'
                   ? `Daily notification at ${timeLabel} IST for ${cfg.countdownDays} days through renewal date (works offline).`
                   : `Notification at ${timeLabel} IST on renewal day & milestone offsets (works offline).`}
               </span>
