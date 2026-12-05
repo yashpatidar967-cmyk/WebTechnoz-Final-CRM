@@ -18,8 +18,9 @@ import {
   FileText,
   RefreshCw,
   IndianRupee,
+  UserPlus,
 } from 'lucide-react';
-import { Client, ClientService, ReminderItem, CompanySettings, Invoice } from '../../types';
+import { Client, ClientService, ReminderItem, CompanySettings, Invoice, Prospect } from '../../types';
 import {
   formatCurrency,
   formatDate,
@@ -34,10 +35,25 @@ import { GmailIcon, WhatsAppIcon } from '../ui/BrandIcons';
 import {
   GoogleCalendarSyncPanel,
   GoogleCalendarServiceActionModal,
+  GoogleCalendarProspectActionModal,
   CalendarSyncStatusIcon,
+  ProspectCalendarSyncIcon,
   PendingCalendarServiceAction,
+  PendingCalendarProspectAction,
+  InlineCalendarSyncNotice,
 } from '../ui/GoogleCalendarSyncPanel';
-import { isServiceCalendarSynced } from '../../services/googleCalendarService';
+import {
+  isServiceCalendarSynced,
+  isProspectEligibleForCalendar,
+  isProspectCalendarSynced,
+  isGoogleCalendarConnected,
+  syncSingleServiceToCalendar,
+  beginInlineCalendarSync,
+  endInlineCalendarSync,
+  resolveCalendarConfig,
+  formatReminderTimeLabel,
+  useGoogleCalendarAuth,
+} from '../../services/googleCalendarService';
 import { logActivity, renewClientService, updateClientService } from '../../services/db';
 import { getRenewalTemplateIdForDays } from '../../services/templateService';
 
@@ -45,26 +61,30 @@ interface RemindersModuleProps {
   clients: Client[];
   services: ClientService[];
   invoices?: Invoice[];
+  prospects?: Prospect[];
   onRefresh?: () => Promise<void>;
   onNavigateToClient: (clientId: string) => void;
+  onNavigateToProspects?: () => void;
   onOpenCreateInvoiceForService: (service: ClientService) => void;
   onMarkRenewService: (service: ClientService) => void;
   companySettings?: CompanySettings;
-  initialTab?: 'all' | 'due_30d' | 'due_7d' | 'due_1d' | 'due_today' | 'overdue' | 'snoozed' | 'completed';
+  initialTab?: 'all' | 'prospects' | 'due_30d' | 'due_7d' | 'due_1d' | 'due_today' | 'overdue' | 'snoozed' | 'completed';
 }
 
 export const RemindersModule: React.FC<RemindersModuleProps> = ({
   clients,
   services,
   invoices = [],
+  prospects = [],
   onRefresh,
   onNavigateToClient,
+  onNavigateToProspects,
   onOpenCreateInvoiceForService,
   onMarkRenewService,
   companySettings,
   initialTab,
 }) => {
-  type RemindersTab = 'all' | 'due_30d' | 'due_7d' | 'due_1d' | 'due_today' | 'overdue' | 'snoozed' | 'completed';
+  type RemindersTab = 'all' | 'prospects' | 'due_30d' | 'due_7d' | 'due_1d' | 'due_today' | 'overdue' | 'snoozed' | 'completed';
   const [activeTab, setActiveTab] = useState<RemindersTab>(initialTab || 'all');
 
   useEffect(() => {
@@ -91,11 +111,18 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
   const [renewalNotes, setRenewalNotes] = useState('');
   const [submittingRenew, setSubmittingRenew] = useState(false);
   const [pendingCalendarAction, setPendingCalendarAction] = useState<PendingCalendarServiceAction | null>(null);
+  const [pendingProspectCalendarAction, setPendingProspectCalendarAction] = useState<PendingCalendarProspectAction | null>(null);
+  const [messagingProspect, setMessagingProspect] = useState<Prospect | null>(null);
+  const [messagingProspectTab, setMessagingProspectTab] = useState<'whatsapp' | 'email'>('whatsapp');
+  const { isConnected: isCalendarConnected } = useGoogleCalendarAuth();
+  const [syncCalendarOnSave, setSyncCalendarOnSave] = useState(true);
+  const calendarTimeLabel = formatReminderTimeLabel(resolveCalendarConfig(companySettings).reminderTime);
 
   const handleOpenRenew = (service: ClientService) => {
     setTargetService(service);
     setRenewalAmount(service.price);
     setRenewalNotes('Scheduled service renewal');
+    setSyncCalendarOnSave(true);
     setIsRenewModalOpen(true);
   };
 
@@ -105,20 +132,41 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
 
     try {
       setSubmittingRenew(true);
-      await renewClientService(targetService, Number(renewalAmount), renewalNotes);
+      beginInlineCalendarSync();
+      const renewRes = await renewClientService(targetService, Number(renewalAmount), renewalNotes);
+
+      let calendarNote = '';
+      if (isGoogleCalendarConnected() && syncCalendarOnSave && targetService.billingFrequency !== 'one-time') {
+        const renewedSnapshot: ClientService = {
+          ...targetService,
+          nextRenewalDate: renewRes.nextRenewalDate,
+          price: Number(renewalAmount) || targetService.price,
+          status: 'active',
+          dismissedRenewalDate: '',
+        };
+        const client = clients.find((c) => c.id === targetService.clientId);
+        try {
+          await syncSingleServiceToCalendar(renewedSnapshot, client, companySettings);
+          calendarNote = ` & Google Calendar updated to ${formatDate(renewRes.nextRenewalDate)}`;
+        } catch (calErr) {
+          console.warn('Inline reminders renew calendar sync failed:', calErr);
+        }
+      }
+
       if (onRefresh) {
         await onRefresh();
       } else {
         onMarkRenewService(targetService);
       }
       setIsRenewModalOpen(false);
-      setActionFeedback(`Service "${targetService.serviceName}" has been renewed successfully!`);
-      setTimeout(() => setActionFeedback(null), 4000);
+      setActionFeedback(`Service "${targetService.serviceName}" renewed successfully${calendarNote}!`);
+      setTimeout(() => setActionFeedback(null), 4500);
     } catch (error: any) {
       console.error('Failed to renew service:', error);
       setActionFeedback(error?.message || 'Error renewing service.');
       setTimeout(() => setActionFeedback(null), 5000);
     } finally {
+      endInlineCalendarSync();
       setSubmittingRenew(false);
     }
   };
@@ -261,6 +309,17 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
   const countCompleted = allReminderItems.filter((r) => r.status === 'completed').length;
   const countAll = qualifyingReminders.filter((r) => r.status !== 'completed').length;
 
+  // Active Prospect Follow-Up Reminders (sorted by closest / overdue first)
+  const prospectReminders = prospects
+    .filter(isProspectEligibleForCalendar)
+    .map((p) => ({
+      prospect: p,
+      daysRemaining: calculateDaysRemaining(p.nextFollowupDate || ''),
+    }))
+    .sort((a, b) => a.daysRemaining - b.daysRemaining);
+  const countProspectFollowups = prospectReminders.length;
+  const countProspectUrgent = prospectReminders.filter((p) => p.daysRemaining <= 0).length;
+
   // Filter items based on activeTab:
   const filteredReminders = (activeTab === 'completed' ? allReminderItems : qualifyingReminders).filter((r) => {
     if (activeTab === 'completed') return r.status === 'completed';
@@ -362,6 +421,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
         variant="compact"
         services={services}
         clients={clients}
+        prospects={prospects}
         companySettings={companySettings}
         onRefresh={onRefresh}
         onFeedback={(msg) => {
@@ -377,6 +437,12 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
           {(
             [
               { id: 'all', label: 'All Active', count: countAll },
+              {
+                id: 'prospects',
+                label: 'Prospect Follow-Ups',
+                count: countProspectFollowups,
+                ...(countProspectUrgent > 0 ? { highlight: 'danger' as const } : { badgeColor: 'info' as const }),
+              },
               { id: 'due_30d', label: 'Due in 30 Days', count: count30d, badgeColor: 'info' as const },
               { id: 'due_7d', label: 'Due in 7 Days', count: count7d, badgeColor: 'warning' as const },
               { id: 'due_1d', label: 'Due in 1 Day', count: count1d, highlight: 'danger' as const },
@@ -426,7 +492,237 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
 
         {/* Reminders List (Mobile Cards + Desktop Table) */}
         <div>
-          {filteredReminders.length === 0 ? (
+          {activeTab === 'prospects' ? (
+            prospectReminders.length === 0 ? (
+              <div className="p-10 text-center text-sm sm:text-xs text-[#64748B] dark:text-slate-400 space-y-3">
+                <div className="w-11 h-11 mx-auto rounded-full bg-[#EFF6FF] dark:bg-blue-500/15 border border-[#BFDBFE]/60 dark:border-blue-500/25 text-[#2563EB] dark:text-blue-400 flex items-center justify-center">
+                  <UserPlus className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="font-semibold text-base sm:text-sm text-[#0F172A] dark:text-slate-100">
+                    No prospect follow-ups scheduled.
+                  </p>
+                  <p className="text-[#64748B] dark:text-slate-400 mt-1 max-w-md mx-auto text-sm sm:text-xs">
+                    Set a next follow-up date (e.g. +3 Days) on any active prospect to receive automated Google Calendar and CRM reminders on that exact day.
+                  </p>
+                  {onNavigateToProspects && (
+                    <div className="pt-3">
+                      <Button variant="primary" size="sm" onClick={onNavigateToProspects}>
+                        Open Prospects
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* Mobile Prospect Follow-Up Cards */}
+                <div className="md:hidden divide-y divide-[#F1F5F9] dark:divide-[#334155]">
+                  {prospectReminders.map(({ prospect: p, daysRemaining: days }) => (
+                    <div key={p.id} className="p-4 space-y-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-[#0F172A] dark:text-slate-100 truncate">
+                            {p.name}
+                          </p>
+                          <p className="text-xs text-[#2563EB] dark:text-blue-400 font-semibold mt-0.5 truncate">
+                            {p.companyName ? `${p.companyName} · ` : ''}{p.requirement}
+                          </p>
+                        </div>
+                        {days < 0 ? (
+                          <Badge variant="danger">{Math.abs(days)}d Overdue</Badge>
+                        ) : days === 0 ? (
+                          <Badge variant="danger">Follow-Up Today</Badge>
+                        ) : days === 1 ? (
+                          <Badge variant="warning">Tomorrow</Badge>
+                        ) : (
+                          <Badge variant="info">In {days}d</Badge>
+                        )}
+                      </div>
+
+                      <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#0F172A]/75 border border-[#E2E8F0] dark:border-[#334155] text-xs space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[#64748B] dark:text-slate-400">Follow-Up Date</span>
+                          <span className="font-mono font-semibold text-[#0F172A] dark:text-slate-100 tabular-nums">
+                            {formatDate(p.nextFollowupDate)}
+                          </span>
+                        </div>
+                        {(p.lastDiscussionNote || p.notes) && (
+                          <p className="text-[11px] text-[#475569] dark:text-slate-300 line-clamp-2 pt-1 border-t border-[#E2E8F0] dark:border-[#334155]">
+                            {p.lastDiscussionNote || p.notes}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {p.phone && (
+                          <a
+                            href={`tel:${p.phone.replace(/[^0-9+]/g, '')}`}
+                            className="min-w-[40px] min-h-[40px] flex items-center justify-center bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 rounded-lg transition-colors"
+                            title={`Call ${p.name}`}
+                          >
+                            <Phone className="w-4 h-4" />
+                          </a>
+                        )}
+                        {p.phone && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMessagingProspectTab('whatsapp');
+                              setMessagingProspect(p);
+                            }}
+                            className="min-w-[40px] min-h-[40px] flex items-center justify-center bg-[#ECFDF5] dark:bg-emerald-500/15 rounded-lg transition-colors cursor-pointer"
+                            title={`WhatsApp ${p.name}`}
+                          >
+                            <WhatsAppIcon className="w-4 h-4" />
+                          </button>
+                        )}
+                        {p.email && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMessagingProspectTab('email');
+                              setMessagingProspect(p);
+                            }}
+                            className="min-w-[40px] min-h-[40px] flex items-center justify-center bg-[#EFF6FF] dark:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                            title={`Email ${p.name}`}
+                          >
+                            <GmailIcon className="w-4 h-4" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setPendingProspectCalendarAction({ mode: 'sync', prospect: p })}
+                          className={`min-h-[40px] px-2.5 flex items-center justify-center gap-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                            isProspectCalendarSynced(p)
+                              ? 'bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#059669] dark:text-emerald-300 border-[#A7F3D0] dark:border-emerald-500/30'
+                              : 'bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 border-[#BFDBFE] dark:border-blue-500/30'
+                          }`}
+                        >
+                          <ProspectCalendarSyncIcon prospect={p} className="w-4 h-4" />
+                          <span>{isProspectCalendarSynced(p) ? 'Synced' : 'Add to Calendar'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Prospect Follow-Up Table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full min-w-[700px] text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[#E2E8F0] dark:border-[#334155] bg-slate-50 dark:bg-[#111827] text-[#64748B] dark:text-slate-400">
+                        <th className="py-3 px-4 font-semibold">Prospect</th>
+                        <th className="py-3 px-4 font-semibold">Requirement</th>
+                        <th className="py-3 px-3 font-semibold">Follow-Up Date</th>
+                        <th className="py-3 px-3 font-semibold">Schedule Status</th>
+                        <th className="py-3 px-4 font-semibold">Latest Note</th>
+                        <th className="py-3 px-4 font-semibold text-right">Instant Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F1F5F9] dark:divide-[#334155]">
+                      {prospectReminders.map(({ prospect: p, daysRemaining: days }) => (
+                        <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/45 transition-colors">
+                          <td className="py-3.5 px-4 font-medium text-[#0F172A] dark:text-slate-100">
+                            <p className="font-semibold">{p.name}</p>
+                            {p.companyName && (
+                              <p className="text-[11px] text-[#64748B] dark:text-slate-400">{p.companyName}</p>
+                            )}
+                            {p.phone && (
+                              <a
+                                href={`tel:${p.phone.replace(/[^0-9+]/g, '')}`}
+                                className="text-[11px] text-[#64748B] dark:text-slate-400 hover:text-[#2563EB] font-mono mt-0.5 inline-flex items-center gap-1 tabular-nums"
+                              >
+                                <Phone className="w-2.5 h-2.5 text-[#2563EB] dark:text-blue-400" />
+                                <span>{p.phone}</span>
+                              </a>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4 text-[#475569] dark:text-slate-300 font-medium">
+                            {p.requirement}
+                          </td>
+                          <td className="py-3.5 px-3 font-mono text-[#64748B] dark:text-slate-300 tabular-nums">
+                            {formatDate(p.nextFollowupDate)}
+                          </td>
+                          <td className="py-3.5 px-3">
+                            {days < 0 ? (
+                              <Badge variant="danger">{Math.abs(days)}d Overdue</Badge>
+                            ) : days === 0 ? (
+                              <Badge variant="danger">Follow-Up Today</Badge>
+                            ) : days === 1 ? (
+                              <Badge variant="warning">Tomorrow</Badge>
+                            ) : (
+                              <Badge variant="info">In {days} Days</Badge>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4 text-[#475569] dark:text-slate-300 max-w-[240px]">
+                            <p className="truncate" title={p.lastDiscussionNote || p.notes || ''}>
+                              {p.lastDiscussionNote || p.notes || '—'}
+                            </p>
+                          </td>
+                          <td className="py-3.5 px-4 text-right">
+                            <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                              {p.phone && (
+                                <a
+                                  href={`tel:${p.phone.replace(/[^0-9+]/g, '')}`}
+                                  className="p-1.5 bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 hover:bg-[#DBEAFE] rounded-lg transition-colors"
+                                  title={`Call ${p.name}`}
+                                >
+                                  <Phone className="w-3.5 h-3.5" />
+                                </a>
+                              )}
+                              {p.phone && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setMessagingProspectTab('whatsapp');
+                                    setMessagingProspect(p);
+                                  }}
+                                  className="p-1.5 bg-[#ECFDF5] dark:bg-emerald-500/15 hover:bg-[#D1FAE5] rounded-lg transition-colors cursor-pointer"
+                                  title={`WhatsApp ${p.name}`}
+                                >
+                                  <WhatsAppIcon className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {p.email && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setMessagingProspectTab('email');
+                                    setMessagingProspect(p);
+                                  }}
+                                  className="p-1.5 bg-[#EFF6FF] dark:bg-slate-800 hover:bg-[#DBEAFE] rounded-lg transition-colors cursor-pointer"
+                                  title={`Email ${p.name}`}
+                                >
+                                  <GmailIcon className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setPendingProspectCalendarAction({ mode: 'sync', prospect: p })}
+                                className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                                  isProspectCalendarSynced(p)
+                                    ? 'bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#059669] dark:text-emerald-400 border-transparent dark:border-emerald-500/30 hover:bg-[#D1FAE5]'
+                                    : 'bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 border-transparent dark:border-blue-500/25 hover:bg-[#DBEAFE]'
+                                }`}
+                                title={
+                                  isProspectCalendarSynced(p)
+                                    ? 'Synced to Google Calendar — click to update'
+                                    : `Add follow-up reminder to Google Calendar (${formatDate(p.nextFollowupDate)})`
+                                }
+                              >
+                                <ProspectCalendarSyncIcon prospect={p} className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )
+          ) : filteredReminders.length === 0 ? (
             <div className="p-10 text-center text-sm sm:text-xs text-[#64748B] dark:text-slate-400 space-y-3">
               <div className="w-11 h-11 mx-auto rounded-full bg-[#EFF6FF] dark:bg-blue-500/15 border border-[#BFDBFE]/60 dark:border-blue-500/25 text-[#2563EB] dark:text-blue-400 flex items-center justify-center">
                 <BellRing className="w-5 h-5" />
@@ -1050,12 +1346,25 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
               />
             </div>
 
+            {targetService.billingFrequency !== 'one-time' && (
+              <InlineCalendarSyncNotice
+                mode="sync"
+                checked={syncCalendarOnSave}
+                onChange={setSyncCalendarOnSave}
+                title="Update Google Calendar reminder to the next renewal cycle"
+                description={`Moves [Renewal] alert to the next ${targetService.billingFrequency} due date at ${calendarTimeLabel} IST immediately`}
+                companySettings={companySettings}
+              />
+            )}
+
             <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
               <Button type="button" variant="secondary" onClick={() => setIsRenewModalOpen(false)}>
                 Cancel
               </Button>
               <Button type="submit" variant="primary" loading={submittingRenew}>
-                Confirm Renewal
+                {isCalendarConnected && syncCalendarOnSave && targetService.billingFrequency !== 'one-time'
+                  ? 'Confirm Renewal & Sync'
+                  : 'Confirm Renewal'}
               </Button>
             </div>
           </form>
@@ -1073,6 +1382,41 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
           setTimeout(() => setActionFeedback(null), 5000);
         }}
       />
+
+      {/* Mandatory Confirmation Modal for Single-Prospect Google Calendar Sync/Update/Remove */}
+      <GoogleCalendarProspectActionModal
+        pendingAction={pendingProspectCalendarAction}
+        companySettings={companySettings}
+        onClose={() => setPendingProspectCalendarAction(null)}
+        onRefresh={onRefresh}
+        onCompleted={(msg) => {
+          setActionFeedback(msg);
+          setTimeout(() => setActionFeedback(null), 5000);
+        }}
+      />
+
+      {/* Prospect Send Message Modal */}
+      {messagingProspect && (
+        <SendMessageModal
+          isOpen={!!messagingProspect}
+          onClose={() => setMessagingProspect(null)}
+          operationId="prospect_followup"
+          templateScope="prospect"
+          initialTab={messagingProspectTab}
+          lockedChannel={messagingProspectTab}
+          recipientName={messagingProspect.name}
+          recipientPhone={messagingProspect.phone}
+          recipientEmail={messagingProspect.email || ''}
+          companySettings={companySettings}
+          data={{
+            prospect_name: messagingProspect.name,
+            company_name: messagingProspect.companyName || messagingProspect.name,
+            requirement: messagingProspect.requirement,
+            last_discussion: messagingProspect.lastDiscussionNote || messagingProspect.notes || 'Follow-up regarding your requirement',
+            next_followup_date: formatDate(messagingProspect.nextFollowupDate),
+          }}
+        />
+      )}
     </div>
   );
 };

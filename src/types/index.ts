@@ -251,6 +251,9 @@ export interface Prospect {
   lastDiscussionNote?: string;
   estimatedBudget?: number;
   source?: string;
+  googleCalendarEventId?: string;
+  googleCalendarSyncedFollowupDate?: string;
+  googleCalendarLastSyncedAt?: string;
 }
 
 export interface ProspectActivity {

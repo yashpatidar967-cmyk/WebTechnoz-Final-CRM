@@ -24,7 +24,7 @@ import {
   WifiOff,
   CalendarClock,
 } from 'lucide-react';
-import { CompanySettings, ServiceCategory, BillingFrequency, Client, ClientService, Invoice, Payment } from '../../types';
+import { CompanySettings, ServiceCategory, BillingFrequency, Client, ClientService, Invoice, Payment, Prospect } from '../../types';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
@@ -50,6 +50,7 @@ interface SettingsModuleProps {
   services: ClientService[];
   invoices: Invoice[];
   payments: Payment[];
+  prospects?: Prospect[];
   onRefresh: () => Promise<void>;
   initialTab?: 'company' | 'templates' | 'notifications' | 'categories' | 'data' | 'security';
 }
@@ -61,6 +62,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   services,
   invoices,
   payments,
+  prospects = [],
   onRefresh,
   initialTab,
 }) => {
@@ -571,6 +573,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                 variant="full"
                 services={services}
                 clients={clients}
+                prospects={prospects}
                 companySettings={formData}
                 onRefresh={onRefresh}
               />
@@ -678,7 +681,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                         onChange={(e) => setFormData({ ...formData, googleCalendarAutoSync: e.target.checked })}
                         className="w-4 h-4 rounded border-[#CBD5E1] dark:border-slate-600 text-[#2563EB] focus:ring-[#2563EB]"
                       />
-                      <span>Auto-Sync Renewals Automatically (detects new, edited, renewed &amp; deleted services across CRM)</span>
+                      <span>Auto-Sync Renewals &amp; Prospect Follow-Ups (detects new, edited, renewed &amp; scheduled follow-ups across CRM)</span>
                     </label>
                     <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-6">
                       <label className="inline-flex items-center gap-2 cursor-pointer text-[#0F172A] dark:text-slate-200 font-medium">

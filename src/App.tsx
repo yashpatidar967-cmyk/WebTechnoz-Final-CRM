@@ -205,13 +205,22 @@ function CRMContent() {
   // Urgent reminders count:
   // - Monthly services: due today or overdue (days <= 0)
   // - Yearly / Half-yearly / Quarterly: overdue + due in next 7 days (days <= 7)
-  const urgentRemindersCount = services.filter((s) => {
+  // - Active prospects: follow-up due today or overdue (days <= 0)
+  const urgentServiceRemindersCount = services.filter((s) => {
     if (s.billingFrequency === 'one-time' || !s.nextRenewalDate || s.status === 'cancelled') return false;
     if (s.dismissedRenewalDate && s.dismissedRenewalDate === s.nextRenewalDate) return false;
     const days = calculateDaysRemaining(s.nextRenewalDate);
     if (s.billingFrequency === 'monthly') return days <= 0;
     return days <= 7;
   }).length;
+
+  const urgentProspectRemindersCount = prospects.filter((p) => {
+    if (!p.nextFollowupDate) return false;
+    if (['converted', 'closed', 'won', 'lost', 'not-interested', 'not-now'].includes(p.status)) return false;
+    return calculateDaysRemaining(p.nextFollowupDate) <= 0;
+  }).length;
+
+  const urgentRemindersCount = urgentServiceRemindersCount + urgentProspectRemindersCount;
 
   if (authLoading) {
     return (
@@ -446,10 +455,11 @@ function CRMContent() {
             </div>
           )}
 
-          {/* Global Automatic Google Calendar Renewal Sync Manager */}
+          {/* Global Automatic Google Calendar Renewal & Prospect Follow-Up Sync Manager */}
           <GoogleCalendarAutoSyncManager
             services={services}
             clients={clients}
+            prospects={prospects}
             companySettings={companySettings}
             dataLoaded={!loading}
             onRefresh={loadAllData}
@@ -539,11 +549,13 @@ function CRMContent() {
               clients={clients}
               services={services}
               invoices={invoices}
+              prospects={prospects}
               onRefresh={loadAllData}
               onNavigateToClient={(id) => {
                 setSelectedClientId(id);
                 setActiveModule('clients');
               }}
+              onNavigateToProspects={() => setActiveModule('prospects')}
               onOpenCreateInvoiceForService={handleOpenCreateInvoiceForService}
               onMarkRenewService={handleMarkRenewService}
               companySettings={companySettings}
@@ -631,6 +643,7 @@ function CRMContent() {
               services={services}
               invoices={invoices}
               payments={payments}
+              prospects={prospects}
               onRefresh={loadAllData}
               initialTab={
                 settingsInitialTab ||

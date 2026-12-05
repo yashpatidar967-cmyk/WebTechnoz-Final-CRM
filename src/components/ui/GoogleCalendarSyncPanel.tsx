@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   BellRing,
 } from 'lucide-react';
-import { Client, ClientService, CompanySettings } from '../../types';
+import { Client, ClientService, CompanySettings, Prospect } from '../../types';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { Button } from './Button';
 import { Badge } from './Badge';
@@ -25,10 +25,14 @@ import {
   formatReminderTimeLabel,
   isServiceEligibleForCalendar,
   isServiceCalendarSynced,
+  isProspectEligibleForCalendar,
+  isProspectCalendarSynced,
   previewBulkRenewalSync,
   executeBulkRenewalSync,
   syncSingleServiceToCalendar,
   removeSingleServiceFromCalendar,
+  syncSingleProspectToCalendar,
+  removeSingleProspectFromCalendar,
   listCrmCalendarEvents,
   executeRemoveAllCrmCalendarEvents,
   createTestCalendarNotification,
@@ -93,6 +97,7 @@ export const GoogleCalendarIcon: React.FC<{ className?: string }> = ({ className
 interface GoogleCalendarSyncPanelProps {
   services: ClientService[];
   clients: Client[];
+  prospects?: Prospect[];
   companySettings?: CompanySettings;
   onRefresh?: () => Promise<void>;
   onFeedback?: (message: string, type?: 'success' | 'error') => void;
@@ -102,6 +107,7 @@ interface GoogleCalendarSyncPanelProps {
 export const GoogleCalendarSyncPanel: React.FC<GoogleCalendarSyncPanelProps> = ({
   services,
   clients,
+  prospects = [],
   companySettings,
   onRefresh,
   onFeedback,
@@ -112,8 +118,13 @@ export const GoogleCalendarSyncPanel: React.FC<GoogleCalendarSyncPanelProps> = (
   const timeLabel = formatReminderTimeLabel(cfg.reminderTime);
 
   const eligibleServices = services.filter(isServiceEligibleForCalendar);
-  const syncedCount = eligibleServices.filter(isServiceCalendarSynced).length;
-  const unsyncedCount = Math.max(0, eligibleServices.length - syncedCount);
+  const syncedServicesCount = eligibleServices.filter(isServiceCalendarSynced).length;
+  const eligibleProspects = prospects.filter(isProspectEligibleForCalendar);
+  const syncedProspectsCount = eligibleProspects.filter(isProspectCalendarSynced).length;
+
+  const totalEligible = eligibleServices.length + eligibleProspects.length;
+  const syncedCount = syncedServicesCount + syncedProspectsCount;
+  const unsyncedCount = Math.max(0, totalEligible - syncedCount);
 
   // Persisted non-sensitive link status: stays linked across reloads until user explicitly clicks Unlink
   const linkedEmail = accountEmail || companySettings?.googleCalendarLinkedEmail || null;
@@ -153,7 +164,7 @@ export const GoogleCalendarSyncPanel: React.FC<GoogleCalendarSyncPanelProps> = (
       setPreparingPlan(true);
       const ready = await ensureActiveSession();
       if (!ready) return;
-      const plan = await previewBulkRenewalSync(services, clients, companySettings);
+      const plan = await previewBulkRenewalSync(services, clients, companySettings, undefined, prospects);
       setConfirmPlan(plan);
     } catch (err: any) {
       reportFeedback(err?.message || 'Unable to check existing Google Calendar events.', 'error');
@@ -227,11 +238,11 @@ export const GoogleCalendarSyncPanel: React.FC<GoogleCalendarSyncPanelProps> = (
     if (!cleanupEvents) return;
     try {
       setExecutingCleanup(true);
-      const res = await executeRemoveAllCrmCalendarEvents(cleanupEvents, services);
+      const res = await executeRemoveAllCrmCalendarEvents(cleanupEvents, services, prospects);
       if (onRefresh) await onRefresh();
       setCleanupEvents(null);
       reportFeedback(
-        `Removed ${res.deleted} CRM renewal event${res.deleted === 1 ? '' : 's'} from Google Calendar.`,
+        `Removed ${res.deleted} CRM reminder event${res.deleted === 1 ? '' : 's'} from Google Calendar.`,
         res.failed > 0 ? 'error' : 'success'
       );
     } catch (err: any) {
@@ -243,8 +254,8 @@ export const GoogleCalendarSyncPanel: React.FC<GoogleCalendarSyncPanelProps> = (
 
   const scheduleSummary =
     cfg.syncMode === 'daily_countdown'
-      ? `Daily at ${timeLabel} IST (${cfg.countdownDays}-day countdown for yearly · Same-day only for monthly)`
-      : `At ${timeLabel} IST (Milestones: ${cfg.milestoneOffsets.join(', ')}d for yearly · Same-day only for monthly)`;
+      ? `Daily at ${timeLabel} IST (${cfg.countdownDays}-day countdown for yearly · Same-day for monthly & prospect follow-ups)`
+      : `At ${timeLabel} IST (Milestones: ${cfg.milestoneOffsets.join(', ')}d for yearly · Same-day for monthly & prospect follow-ups)`;
 
   return (
     <>
@@ -343,10 +354,10 @@ export const GoogleCalendarSyncPanel: React.FC<GoogleCalendarSyncPanelProps> = (
                 <div className="px-3 py-2.5 rounded-lg bg-slate-50/90 dark:bg-[#0F172A]/65 border border-[#E2E8F0] dark:border-[#334155]">
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400 flex items-center gap-1.5">
                     <CalendarCheck className="w-3 h-3 text-[#2563EB] dark:text-blue-400 shrink-0" />
-                    Renewals Synced
+                    Alerts Synced
                   </span>
                   <p className="text-sm font-bold text-[#0F172A] dark:text-white mt-1 tabular-nums">
-                    {syncedCount}/{eligibleServices.length}
+                    {syncedCount}/{totalEligible}
                     {unsyncedCount > 0 ? (
                       <span className="ml-1.5 text-[11px] font-semibold text-[#D97706] dark:text-amber-400">
                         ({unsyncedCount} pending)
@@ -357,6 +368,11 @@ export const GoogleCalendarSyncPanel: React.FC<GoogleCalendarSyncPanelProps> = (
                       </span>
                     )}
                   </p>
+                  {eligibleProspects.length > 0 && (
+                    <p className="text-[10px] text-[#64748B] dark:text-slate-400 mt-0.5 tabular-nums">
+                      {syncedServicesCount}/{eligibleServices.length} renewals · {syncedProspectsCount}/{eligibleProspects.length} follow-ups
+                    </p>
+                  )}
                 </div>
 
                 <div className="px-3 py-2.5 rounded-lg bg-slate-50/90 dark:bg-[#0F172A]/65 border border-[#E2E8F0] dark:border-[#334155]">
@@ -482,7 +498,8 @@ export const GoogleCalendarSyncPanel: React.FC<GoogleCalendarSyncPanelProps> = (
                     </span>
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#EFF6FF] dark:bg-blue-500/15 text-[#1E40AF] dark:text-blue-300 border border-[#BFDBFE] dark:border-blue-500/30 font-medium tabular-nums whitespace-nowrap">
                       <CalendarCheck className="w-3 h-3 shrink-0" />
-                      {syncedCount}/{eligibleServices.length} Renewals Synced
+                      {syncedServicesCount}/{eligibleServices.length} Renewals
+                      {eligibleProspects.length > 0 ? ` · ${syncedProspectsCount}/${eligibleProspects.length} Follow-Ups` : ''}
                       {unsyncedCount > 0 ? ` (${unsyncedCount} pending)` : ''}
                     </span>
                     {companySettings?.googleCalendarAutoSync !== false && (
@@ -573,128 +590,160 @@ export const GoogleCalendarSyncPanel: React.FC<GoogleCalendarSyncPanelProps> = (
       </div>
 
       {/* MANDATORY CONFIRMATION MODAL: Bulk Sync to Google Calendar */}
-      {confirmPlan && (
-        <Modal
-          isOpen={!!confirmPlan}
-          onClose={() => !executingSync && setConfirmPlan(null)}
-          title="Confirm Google Calendar Sync"
-          description={`Review exact changes to ${accountEmail || 'your primary Google Calendar'} before syncing.`}
-          maxWidth="lg"
-        >
-          <div className="space-y-4 text-sm sm:text-xs">
-            <div className="grid grid-cols-3 gap-2.5">
-              <div className="p-3 rounded-xl bg-[#ECFDF5] dark:bg-emerald-500/10 border border-[#A7F3D0] dark:border-emerald-500/30 text-center">
-                <span className="block text-lg font-bold text-[#059669] dark:text-emerald-400 tabular-nums">
-                  {confirmPlan.toCreate.length}
-                </span>
-                <span className="text-[11px] font-semibold text-[#065F46] dark:text-emerald-300">New to Create</span>
-              </div>
-              <div className="p-3 rounded-xl bg-[#EFF6FF] dark:bg-blue-500/10 border border-[#BFDBFE] dark:border-blue-500/30 text-center">
-                <span className="block text-lg font-bold text-[#2563EB] dark:text-blue-400 tabular-nums">
-                  {confirmPlan.toUpdate.length}
-                </span>
-                <span className="text-[11px] font-semibold text-[#1E40AF] dark:text-blue-300">Existing to Update</span>
-              </div>
-              <div className="p-3 rounded-xl bg-[#FEF2F2] dark:bg-red-500/10 border border-[#FECACA] dark:border-red-500/30 text-center">
-                <span className="block text-lg font-bold text-[#DC2626] dark:text-red-400 tabular-nums">
-                  {confirmPlan.toDelete.length}
-                </span>
-                <span className="text-[11px] font-semibold text-[#991B1B] dark:text-red-300">Stale to Remove</span>
-              </div>
-            </div>
+      {confirmPlan && (() => {
+        const bulkCreateCount = confirmPlan.toCreate.length + (confirmPlan.prospectsToCreate?.length || 0);
+        const bulkUpdateCount = confirmPlan.toUpdate.length + (confirmPlan.prospectsToUpdate?.length || 0);
+        const bulkTotalChanges = bulkCreateCount + bulkUpdateCount + confirmPlan.toDelete.length;
 
-            <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#0F172A]/80 border border-[#E2E8F0] dark:border-[#334155] space-y-1">
-              <p className="font-semibold text-[#0F172A] dark:text-slate-100 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-[#2563EB] dark:text-blue-400" />
-                Scheduled Alert Policy: {scheduleSummary}
-              </p>
-              <p className="text-[#64748B] dark:text-slate-400 text-[11px]">
-                {confirmPlan.unchangedCount > 0
-                  ? `${confirmPlan.unchangedCount} already synced renewal${confirmPlan.unchangedCount === 1 ? '' : 's'} unchanged and skipped. `
-                  : ''}
-                {cfg.popupAlert ? 'Device notification (offline-capable)' : 'No device popup'}
-                {cfg.emailAlert ? ' + Google Calendar email reminder' : ''}. Only events tagged as WebTechnoz CRM will be modified; your personal calendar events remain untouched.
-              </p>
-            </div>
-
-            {/* Preview list of affected services */}
-            <div className="max-h-56 overflow-y-auto rounded-lg border border-[#E2E8F0] dark:border-[#334155] divide-y divide-[#F1F5F9] dark:divide-[#334155]">
-              {confirmPlan.toCreate.length === 0 &&
-              confirmPlan.toUpdate.length === 0 &&
-              confirmPlan.toDelete.length === 0 ? (
-                <div className="p-4 text-center text-[#059669] dark:text-emerald-400 font-medium">
-                  All {confirmPlan.totalEligibleServices} active renewals are already up to date in Google Calendar!
+        return (
+          <Modal
+            isOpen={!!confirmPlan}
+            onClose={() => !executingSync && setConfirmPlan(null)}
+            title="Confirm Google Calendar Sync"
+            description={`Review exact changes to ${accountEmail || 'your primary Google Calendar'} before syncing.`}
+            maxWidth="lg"
+          >
+            <div className="space-y-4 text-sm sm:text-xs">
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="p-3 rounded-xl bg-[#ECFDF5] dark:bg-emerald-500/10 border border-[#A7F3D0] dark:border-emerald-500/30 text-center">
+                  <span className="block text-lg font-bold text-[#059669] dark:text-emerald-400 tabular-nums">
+                    {bulkCreateCount}
+                  </span>
+                  <span className="text-[11px] font-semibold text-[#065F46] dark:text-emerald-300">New to Create</span>
                 </div>
-              ) : (
-                <>
-                  {confirmPlan.toCreate.map(({ service, client }) => (
-                    <div key={`create_${service.id}`} className="px-3 py-2 flex items-center justify-between gap-2 bg-white dark:bg-[#1E293B]">
-                      <div className="min-w-0">
-                        <p className="font-semibold text-[#0F172A] dark:text-slate-100 truncate">
-                          {client?.companyName || service.clientName} — {service.serviceName}
-                        </p>
-                        <p className="text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
-                          Due: {formatDate(service.nextRenewalDate)} · {formatCurrency(service.price)}
-                        </p>
-                      </div>
-                      <Badge variant="success" size="sm">Create</Badge>
-                    </div>
-                  ))}
-                  {confirmPlan.toUpdate.map(({ service, client }) => (
-                    <div key={`update_${service.id}`} className="px-3 py-2 flex items-center justify-between gap-2 bg-white dark:bg-[#1E293B]">
-                      <div className="min-w-0">
-                        <p className="font-semibold text-[#0F172A] dark:text-slate-100 truncate">
-                          {client?.companyName || service.clientName} — {service.serviceName}
-                        </p>
-                        <p className="text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
-                          Due: {formatDate(service.nextRenewalDate)} · {formatCurrency(service.price)}
-                        </p>
-                      </div>
-                      <Badge variant="info" size="sm">Update</Badge>
-                    </div>
-                  ))}
-                  {confirmPlan.toDelete.map((item) => (
-                    <div key={`del_${item.eventId}`} className="px-3 py-2 flex items-center justify-between gap-2 bg-white dark:bg-[#1E293B]">
-                      <div className="min-w-0">
-                        <p className="font-semibold text-[#0F172A] dark:text-slate-100 truncate">{item.summary}</p>
-                        <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-                          Cancelled, dismissed, or deleted in CRM
-                        </p>
-                      </div>
-                      <Badge variant="danger" size="sm">Remove</Badge>
-                    </div>
-                  ))}
-                </>
-              )}
-            </div>
+                <div className="p-3 rounded-xl bg-[#EFF6FF] dark:bg-blue-500/10 border border-[#BFDBFE] dark:border-blue-500/30 text-center">
+                  <span className="block text-lg font-bold text-[#2563EB] dark:text-blue-400 tabular-nums">
+                    {bulkUpdateCount}
+                  </span>
+                  <span className="text-[11px] font-semibold text-[#1E40AF] dark:text-blue-300">Existing to Update</span>
+                </div>
+                <div className="p-3 rounded-xl bg-[#FEF2F2] dark:bg-red-500/10 border border-[#FECACA] dark:border-red-500/30 text-center">
+                  <span className="block text-lg font-bold text-[#DC2626] dark:text-red-400 tabular-nums">
+                    {confirmPlan.toDelete.length}
+                  </span>
+                  <span className="text-[11px] font-semibold text-[#991B1B] dark:text-red-300">Stale to Remove</span>
+                </div>
+              </div>
 
-            <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={executingSync}
-                onClick={() => setConfirmPlan(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                loading={executingSync}
-                disabled={
-                  confirmPlan.toCreate.length === 0 &&
-                  confirmPlan.toUpdate.length === 0 &&
-                  confirmPlan.toDelete.length === 0
-                }
-                icon={<CalendarCheck className="w-4 h-4" />}
-                onClick={() => void handleConfirmBulkSync()}
-              >
-                Confirm &amp; Sync to Google Calendar
-              </Button>
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#0F172A]/80 border border-[#E2E8F0] dark:border-[#334155] space-y-1">
+                <p className="font-semibold text-[#0F172A] dark:text-slate-100 flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-[#2563EB] dark:text-blue-400" />
+                  Scheduled Alert Policy: {scheduleSummary}
+                </p>
+                <p className="text-[#64748B] dark:text-slate-400 text-[11px]">
+                  {confirmPlan.unchangedCount > 0
+                    ? `${confirmPlan.unchangedCount} already synced event${confirmPlan.unchangedCount === 1 ? '' : 's'} unchanged and skipped. `
+                    : ''}
+                  {cfg.popupAlert ? 'Device notification (offline-capable)' : 'No device popup'}
+                  {cfg.emailAlert ? ' + Google Calendar email reminder' : ''}. Only events tagged as WebTechnoz CRM will be modified; your personal calendar events remain untouched.
+                </p>
+              </div>
+
+              {/* Preview list of affected services & prospect follow-ups */}
+              <div className="max-h-56 overflow-y-auto rounded-lg border border-[#E2E8F0] dark:border-[#334155] divide-y divide-[#F1F5F9] dark:divide-[#334155]">
+                {bulkTotalChanges === 0 ? (
+                  <div className="p-4 text-center text-[#059669] dark:text-emerald-400 font-medium">
+                    All {confirmPlan.totalEligibleServices} active renewals
+                    {confirmPlan.totalEligibleProspects > 0
+                      ? ` and ${confirmPlan.totalEligibleProspects} prospect follow-ups`
+                      : ''}{' '}
+                    are already up to date in Google Calendar!
+                  </div>
+                ) : (
+                  <>
+                    {(confirmPlan.prospectsToCreate || []).map(({ prospect }) => (
+                      <div key={`create_p_${prospect.id}`} className="px-3 py-2 flex items-center justify-between gap-2 bg-white dark:bg-[#1E293B]">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[#0F172A] dark:text-slate-100 truncate">
+                            [Follow-Up] {prospect.name}{prospect.companyName ? ` (${prospect.companyName})` : ''}
+                          </p>
+                          <p className="text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
+                            Follow-Up: {formatDate(prospect.nextFollowupDate)} · {prospect.requirement}
+                          </p>
+                        </div>
+                        <Badge variant="success" size="sm">Create</Badge>
+                      </div>
+                    ))}
+                    {(confirmPlan.prospectsToUpdate || []).map(({ prospect }) => (
+                      <div key={`update_p_${prospect.id}`} className="px-3 py-2 flex items-center justify-between gap-2 bg-white dark:bg-[#1E293B]">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[#0F172A] dark:text-slate-100 truncate">
+                            [Follow-Up] {prospect.name}{prospect.companyName ? ` (${prospect.companyName})` : ''}
+                          </p>
+                          <p className="text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
+                            Follow-Up: {formatDate(prospect.nextFollowupDate)} · {prospect.requirement}
+                          </p>
+                        </div>
+                        <Badge variant="info" size="sm">Update</Badge>
+                      </div>
+                    ))}
+                    {confirmPlan.toCreate.map(({ service, client }) => (
+                      <div key={`create_${service.id}`} className="px-3 py-2 flex items-center justify-between gap-2 bg-white dark:bg-[#1E293B]">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[#0F172A] dark:text-slate-100 truncate">
+                            {client?.companyName || service.clientName} — {service.serviceName}
+                          </p>
+                          <p className="text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
+                            Due: {formatDate(service.nextRenewalDate)} · {formatCurrency(service.price)}
+                          </p>
+                        </div>
+                        <Badge variant="success" size="sm">Create</Badge>
+                      </div>
+                    ))}
+                    {confirmPlan.toUpdate.map(({ service, client }) => (
+                      <div key={`update_${service.id}`} className="px-3 py-2 flex items-center justify-between gap-2 bg-white dark:bg-[#1E293B]">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[#0F172A] dark:text-slate-100 truncate">
+                            {client?.companyName || service.clientName} — {service.serviceName}
+                          </p>
+                          <p className="text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
+                            Due: {formatDate(service.nextRenewalDate)} · {formatCurrency(service.price)}
+                          </p>
+                        </div>
+                        <Badge variant="info" size="sm">Update</Badge>
+                      </div>
+                    ))}
+                    {confirmPlan.toDelete.map((item) => (
+                      <div key={`del_${item.eventId}`} className="px-3 py-2 flex items-center justify-between gap-2 bg-white dark:bg-[#1E293B]">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[#0F172A] dark:text-slate-100 truncate">{item.summary}</p>
+                          <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                            {item.entityType === 'prospect'
+                              ? 'Converted, closed, follow-up cleared, or deleted in CRM'
+                              : 'Cancelled, dismissed, or deleted in CRM'}
+                          </p>
+                        </div>
+                        <Badge variant="danger" size="sm">Remove</Badge>
+                      </div>
+                    ))}
+                  </>
+                )}
+              </div>
+
+              <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={executingSync}
+                  onClick={() => setConfirmPlan(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  loading={executingSync}
+                  disabled={bulkTotalChanges === 0}
+                  icon={<CalendarCheck className="w-4 h-4" />}
+                  onClick={() => void handleConfirmBulkSync()}
+                >
+                  Confirm &amp; Sync to Google Calendar
+                </Button>
+              </div>
             </div>
-          </div>
-        </Modal>
-      )}
+          </Modal>
+        );
+      })()}
 
       {/* MANDATORY DESTRUCTIVE CONFIRMATION MODAL: Remove All CRM Calendar Events */}
       {cleanupEvents !== null && (
@@ -987,3 +1036,283 @@ export const CalendarSyncStatusIcon: React.FC<{
   }
   return <CalendarPlus className={className} />;
 };
+
+// ============================================================================
+// SINGLE-PROSPECT CONFIRMATION MODAL (Mandatory before any prospect event mutation)
+// ============================================================================
+export interface PendingCalendarProspectAction {
+  mode: 'sync' | 'delete';
+  prospect: Prospect;
+  reason?: string;
+}
+
+interface GoogleCalendarProspectActionModalProps {
+  pendingAction: PendingCalendarProspectAction | null;
+  companySettings?: CompanySettings;
+  onClose: () => void;
+  onCompleted: (message: string, type?: 'success' | 'error') => void;
+  onRefresh?: () => Promise<void>;
+}
+
+export const GoogleCalendarProspectActionModal: React.FC<GoogleCalendarProspectActionModalProps> = ({
+  pendingAction,
+  companySettings,
+  onClose,
+  onCompleted,
+  onRefresh,
+}) => {
+  const { isConnected, accountEmail, connecting, connect } = useGoogleCalendarAuth();
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!pendingAction) return null;
+
+  const { mode, prospect, reason } = pendingAction;
+  const cfg = resolveCalendarConfig(companySettings);
+  const timeLabel = formatReminderTimeLabel(cfg.reminderTime);
+  const isAlreadySynced = Boolean(prospect.googleCalendarEventId);
+
+  const handleConfirm = async () => {
+    setError(null);
+    try {
+      setSubmitting(true);
+      if (mode === 'delete') {
+        await removeSingleProspectFromCalendar(prospect);
+        if (onRefresh) await onRefresh();
+        onCompleted(`Removed follow-up reminder for "${prospect.name}" from Google Calendar.`, 'success');
+        onClose();
+      } else {
+        const res = await syncSingleProspectToCalendar(prospect, companySettings);
+        if (onRefresh) await onRefresh();
+        onCompleted(
+          `${res.action === 'updated' ? 'Updated' : 'Scheduled'} Google Calendar reminder for "${prospect.name}" on ${formatDate(prospect.nextFollowupDate)} at ${timeLabel} IST.`,
+          'success'
+        );
+        onClose();
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Google Calendar operation failed.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Modal
+      isOpen={!!pendingAction}
+      onClose={() => !submitting && onClose()}
+      title={
+        mode === 'delete'
+          ? 'Remove Follow-Up from Google Calendar?'
+          : isAlreadySynced
+          ? 'Update Prospect Follow-Up Reminder?'
+          : 'Schedule Prospect Follow-Up on Google Calendar?'
+      }
+      description={
+        reason ||
+        (mode === 'delete'
+          ? 'Confirm before deleting this prospect follow-up reminder from your Google Calendar.'
+          : 'Confirm before adding or updating this prospect follow-up alert on your Google Calendar.')
+      }
+      maxWidth="md"
+    >
+      <div className="space-y-4 text-sm sm:text-xs">
+        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0F172A]/80 border border-[#E2E8F0] dark:border-[#334155] space-y-1.5">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="font-bold text-[#0F172A] dark:text-white text-sm">
+                {prospect.name}
+                {prospect.companyName ? ` (${prospect.companyName})` : ''}
+              </p>
+              <p className="font-semibold text-[#2563EB] dark:text-blue-400">
+                {prospect.requirement || 'Prospect Follow-Up'}
+              </p>
+            </div>
+            <Badge variant={mode === 'delete' ? 'danger' : 'info'} size="sm">
+              {mode === 'delete' ? 'Remove' : isAlreadySynced ? 'Update' : 'Create'}
+            </Badge>
+          </div>
+          <div className="pt-1.5 border-t border-[#E2E8F0] dark:border-[#334155] grid grid-cols-2 gap-2 text-[11px]">
+            <div>
+              <span className="text-[#64748B] dark:text-slate-400 block">Follow-Up Date</span>
+              <span className="font-mono font-semibold text-[#0F172A] dark:text-slate-100">
+                {prospect.nextFollowupDate ? formatDate(prospect.nextFollowupDate) : 'Not set'}
+              </span>
+            </div>
+            <div>
+              <span className="text-[#64748B] dark:text-slate-400 block">Alert Time</span>
+              <span className="font-semibold text-[#0F172A] dark:text-slate-100 tabular-nums">
+                {timeLabel} IST
+              </span>
+            </div>
+          </div>
+          {mode === 'sync' && (
+            <div className="pt-1.5 border-t border-[#E2E8F0] dark:border-[#334155] text-[11px] text-[#475569] dark:text-slate-300 flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-[#2563EB] dark:text-blue-400 shrink-0" />
+              <span>
+                Triggers on <strong>{prospect.nextFollowupDate ? formatDate(prospect.nextFollowupDate) : 'the follow-up date'}</strong> at {timeLabel} IST with mobile notification (works offline).
+              </span>
+            </div>
+          )}
+        </div>
+
+        {!isConnected && (
+          <div className="p-3.5 rounded-xl bg-[#EFF6FF] dark:bg-blue-950/35 border border-[#BFDBFE] dark:border-blue-800/60 space-y-2.5">
+            <p className="text-xs font-semibold text-[#1E40AF] dark:text-blue-300 flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              {companySettings?.googleCalendarLinkedEmail
+                ? `Re-verify ${companySettings.googleCalendarLinkedEmail} to schedule on Google Calendar`
+                : 'Connect Google Calendar first to continue'}
+            </p>
+            <GoogleSignInButton
+              onClick={() => void connect(companySettings?.googleCalendarLinkedEmail || undefined)}
+              loading={connecting}
+              label="Sign in with Google"
+              className="w-full"
+            />
+          </div>
+        )}
+
+        {isConnected && accountEmail && (
+          <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+            Target Calendar: <strong className="text-[#0F172A] dark:text-slate-200">{accountEmail}</strong> (Primary)
+          </p>
+        )}
+
+        {error && (
+          <div className="p-3 rounded-lg bg-[#FEF2F2] dark:bg-red-950/40 border border-[#FECACA] dark:border-red-800/60 text-xs text-[#991B1B] dark:text-red-300">
+            {error}
+          </div>
+        )}
+
+        <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
+          <Button type="button" variant="secondary" disabled={submitting} onClick={onClose}>
+            Cancel
+          </Button>
+          {isConnected && (
+            <Button
+              type="button"
+              variant={mode === 'delete' ? 'danger' : 'primary'}
+              loading={submitting}
+              icon={mode === 'delete' ? <Trash2 className="w-4 h-4" /> : <CalendarCheck className="w-4 h-4" />}
+              onClick={() => void handleConfirm()}
+            >
+              {mode === 'delete'
+                ? 'Confirm Remove Reminder'
+                : isAlreadySynced
+                ? 'Confirm Update Calendar'
+                : 'Confirm Add to Calendar'}
+            </Button>
+          )}
+        </div>
+      </div>
+    </Modal>
+  );
+};
+
+export const ProspectCalendarSyncIcon: React.FC<{
+  prospect?: Prospect;
+  className?: string;
+}> = ({ prospect, className = 'w-3.5 h-3.5' }) => {
+  if (isProspectCalendarSynced(prospect)) {
+    return <CalendarCheck className={className} />;
+  }
+  if (prospect?.googleCalendarEventId) {
+    return <CalendarClock className={className} />;
+  }
+  return <CalendarPlus className={className} />;
+};
+
+interface InlineCalendarSyncNoticeProps {
+  mode: 'sync' | 'remove';
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  title: string;
+  description: string;
+  companySettings?: CompanySettings;
+}
+
+/**
+ * Reusable inline Google Calendar confirmation strip placed directly inside
+ * Add / Edit / Log Step / Renew modals so the user confirms both the CRM save
+ * and the Google Calendar reminder update in a single click — no second popup.
+ */
+export const InlineCalendarSyncNotice: React.FC<InlineCalendarSyncNoticeProps> = ({
+  mode,
+  checked,
+  onChange,
+  title,
+  description,
+  companySettings,
+}) => {
+  const { isConnected, accountEmail, connecting, connect } = useGoogleCalendarAuth();
+  const linkedEmail = accountEmail || companySettings?.googleCalendarLinkedEmail || '';
+
+  if (!isConnected) {
+    if (!linkedEmail) return null;
+    return (
+      <div className="p-2.5 rounded-lg bg-[#EFF6FF] dark:bg-blue-950/35 border border-[#BFDBFE] dark:border-blue-800/55 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-[11px]">
+        <div className="flex items-start gap-2 text-[#1E40AF] dark:text-blue-200">
+          <CalendarClock className="w-4 h-4 text-[#2563EB] dark:text-blue-400 shrink-0 mt-0.5" />
+          <div>
+            <span className="font-semibold block">Google Calendar session paused ({linkedEmail})</span>
+            <span className="text-[#1E40AF]/80 dark:text-blue-300/80">
+              Reconnect once to sync this reminder automatically on Save.
+            </span>
+          </div>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          loading={connecting}
+          onClick={() => void connect(linkedEmail)}
+        >
+          Reconnect
+        </Button>
+      </div>
+    );
+  }
+
+  const isRemove = mode === 'remove';
+
+  return (
+    <label
+      className={`flex items-start gap-2.5 p-3 rounded-lg border cursor-pointer transition-colors ${
+        isRemove
+          ? 'bg-[#FEF2F2] dark:bg-red-950/35 border-[#FECACA] dark:border-red-800/60'
+          : 'bg-[#EFF6FF] dark:bg-blue-950/35 border-[#BFDBFE] dark:border-blue-800/55'
+      }`}
+    >
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className={`mt-0.5 w-4 h-4 rounded shrink-0 cursor-pointer ${
+          isRemove ? 'accent-[#DC2626]' : 'accent-[#2563EB]'
+        }`}
+      />
+      <div className="min-w-0 flex-1 text-xs sm:text-[11px] leading-snug">
+        <span
+          className={`font-semibold block ${
+            isRemove
+              ? 'text-[#991B1B] dark:text-red-200'
+              : 'text-[#1E40AF] dark:text-blue-200'
+          }`}
+        >
+          {title}
+        </span>
+        <span
+          className={`block mt-0.5 ${
+            isRemove
+              ? 'text-[#B91C1C]/90 dark:text-red-300/85'
+              : 'text-[#1E40AF]/85 dark:text-blue-300/85'
+          }`}
+        >
+          {description} ({accountEmail || 'primary calendar'})
+        </span>
+      </div>
+    </label>
+  );
+};
+

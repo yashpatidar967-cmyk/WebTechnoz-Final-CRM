@@ -48,8 +48,20 @@ import {
   GoogleCalendarServiceActionModal,
   CalendarSyncStatusIcon,
   PendingCalendarServiceAction,
+  InlineCalendarSyncNotice,
 } from '../ui/GoogleCalendarSyncPanel';
-import { isServiceCalendarSynced } from '../../services/googleCalendarService';
+import {
+  isServiceCalendarSynced,
+  isServiceEligibleForCalendar,
+  isGoogleCalendarConnected,
+  syncSingleServiceToCalendar,
+  removeSingleServiceFromCalendar,
+  beginInlineCalendarSync,
+  endInlineCalendarSync,
+  resolveCalendarConfig,
+  formatReminderTimeLabel,
+  useGoogleCalendarAuth,
+} from '../../services/googleCalendarService';
 import {
   createClient,
   updateClient,
@@ -122,6 +134,9 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
   const [messagingClient, setMessagingClient] = useState<Client | null>(null);
   const [clientMessagingTab, setClientMessagingTab] = useState<'whatsapp' | 'email'>('whatsapp');
   const [pendingCalendarAction, setPendingCalendarAction] = useState<PendingCalendarServiceAction | null>(null);
+  const { isConnected: isCalendarConnected } = useGoogleCalendarAuth();
+  const [syncCalendarOnSave, setSyncCalendarOnSave] = useState(true);
+  const calendarTimeLabel = formatReminderTimeLabel(resolveCalendarConfig(companySettings).reminderTime);
 
   // Form states for Onboarding
   const [companyName, setCompanyName] = useState('');
@@ -340,9 +355,25 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
     if (!clientToDelete) return;
     try {
       setIsDeleting(true);
+      beginInlineCalendarSync();
       setDeleteError(null);
       const targetId = clientToDelete.id;
       const targetName = clientToDelete.companyName;
+
+      let removedCalendarCount = 0;
+      if (isGoogleCalendarConnected()) {
+        const clientServices = services.filter(
+          (s) => s.clientId === targetId && (s.googleCalendarEventId || s.nextRenewalDate)
+        );
+        for (const srv of clientServices) {
+          try {
+            await removeSingleServiceFromCalendar(srv, { skipFirestoreUpdate: true });
+            removedCalendarCount += 1;
+          } catch (calErr) {
+            console.warn('Inline client service calendar cleanup failed:', calErr);
+          }
+        }
+      }
 
       await deleteClient(targetId, targetName);
 
@@ -353,13 +384,17 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
       setClientToDelete(null);
       setActionFeedback({
         type: 'success',
-        message: `Client "${targetName}" and associated services have been deleted successfully.`,
+        message:
+          removedCalendarCount > 0
+            ? `Client "${targetName}" deleted and ${removedCalendarCount} Google Calendar reminder${removedCalendarCount === 1 ? '' : 's'} stopped.`
+            : `Client "${targetName}" and associated services have been deleted successfully.`,
       });
       setTimeout(() => setActionFeedback(null), 5000);
     } catch (error: any) {
       console.error('Delete error:', error);
       setDeleteError(error?.message || 'Failed to delete client from Firestore. Please try again.');
     } finally {
+      endInlineCalendarSync();
       setIsDeleting(false);
     }
   };
@@ -368,14 +403,26 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
     if (!serviceToDelete) return;
     try {
       setIsDeletingService(true);
+      beginInlineCalendarSync();
       const deletedSnapshot = serviceToDelete;
       const targetName = deletedSnapshot.serviceName;
+      let calendarRemoved = false;
+      if (isGoogleCalendarConnected() && (deletedSnapshot.googleCalendarEventId || deletedSnapshot.nextRenewalDate)) {
+        try {
+          await removeSingleServiceFromCalendar(deletedSnapshot, { skipFirestoreUpdate: true });
+          calendarRemoved = true;
+        } catch (calErr) {
+          console.warn('Inline client service calendar cleanup on delete failed:', calErr);
+        }
+      }
       await deleteClientService(deletedSnapshot.id, targetName);
       await onRefresh();
       setServiceToDelete(null);
       setActionFeedback({
         type: 'success',
-        message: `Service "${targetName}" has been removed successfully.`,
+        message: calendarRemoved
+          ? `Service "${targetName}" deleted and its Google Calendar reminder was stopped.`
+          : `Service "${targetName}" has been removed successfully.`,
       });
       setTimeout(() => setActionFeedback(null), 4000);
     } catch (err: any) {
@@ -386,6 +433,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
       });
       setTimeout(() => setActionFeedback(null), 5000);
     } finally {
+      endInlineCalendarSync();
       setIsDeletingService(false);
     }
   };
@@ -448,6 +496,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
       setNewServiceRenewalDate(getTodayKolkata());
     }
     setAutoCollectOneTime(true);
+    setSyncCalendarOnSave(true);
     setIsAddServiceModalOpen(true);
   };
 
@@ -462,6 +511,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
 
     try {
       setSubmitting(true);
+      beginInlineCalendarSync();
       setServiceModalError(null);
       const catId = newServiceCategory || categories[0]?.id || 'cat_custom';
       const parsedQty = Math.max(1, Number(newServiceQuantity) || 1);
@@ -495,6 +545,16 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
         }
       );
 
+      let calendarNote = '';
+      if (isGoogleCalendarConnected() && syncCalendarOnSave && isServiceEligibleForCalendar(createdService)) {
+        try {
+          await syncSingleServiceToCalendar(createdService, selectedClient, companySettings);
+          calendarNote = ' & reminder scheduled on Google Calendar';
+        } catch (calErr) {
+          console.warn('Inline quick service calendar sync failed:', calErr);
+        }
+      }
+
       await onRefresh();
       setIsAddServiceModalOpen(false);
       setNewServiceName('');
@@ -511,7 +571,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
           ? `One-time service "${createdService.serviceName}" added to ${selectedClient.companyName} and ₹${parsedTotal.toLocaleString('en-IN')} ${
               autoCollectOneTime ? 'recorded in Total Invoiced & Total Collected' : 'added to Total Invoiced'
             }!`
-          : `Service "${createdService.serviceName}" successfully added to ${selectedClient.companyName}!`,
+          : `Service "${createdService.serviceName}" added to ${selectedClient.companyName}${calendarNote}!`,
       });
       setTimeout(() => setActionFeedback(null), 4500);
     } catch (error: any) {
@@ -524,6 +584,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
       });
       setTimeout(() => setActionFeedback(null), 5000);
     } finally {
+      endInlineCalendarSync();
       setSubmitting(false);
     }
   };
@@ -581,6 +642,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
       unitPrice: Math.round(up),
       price: p,
     });
+    setSyncCalendarOnSave(true);
     setIsEditServiceModalOpen(true);
   };
 
@@ -624,6 +686,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
     if (!editingService) return;
     try {
       setSubmitting(true);
+      beginInlineCalendarSync();
       const parsedQty = Math.max(1, Number(editingService.quantity) || 1);
       const parsedTotal = Number(editingService.price) || 0;
       const parsedUnitPrice = Number(editingService.unitPrice) || (parsedTotal / parsedQty);
@@ -653,12 +716,33 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
         price: parsedTotal,
         nextRenewalDate: editingService.billingFrequency === 'one-time' ? undefined : editingService.nextRenewalDate,
       };
+
+      let calendarNote = '';
+      if (isGoogleCalendarConnected() && syncCalendarOnSave) {
+        const client = clients.find((c) => c.id === editedSnapshot.clientId) || selectedClient;
+        if (isServiceEligibleForCalendar(editedSnapshot)) {
+          try {
+            await syncSingleServiceToCalendar(editedSnapshot, client || undefined, companySettings);
+            calendarNote = ' & synced to Google Calendar';
+          } catch (calErr) {
+            console.warn('Inline edit client service calendar sync failed:', calErr);
+          }
+        } else if (editingService.googleCalendarEventId || editingService.nextRenewalDate) {
+          try {
+            await removeSingleServiceFromCalendar(editedSnapshot);
+            calendarNote = ' & removed from Google Calendar';
+          } catch (calErr) {
+            console.warn('Inline edit client service calendar remove failed:', calErr);
+          }
+        }
+      }
+
       await onRefresh();
       setIsEditServiceModalOpen(false);
       setEditingService(null);
       setActionFeedback({
         type: 'success',
-        message: `Service "${editedSnapshot.serviceName}" updated successfully!`,
+        message: `Service "${editedSnapshot.serviceName}" updated${calendarNote}!`,
       });
       setTimeout(() => setActionFeedback(null), 4000);
     } catch (error: any) {
@@ -669,6 +753,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
       });
       setTimeout(() => setActionFeedback(null), 5000);
     } finally {
+      endInlineCalendarSync();
       setSubmitting(false);
     }
   };
@@ -2297,12 +2382,29 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
               </div>
             )}
 
-            <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
+            {newServiceFreq !== 'one-time' && newServiceRenewalDate && (
+              <InlineCalendarSyncNotice
+                mode="sync"
+                checked={syncCalendarOnSave}
+                onChange={setSyncCalendarOnSave}
+                title={`Schedule Google Calendar renewal reminder (${formatDate(newServiceRenewalDate)})`}
+                description={
+                  newServiceFreq === 'monthly'
+                    ? `Same-day alert on ${formatDate(newServiceRenewalDate)} at ${calendarTimeLabel} IST immediately on save`
+                    : `Renewal countdown alerts ending ${formatDate(newServiceRenewalDate)} at ${calendarTimeLabel} IST immediately on save`
+                }
+                companySettings={companySettings}
+              />
+            )}
+
+            <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
               <Button type="button" variant="secondary" onClick={() => setIsAddServiceModalOpen(false)}>
                 Cancel
               </Button>
               <Button type="submit" variant="primary" loading={submitting}>
-                Save Service
+                {isCalendarConnected && syncCalendarOnSave && newServiceFreq !== 'one-time' && newServiceRenewalDate
+                  ? 'Save & Sync Calendar'
+                  : 'Save Service'}
               </Button>
             </div>
           </form>
@@ -2498,21 +2600,63 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
               />
             </div>
 
-            <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  setIsEditServiceModalOpen(false);
-                  setEditingService(null);
-                }}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" variant="primary" loading={submitting}>
-                Save Changes
-              </Button>
-            </div>
+            {(() => {
+              const willSync = Boolean(
+                editingService.billingFrequency !== 'one-time' &&
+                  editingService.nextRenewalDate &&
+                  editingService.status !== 'cancelled' &&
+                  editingService.status !== 'completed'
+              );
+              const willRemove =
+                !willSync && Boolean(editingService.googleCalendarEventId || editingService.nextRenewalDate);
+              return (
+                <>
+                  {willSync && (
+                    <InlineCalendarSyncNotice
+                      mode="sync"
+                      checked={syncCalendarOnSave}
+                      onChange={setSyncCalendarOnSave}
+                      title={`Sync Google Calendar reminder for ${formatDate(editingService.nextRenewalDate!)}`}
+                      description={
+                        editingService.billingFrequency === 'monthly'
+                          ? `Same-day alert on ${formatDate(editingService.nextRenewalDate!)} at ${calendarTimeLabel} IST immediately on save`
+                          : `Updates [Renewal] schedule at ${calendarTimeLabel} IST immediately on save`
+                      }
+                      companySettings={companySettings}
+                    />
+                  )}
+                  {willRemove && (
+                    <InlineCalendarSyncNotice
+                      mode="remove"
+                      checked={syncCalendarOnSave}
+                      onChange={setSyncCalendarOnSave}
+                      title="Stop & remove existing Google Calendar reminder"
+                      description="Removes this service's scheduled renewal reminder from Google Calendar immediately on save"
+                      companySettings={companySettings}
+                    />
+                  )}
+                  <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => {
+                        setIsEditServiceModalOpen(false);
+                        setEditingService(null);
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                    <Button type="submit" variant="primary" loading={submitting}>
+                      {isCalendarConnected && syncCalendarOnSave && willSync
+                        ? 'Save & Sync Calendar'
+                        : isCalendarConnected && syncCalendarOnSave && willRemove
+                        ? 'Save & Stop Reminder'
+                        : 'Save Changes'}
+                    </Button>
+                  </div>
+                </>
+              );
+            })()}
           </form>
         </Modal>
       )}
@@ -2541,7 +2685,14 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   Permanently delete "{clientToDelete.companyName}"?
                 </p>
                 <p className="text-[#B91C1C] dark:text-red-200/90 leading-relaxed">
-                  This will permanently delete this client record from Cloud Firestore along with all registered services. This action cannot be undone.
+                  This will permanently delete this client record from Cloud Firestore along with all registered services.
+                  {isCalendarConnected &&
+                  services.some(
+                    (s) => s.clientId === clientToDelete.id && (s.googleCalendarEventId || s.nextRenewalDate)
+                  )
+                    ? ' All scheduled Google Calendar renewal reminders for this client will also be stopped and deleted immediately.'
+                    : ''}{' '}
+                  This action cannot be undone.
                 </p>
               </div>
             </div>
@@ -2552,7 +2703,7 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
               </div>
             )}
 
-            <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
+            <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
               <Button
                 type="button"
                 variant="secondary"
@@ -2571,7 +2722,12 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                 icon={<Trash2 className="w-4 h-4" />}
                 onClick={handleConfirmDelete}
               >
-                Yes, Delete Client
+                {isCalendarConnected &&
+                services.some(
+                  (s) => s.clientId === clientToDelete.id && (s.googleCalendarEventId || s.nextRenewalDate)
+                )
+                  ? 'Delete Client & Stop Reminders'
+                  : 'Yes, Delete Client'}
               </Button>
             </div>
           </div>
@@ -2599,12 +2755,15 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                   Remove "{serviceToDelete.serviceName}"?
                 </p>
                 <p className="text-[#B91C1C] dark:text-red-200/90 leading-relaxed">
-                  This service will be permanently deleted from this client's subscribed services.
+                  This service will be permanently deleted from this client&apos;s subscribed services.
+                  {isCalendarConnected && (serviceToDelete.googleCalendarEventId || serviceToDelete.nextRenewalDate)
+                    ? ' Its scheduled Google Calendar renewal reminder will also be stopped and deleted immediately.'
+                    : ''}
                 </p>
               </div>
             </div>
 
-            <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
+            <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
               <Button
                 type="button"
                 variant="secondary"
@@ -2620,7 +2779,9 @@ export const ClientsModule: React.FC<ClientsModuleProps> = ({
                 icon={<Trash2 className="w-4 h-4" />}
                 onClick={handleConfirmDeleteService}
               >
-                Yes, Delete Service
+                {isCalendarConnected && (serviceToDelete.googleCalendarEventId || serviceToDelete.nextRenewalDate)
+                  ? 'Delete & Stop Calendar Reminder'
+                  : 'Yes, Delete Service'}
               </Button>
             </div>
           </div>
