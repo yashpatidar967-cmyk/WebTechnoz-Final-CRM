@@ -23,11 +23,16 @@ import {
   IndianRupee,
   ListOrdered,
   CalendarClock,
+  Flame,
+  Sun,
+  Snowflake,
+  Bookmark,
 } from 'lucide-react';
 import {
   Prospect,
   ProspectActivity,
   ProspectStatus,
+  LeadTemperature,
   ProspectActivityType,
   ResourceType,
   Client,
@@ -86,6 +91,8 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [temperatureFilter, setTemperatureFilter] = useState<'all' | LeadTemperature | 'unassigned'>('all');
+  const [sortBy, setSortBy] = useState<'followup' | 'priority'>('followup');
   const [followupFilter, setFollowupFilter] = useState<string>('active');
   const [selectedParticularDate, setSelectedParticularDate] = useState<string>(getTodayKolkata());
 
@@ -119,6 +126,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
   const [newRequirement, setNewRequirement] = useState(serviceCategories[0]?.name || 'Website Development');
   const [newNotes, setNewNotes] = useState('');
   const [newStatus, setNewStatus] = useState<ProspectStatus>('new');
+  const [newLeadTemperature, setNewLeadTemperature] = useState<LeadTemperature>('medium');
   const [newFollowupOption, setNewFollowupOption] = useState<string>('none');
   const [newCustomDate, setNewCustomDate] = useState('');
 
@@ -131,6 +139,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
   const [editCompany, setEditCompany] = useState('');
   const [editRequirement, setEditRequirement] = useState('');
   const [editStatus, setEditStatus] = useState<ProspectStatus>('new');
+  const [editLeadTemperature, setEditLeadTemperature] = useState<LeadTemperature | ''>('');
   const [editFollowupDate, setEditFollowupDate] = useState('');
   const [editNotes, setEditNotes] = useState('');
   const [editEstimatedBudget, setEditEstimatedBudget] = useState<string>('');
@@ -153,6 +162,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
   const [stepResourceType, setStepResourceType] = useState<ResourceType>('quotation');
   const [stepNote, setStepNote] = useState('');
   const [stepNewStatus, setStepNewStatus] = useState<string>('');
+  const [stepLeadTemperature, setStepLeadTemperature] = useState<LeadTemperature | ''>('');
   const [stepFollowupOption, setStepFollowupOption] = useState<string>('monday');
   const [stepCustomDate, setStepCustomDate] = useState('');
 
@@ -291,6 +301,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
     setStepResourceType('quotation');
     setStepNote('');
     setStepNewStatus(prospect.status || 'contacted');
+    setStepLeadTemperature(prospect.leadTemperature || '');
     setStepFollowupOption('monday');
     setStepCustomDate('');
     setSyncCalendarOnSave(true);
@@ -333,6 +344,9 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         status: nextStatus,
         nextFollowupDate: stepFollowupOption === 'none' ? '' : followupDate,
       };
+      if (stepLeadTemperature) {
+        updatePayload.leadTemperature = stepLeadTemperature;
+      }
 
       await updateProspect(stepModalProspect.id, updatePayload);
 
@@ -530,6 +544,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         requirement: newRequirement,
         notes: newNotes.trim() || undefined,
         status: newStatus,
+        leadTemperature: newLeadTemperature,
         nextFollowupDate: followupDate,
         lastDiscussionNote: newNotes.trim() || undefined,
       });
@@ -582,6 +597,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
     setNewRequirement(serviceCategories[0]?.name || 'Website Development');
     setNewNotes('');
     setNewStatus('new');
+    setNewLeadTemperature('medium');
     setNewFollowupOption('none');
     setNewCustomDate('');
   };
@@ -595,6 +611,11 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
     setEditCompany(p.companyName || '');
     setEditRequirement(p.requirement || serviceCategories[0]?.name || 'Website Development');
     setEditStatus(p.status || 'new');
+    setEditLeadTemperature(
+      p.leadTemperature === 'hot' || p.leadTemperature === 'medium' || p.leadTemperature === 'cold'
+        ? p.leadTemperature
+        : ''
+    );
     setEditFollowupDate(p.nextFollowupDate || '');
     setEditNotes(p.notes || p.lastDiscussionNote || '');
     setEditEstimatedBudget(p.estimatedBudget ? String(p.estimatedBudget) : '');
@@ -622,6 +643,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         companyName: editCompany.trim() || undefined,
         requirement: editRequirement,
         status: editStatus,
+        leadTemperature: editLeadTemperature || '',
         nextFollowupDate: editFollowupDate || '',
         notes: editNotes.trim() || undefined,
         estimatedBudget: !isNaN(budgetNum as number) ? budgetNum : undefined,
@@ -631,7 +653,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
       await addProspectActivity({
         prospectId: editingProspect.id,
         activityType: 'note',
-        discussionNote: `Prospect details updated (Status: ${editStatus}${editEmail.trim() ? ', Email: ' + editEmail.trim() : ''}).`,
+        discussionNote: `Prospect details updated (Status: ${editStatus}${editLeadTemperature ? ', Tier: ' + getLeadTemperatureInfo(editLeadTemperature).label : ''}${editEmail.trim() ? ', Email: ' + editEmail.trim() : ''}).`,
         status: editStatus,
         nextFollowupDate: editFollowupDate || undefined,
       });
@@ -644,6 +666,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         companyName: editCompany.trim() || undefined,
         requirement: editRequirement,
         status: editStatus,
+        leadTemperature: editLeadTemperature || undefined,
         nextFollowupDate: editFollowupDate || undefined,
         notes: editNotes.trim() || undefined,
         estimatedBudget: !isNaN(budgetNum as number) ? budgetNum : undefined,
@@ -775,6 +798,37 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
     }
   };
 
+  const handleQuickTemperatureChange = async (
+    prospect: Prospect,
+    newTemp: LeadTemperature | ''
+  ) => {
+    try {
+      const tempVal: LeadTemperature | '' = newTemp || '';
+      await updateProspect(prospect.id, { leadTemperature: tempVal });
+      const label = tempVal ? getLeadTemperatureInfo(tempVal).label : 'Unassigned';
+      await addProspectActivity({
+        prospectId: prospect.id,
+        activityType: 'note',
+        discussionNote: `Lead priority changed to ${label}`,
+        status: prospect.status,
+      });
+      if (selectedProspect?.id === prospect.id) {
+        setSelectedProspect((prev) => (prev ? { ...prev, leadTemperature: tempVal } : null));
+        loadActivities(prospect.id);
+      }
+      await onRefresh();
+      setFeedback({
+        type: 'success',
+        message: `"${prospect.name}" marked as ${label}.`,
+      });
+      setTimeout(() => setFeedback(null), 3000);
+    } catch (err) {
+      console.error('Failed to update lead temperature', err);
+      setFeedback({ type: 'error', message: 'Failed to update lead priority.' });
+      setTimeout(() => setFeedback(null), 3500);
+    }
+  };
+
   const handleDeleteProspect = (prospect: Prospect) => {
     setProspectToDelete(prospect);
   };
@@ -819,6 +873,80 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
   const getCleanDate = (d?: string | null) => (d ? d.slice(0, 10) : '');
 
+  const LEAD_TEMPERATURE_OPTIONS: {
+    id: LeadTemperature;
+    label: string;
+    shortLabel: string;
+    subtitle: string;
+    priorityRank: number;
+    icon: React.ComponentType<{ className?: string }>;
+    badgeClass: string;
+    activeTabClass: string;
+    countActiveClass: string;
+    countIdleClass: string;
+  }[] = [
+    {
+      id: 'hot',
+      label: 'Hot Lead',
+      shortLabel: 'Hot Lead',
+      subtitle: 'Highly interested · Ready to close',
+      priorityRank: 1,
+      icon: Flame,
+      badgeClass:
+        'bg-[#FEF2F2] dark:bg-red-500/15 text-[#DC2626] dark:text-red-300 border-[#FECACA] dark:border-red-500/35',
+      activeTabClass:
+        'bg-[#FEF2F2] dark:bg-red-500/15 text-[#DC2626] dark:text-red-300 border-[#FECACA] dark:border-red-500/40 ring-1 ring-[#DC2626]/20',
+      countActiveClass: 'bg-[#DC2626] text-white',
+      countIdleClass: 'bg-[#FEE2E2] dark:bg-red-500/20 text-[#DC2626] dark:text-red-300',
+    },
+    {
+      id: 'medium',
+      label: 'Medium Lead',
+      shortLabel: 'Medium Lead',
+      subtitle: 'Moderately interested · Needs follow-up',
+      priorityRank: 2,
+      icon: Sun,
+      badgeClass:
+        'bg-[#FFFBEB] dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 border-[#FDE68A] dark:border-amber-500/35',
+      activeTabClass:
+        'bg-[#FFFBEB] dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 border-[#FDE68A] dark:border-amber-500/40 ring-1 ring-[#D97706]/20',
+      countActiveClass: 'bg-[#D97706] text-white',
+      countIdleClass: 'bg-[#FEF3C7] dark:bg-amber-500/20 text-[#B45309] dark:text-amber-300',
+    },
+    {
+      id: 'cold',
+      label: 'Cold Lead',
+      shortLabel: 'Cold Lead',
+      subtitle: 'Unlikely to buy now · Kept in prospect list',
+      priorityRank: 3,
+      icon: Snowflake,
+      badgeClass:
+        'bg-[#F0F9FF] dark:bg-sky-500/15 text-[#0284C7] dark:text-sky-300 border-[#BAE6FD] dark:border-sky-500/35',
+      activeTabClass:
+        'bg-[#F0F9FF] dark:bg-sky-500/15 text-[#0284C7] dark:text-sky-300 border-[#BAE6FD] dark:border-sky-500/40 ring-1 ring-[#0284C7]/20',
+      countActiveClass: 'bg-[#0284C7] text-white',
+      countIdleClass: 'bg-[#E0F2FE] dark:bg-sky-500/20 text-[#0369A1] dark:text-sky-300',
+    },
+  ];
+
+  const getLeadTemperatureInfo = (temp?: LeadTemperature | '') => {
+    const found = LEAD_TEMPERATURE_OPTIONS.find((opt) => opt.id === temp);
+    if (found) return found;
+    return {
+      id: 'unassigned' as const,
+      label: 'Unassigned',
+      shortLabel: 'Assign Tier',
+      subtitle: 'Not classified yet',
+      priorityRank: 5,
+      icon: Bookmark,
+      badgeClass:
+        'bg-slate-50 dark:bg-slate-800/80 text-[#64748B] dark:text-slate-400 border-[#CBD5E1] dark:border-slate-700',
+      activeTabClass: '',
+      countActiveClass: 'bg-slate-700 text-white',
+      countIdleClass: 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300',
+    };
+  };
+
   // Counters
   const activeProspects = prospects.filter(p => p.status !== 'closed' && p.status !== 'converted');
   const followupTodayCount = activeProspects.filter(p => getCleanDate(p.nextFollowupDate) === todayStr).length;
@@ -828,20 +956,22 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
   }).length;
   const convertedCount = prospects.filter(p => p.status === 'converted').length;
 
-  // Filtered prospects list
-  const filteredProspects = prospects.filter(p => {
-    // Search query
+  // Scope before applying temperature filter so the bifurcation counts reflect the active tab + search
+  const baseScopedProspects = prospects.filter(p => {
     const q = searchQuery.toLowerCase();
-    const matchesSearch = !q || p.name.toLowerCase().includes(q) || (p.phone && p.phone.includes(q)) || (p.companyName && p.companyName.toLowerCase().includes(q)) || p.requirement.toLowerCase().includes(q);
-    
-    // Status filter
+    const matchesSearch =
+      !q ||
+      p.name.toLowerCase().includes(q) ||
+      (p.phone && p.phone.includes(q)) ||
+      (p.companyName && p.companyName.toLowerCase().includes(q)) ||
+      p.requirement.toLowerCase().includes(q);
+
     const matchesStatus =
       statusFilter === 'all' ||
       p.status === statusFilter ||
       (statusFilter === 'not-interested' && p.status === 'not-now') ||
       (statusFilter === 'not-now' && p.status === 'not-interested');
 
-    // Follow-up filter
     let matchesFollowup = true;
     const pDate = getCleanDate(p.nextFollowupDate);
 
@@ -862,7 +992,32 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
     }
 
     return matchesSearch && matchesStatus && matchesFollowup;
+  });
+
+  const isKnownLeadTemperature = (temp?: string): temp is LeadTemperature =>
+    temp === 'hot' || temp === 'medium' || temp === 'cold';
+
+  const temperatureCounts = {
+    all: baseScopedProspects.length,
+    hot: baseScopedProspects.filter((p) => p.leadTemperature === 'hot').length,
+    medium: baseScopedProspects.filter((p) => p.leadTemperature === 'medium').length,
+    cold: baseScopedProspects.filter((p) => p.leadTemperature === 'cold').length,
+    unassigned: baseScopedProspects.filter((p) => !isKnownLeadTemperature(p.leadTemperature)).length,
+  };
+
+  // Filtered prospects list
+  const filteredProspects = baseScopedProspects.filter(p => {
+    if (temperatureFilter === 'all') return true;
+    if (temperatureFilter === 'unassigned') return !isKnownLeadTemperature(p.leadTemperature);
+    return p.leadTemperature === temperatureFilter;
   }).sort((a, b) => {
+    if (sortBy === 'priority') {
+      const rankDiff =
+        getLeadTemperatureInfo(a.leadTemperature).priorityRank -
+        getLeadTemperatureInfo(b.leadTemperature).priorityRank;
+      if (rankDiff !== 0) return rankDiff;
+    }
+
     const aDate = getCleanDate(a.nextFollowupDate);
     const bDate = getCleanDate(b.nextFollowupDate);
 
@@ -1183,6 +1338,99 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         </button>
       </div>
 
+      {/* Lead Temperature / Interest Bifurcation Bar */}
+      <div className="bg-white dark:bg-[#1E293B] p-3 sm:p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] shadow-2xs space-y-2.5 transition-colors">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#475569] dark:text-slate-300">
+              Lead Interest Bifurcation
+            </span>
+            {temperatureFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setTemperatureFilter('all')}
+                className="text-[11px] font-semibold text-[#2563EB] dark:text-blue-400 hover:underline cursor-pointer"
+              >
+                Show all
+              </button>
+            )}
+          </div>
+          <span className="text-[11px] text-[#64748B] dark:text-slate-400">
+            Separate high-intent prospects from low-priority &amp; long-term watchlist leads
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+          <button
+            type="button"
+            onClick={() => setTemperatureFilter('all')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              temperatureFilter === 'all'
+                ? 'bg-[#0F172A] dark:bg-slate-100 text-white dark:text-[#0F172A] font-bold border-[#0F172A] dark:border-slate-100'
+                : 'bg-slate-50 dark:bg-[#172235] text-[#475569] dark:text-slate-300 border-[#E2E8F0] dark:border-[#334155] hover:bg-slate-100 dark:hover:bg-slate-800 font-medium'
+            }`}
+          >
+            <span>All Tiers</span>
+            <span
+              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
+                temperatureFilter === 'all'
+                  ? 'bg-white/20 dark:bg-slate-900/15 text-current'
+                  : 'bg-[#E2E8F0] dark:bg-slate-800 text-[#475569] dark:text-slate-300'
+              }`}
+            >
+              {temperatureCounts.all}
+            </span>
+          </button>
+
+          {LEAD_TEMPERATURE_OPTIONS.map((opt) => {
+            const Icon = opt.icon;
+            const active = temperatureFilter === opt.id;
+            const count = temperatureCounts[opt.id];
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setTemperatureFilter(active ? 'all' : opt.id)}
+                title={opt.subtitle}
+                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                  active
+                    ? `${opt.activeTabClass} font-bold shadow-2xs`
+                    : 'bg-white dark:bg-[#172235] text-[#475569] dark:text-slate-300 border-[#E2E8F0] dark:border-[#334155] hover:bg-slate-50 dark:hover:bg-slate-800 font-medium'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{opt.label}</span>
+                <span
+                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
+                    active ? opt.countActiveClass : opt.countIdleClass
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+
+          {temperatureCounts.unassigned > 0 && (
+            <button
+              type="button"
+              onClick={() => setTemperatureFilter(temperatureFilter === 'unassigned' ? 'all' : 'unassigned')}
+              title="Existing prospects not yet assigned a lead tier"
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                temperatureFilter === 'unassigned'
+                  ? 'bg-slate-100 dark:bg-slate-800 text-[#0F172A] dark:text-white font-bold border-[#94A3B8] dark:border-slate-500'
+                  : 'bg-white dark:bg-[#172235] text-[#64748B] dark:text-slate-400 border-dashed border-[#CBD5E1] dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium'
+              }`}
+            >
+              <span>Unassigned</span>
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums bg-[#E2E8F0] dark:bg-slate-800 text-[#64748B] dark:text-slate-300">
+                {temperatureCounts.unassigned}
+              </span>
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Prospects Table View */}
       <>
           {/* Filters & Search */}
@@ -1235,6 +1483,16 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                 <option value="not-interested">Not Interested</option>
                 <option value="converted">Converted</option>
                 <option value="closed">Closed</option>
+              </select>
+
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as 'followup' | 'priority')}
+                className="w-full sm:w-auto px-3 py-2 bg-white dark:bg-[#172235] border border-[#E2E8F0] dark:border-[#334155] rounded-lg text-xs text-[#475569] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                title="Sort prospects list"
+              >
+                <option value="followup">Sort: Follow-up Date</option>
+                <option value="priority">Sort: Hot → Cold</option>
               </select>
             </div>
           </div>
@@ -1348,9 +1606,26 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                             {p.companyName ? `${p.companyName} · ` : ''}{p.requirement}
                           </p>
                         </div>
-                        <Badge variant={getStatusBadgeVariant(p.status)}>
-                          {formatProspectStatus(p.status)}
-                        </Badge>
+                        <div className="flex flex-col items-end gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                          <Badge variant={getStatusBadgeVariant(p.status)}>
+                            {formatProspectStatus(p.status)}
+                          </Badge>
+                          <select
+                            aria-label={`Lead tier for ${p.name}`}
+                            value={isKnownLeadTemperature(p.leadTemperature) ? p.leadTemperature : ''}
+                            onChange={(e) =>
+                              void handleQuickTemperatureChange(p, e.target.value as LeadTemperature | '')
+                            }
+                            className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#2563EB] ${
+                              getLeadTemperatureInfo(p.leadTemperature).badgeClass
+                            }`}
+                          >
+                            <option value="">Assign Tier...</option>
+                            <option value="hot">Hot Lead</option>
+                            <option value="medium">Medium Lead</option>
+                            <option value="cold">Cold Lead</option>
+                          </select>
+                        </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#475569] dark:text-slate-300">
@@ -1486,7 +1761,39 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                   <div className="w-12 h-12 mx-auto rounded-full bg-slate-50 dark:bg-slate-800/80 border border-[#E2E8F0] dark:border-slate-700 flex items-center justify-center text-[#94A3B8]">
                     <Calendar className="w-6 h-6 text-[#2563EB] dark:text-blue-400" />
                   </div>
-                  {followupFilter === 'today' ? (
+                  {temperatureFilter !== 'all' ? (
+                    <div className="space-y-1">
+                      <p className="font-bold text-sm text-[#0F172A] dark:text-slate-100">
+                        No prospects in{' '}
+                        {temperatureFilter === 'unassigned'
+                          ? 'Unassigned'
+                          : getLeadTemperatureInfo(temperatureFilter).label}
+                      </p>
+                      <p className="text-xs text-[#64748B] dark:text-slate-400">
+                        You can assign leads to this tier directly from the Lead Tier dropdown or view all tiers together.
+                      </p>
+                      <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+                        <button
+                          onClick={() => setTemperatureFilter('all')}
+                          className="px-3 py-1.5 bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 border border-[#BFDBFE] dark:border-blue-500/30 rounded-lg font-semibold hover:bg-[#DBEAFE] dark:hover:bg-blue-500/25 transition-colors cursor-pointer"
+                        >
+                          Show All Tiers ({temperatureCounts.all})
+                        </button>
+                        <button
+                          onClick={() => {
+                            resetAddForm();
+                            if (temperatureFilter !== 'unassigned') {
+                              setNewLeadTemperature(temperatureFilter);
+                            }
+                            setIsAddOpen(true);
+                          }}
+                          className="px-3 py-1.5 bg-[#2563EB] text-white rounded-lg font-semibold hover:bg-[#1D4ED8] transition-colors cursor-pointer"
+                        >
+                          + Add Prospect
+                        </button>
+                      </div>
+                    </div>
+                  ) : followupFilter === 'today' ? (
                     <div className="space-y-1">
                       <p className="font-bold text-sm text-[#0F172A] dark:text-slate-100">No pending follow-ups today ({formatDate(todayStr)})</p>
                       <p className="text-xs text-[#64748B] dark:text-slate-400">All interactions for today are completed, or no follow-ups were scheduled for this date.</p>
@@ -1555,6 +1862,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                       <th className="py-3 px-4 font-semibold">Prospect Name</th>
                       <th className="py-3 px-4 font-semibold">Contact (Phone & Email)</th>
                       <th className="py-3 px-4 font-semibold">Requirement</th>
+                      <th className="py-3 px-3 font-semibold">Lead Tier</th>
                       <th className="py-3 px-3 font-semibold">Status</th>
                       <th className="py-3 px-4 font-semibold">Journey & Follow-up Steps</th>
                       <th className="py-3 px-4 font-semibold">Next Follow-up</th>
@@ -1607,6 +1915,24 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                             )}
                           </td>
                           <td className="py-3 px-4 text-[#475569] dark:text-slate-300">{p.requirement}</td>
+                          <td className="py-3 px-3">
+                            <select
+                              aria-label={`Lead tier for ${p.name}`}
+                              value={isKnownLeadTemperature(p.leadTemperature) ? p.leadTemperature : ''}
+                              onChange={(e) =>
+                                void handleQuickTemperatureChange(p, e.target.value as LeadTemperature | '')
+                              }
+                              title={getLeadTemperatureInfo(p.leadTemperature).subtitle}
+                              className={`px-2 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-[#2563EB] ${
+                                getLeadTemperatureInfo(p.leadTemperature).badgeClass
+                              }`}
+                            >
+                              <option value="">Assign Tier...</option>
+                              <option value="hot">Hot Lead</option>
+                              <option value="medium">Medium Lead</option>
+                              <option value="cold">Cold Lead</option>
+                            </select>
+                          </td>
                           <td className="py-3 px-3">
                             <Badge variant={getStatusBadgeVariant(p.status)}>
                               {formatProspectStatus(p.status)}
@@ -1858,7 +2184,12 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
               <label className="block font-semibold text-[#0F172A] mb-1">Status</label>
               <select
                 value={newStatus}
-                onChange={(e) => setNewStatus(e.target.value as ProspectStatus)}
+                onChange={(e) => {
+                  const st = e.target.value as ProspectStatus;
+                  setNewStatus(st);
+                  if (st === 'interested') setNewLeadTemperature('hot');
+                  else if (st === 'not-interested') setNewLeadTemperature('cold');
+                }}
                 className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none"
               >
                 <option value="new">New Lead</option>
@@ -1868,6 +2199,38 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                 <option value="converted">Converted</option>
                 <option value="closed">Closed</option>
               </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-[#0F172A] dark:text-slate-100 mb-1.5">
+              Lead Temperature / Interest Level
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {LEAD_TEMPERATURE_OPTIONS.map((opt) => {
+                const Icon = opt.icon;
+                const active = newLeadTemperature === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setNewLeadTemperature(opt.id)}
+                    className={`p-2 rounded-lg border text-left transition-all cursor-pointer ${
+                      active
+                        ? `${opt.activeTabClass} font-bold`
+                        : 'bg-white dark:bg-[#172235] border-[#E2E8F0] dark:border-[#334155] text-[#475569] dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold">
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{opt.label}</span>
+                    </div>
+                    <p className="text-[10px] opacity-80 mt-0.5 leading-tight line-clamp-2">
+                      {opt.subtitle}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -2034,6 +2397,38 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                   <option value="converted">Converted</option>
                   <option value="closed">Closed</option>
                 </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#0F172A] dark:text-slate-100 mb-1.5">
+                Lead Temperature / Interest Level
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {LEAD_TEMPERATURE_OPTIONS.map((opt) => {
+                  const Icon = opt.icon;
+                  const active = editLeadTemperature === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setEditLeadTemperature(opt.id)}
+                      className={`p-2 rounded-lg border text-left transition-all cursor-pointer ${
+                        active
+                          ? `${opt.activeTabClass} font-bold`
+                          : 'bg-white dark:bg-[#172235] border-[#E2E8F0] dark:border-[#334155] text-[#475569] dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold">
+                        <Icon className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{opt.label}</span>
+                      </div>
+                      <p className="text-[10px] opacity-80 mt-0.5 leading-tight line-clamp-2">
+                        {opt.subtitle}
+                      </p>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -2223,6 +2618,34 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                       <option value="converted">Converted</option>
                       <option value="closed">Closed</option>
                     </select>
+                  </div>
+                </div>
+
+                <div className="sm:col-span-2 pt-2 border-t border-[#E2E8F0] dark:border-[#334155]">
+                  <span className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400 uppercase block mb-1.5">
+                    Lead Temperature / Interest Tier
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {LEAD_TEMPERATURE_OPTIONS.map((opt) => {
+                      const Icon = opt.icon;
+                      const active = selectedProspect.leadTemperature === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => void handleQuickTemperatureChange(selectedProspect, opt.id)}
+                          title={opt.subtitle}
+                          className={`px-2 py-1.5 rounded-lg border text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                            active
+                              ? `${opt.activeTabClass} font-bold`
+                              : 'bg-white dark:bg-[#172235] border-[#E2E8F0] dark:border-[#334155] text-[#475569] dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium'
+                          }`}
+                        >
+                          <Icon className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{opt.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -2611,8 +3034,8 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                   />
                 </div>
 
-                {/* Status Progression & Next Follow-up */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Status Progression, Lead Tier & Next Follow-up */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block font-semibold text-[#0F172A] mb-1">Update Status</label>
                     <select
@@ -2626,6 +3049,20 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                       <option value="not-interested">Not Interested</option>
                       <option value="converted">Converted</option>
                       <option value="closed">Closed</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-[#0F172A] mb-1">Lead Temperature</label>
+                    <select
+                      value={stepLeadTemperature}
+                      onChange={(e) => setStepLeadTemperature(e.target.value as LeadTemperature | '')}
+                      className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:ring-2 focus:ring-[#2563EB] focus:outline-none font-medium"
+                    >
+                      <option value="">Keep Current</option>
+                      <option value="hot">Hot Lead</option>
+                      <option value="medium">Medium Lead</option>
+                      <option value="cold">Cold Lead</option>
                     </select>
                   </div>
 

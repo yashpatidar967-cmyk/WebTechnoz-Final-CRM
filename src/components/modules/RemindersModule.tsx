@@ -522,9 +522,28 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                     <div key={p.id} className="p-4 space-y-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="text-sm font-bold text-[#0F172A] dark:text-slate-100 truncate">
-                            {p.name}
-                          </p>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="text-sm font-bold text-[#0F172A] dark:text-slate-100 truncate">
+                              {p.name}
+                            </p>
+                            {(p.leadTemperature === 'hot' || p.leadTemperature === 'medium' || p.leadTemperature === 'cold') && (
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                                  p.leadTemperature === 'hot'
+                                    ? 'bg-[#FEF2F2] dark:bg-red-500/15 text-[#DC2626] dark:text-red-300 border-[#FECACA] dark:border-red-500/35'
+                                    : p.leadTemperature === 'medium'
+                                    ? 'bg-[#FFFBEB] dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 border-[#FDE68A] dark:border-amber-500/35'
+                                    : 'bg-[#F0F9FF] dark:bg-sky-500/15 text-[#0284C7] dark:text-sky-300 border-[#BAE6FD] dark:border-sky-500/35'
+                                }`}
+                              >
+                                {p.leadTemperature === 'hot'
+                                  ? 'Hot Lead'
+                                  : p.leadTemperature === 'medium'
+                                  ? 'Medium Lead'
+                                  : 'Cold Lead'}
+                              </span>
+                            )}
+                          </div>
                           <p className="text-xs text-[#2563EB] dark:text-blue-400 font-semibold mt-0.5 truncate">
                             {p.companyName ? `${p.companyName} · ` : ''}{p.requirement}
                           </p>
@@ -624,7 +643,26 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                       {prospectReminders.map(({ prospect: p, daysRemaining: days }) => (
                         <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/45 transition-colors">
                           <td className="py-3.5 px-4 font-medium text-[#0F172A] dark:text-slate-100">
-                            <p className="font-semibold">{p.name}</p>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <p className="font-semibold">{p.name}</p>
+                              {(p.leadTemperature === 'hot' || p.leadTemperature === 'medium' || p.leadTemperature === 'cold') && (
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                                    p.leadTemperature === 'hot'
+                                      ? 'bg-[#FEF2F2] dark:bg-red-500/15 text-[#DC2626] dark:text-red-300 border-[#FECACA] dark:border-red-500/35'
+                                      : p.leadTemperature === 'medium'
+                                      ? 'bg-[#FFFBEB] dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 border-[#FDE68A] dark:border-amber-500/35'
+                                      : 'bg-[#F0F9FF] dark:bg-sky-500/15 text-[#0284C7] dark:text-sky-300 border-[#BAE6FD] dark:border-sky-500/35'
+                                  }`}
+                                >
+                                  {p.leadTemperature === 'hot'
+                                    ? 'Hot Lead'
+                                    : p.leadTemperature === 'medium'
+                                    ? 'Medium Lead'
+                                    : 'Cold Lead'}
+                                </span>
+                              )}
+                            </div>
                             {p.companyName && (
                               <p className="text-[11px] text-[#64748B] dark:text-slate-400">{p.companyName}</p>
                             )}

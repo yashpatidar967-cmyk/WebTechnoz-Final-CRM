@@ -231,6 +231,8 @@ export interface Expense {
 
 export type ProspectStatus = 'new' | 'contacted' | 'interested' | 'not-interested' | 'follow-up-required' | 'not-now' | 'meeting-scheduled' | 'converted' | 'closed' | 'won' | 'lost';
 
+export type LeadTemperature = 'hot' | 'medium' | 'cold';
+
 export type ProspectActivityType = 'call' | 'whatsapp' | 'email' | 'meeting' | 'resource-shared' | 'follow-up' | 'note';
 
 export type ResourceType = 'portfolio' | 'company-profile' | 'quotation' | 'website-references' | 'pricing-details' | 'other';
@@ -244,6 +246,7 @@ export interface Prospect {
   requirement: string;
   notes?: string;
   status: ProspectStatus;
+  leadTemperature?: LeadTemperature | '';
   nextFollowupDate?: string; // YYYY-MM-DD
   createdAt: string;
   updatedAt: string;
