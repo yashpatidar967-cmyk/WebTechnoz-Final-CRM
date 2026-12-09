@@ -632,6 +632,22 @@ export function generateMailtoUrl(email: string, subject: string, body: string):
 }
 
 /**
+ * Detects whether the user is on Android, iOS, or Desktop.
+ */
+export function detectMobilePlatform(): 'android' | 'ios' | 'desktop' {
+  if (typeof navigator === 'undefined') return 'desktop';
+  const ua = navigator.userAgent || '';
+  if (/Android/i.test(ua)) return 'android';
+  if (
+    /iPhone|iPad|iPod/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1)
+  ) {
+    return 'ios';
+  }
+  return 'desktop';
+}
+
+/**
  * Generates web Gmail compose URL with subject and optional clean plain-text body.
  */
 export function generateGmailComposeUrl(email: string, subject: string, body = ''): string {
@@ -650,9 +666,62 @@ export function generateGmailComposeUrl(email: string, subject: string, body = '
 }
 
 /**
- * Opens Gmail compose in a new browser tab with autofilled template
+ * Synchronously triggers a native mailto: URI via a top-level anchor click so mobile
+ * browsers, PWAs, and iframes hand off directly to the inbuilt Gmail / Mail app.
+ */
+export function launchNativeMailto(email: string, subject: string, body = ''): string {
+  const safeBody = (body || '').length > 1800 ? (body || '').slice(0, 1800) : body || '';
+  const mailtoUrl = generateMailtoUrl(email, subject, safeBody);
+  try {
+    const a = document.createElement('a');
+    a.href = mailtoUrl;
+    a.target = '_top';
+    a.rel = 'noopener noreferrer';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  } catch {
+    window.location.href = mailtoUrl;
+  }
+  return mailtoUrl;
+}
+
+/**
+ * Smart Gmail launcher:
+ * - On Mobile (Android / iOS): launches the inbuilt native Gmail / Mail app via mailto:
+ *   with To, Subject, and clean plain-text Body pre-filled.
+ * - On Desktop: opens Gmail web compose in a new tab.
+ */
+export function openGmailComposeSmart(params: {
+  email: string;
+  subject: string;
+  body: string;
+  includeBodyOnDesktop?: boolean;
+}): { mode: 'mobile-app' | 'desktop-web'; url: string } {
+  const platform = detectMobilePlatform();
+  if (platform !== 'desktop') {
+    const url = launchNativeMailto(params.email, params.subject, params.body);
+    return { mode: 'mobile-app', url };
+  }
+  const url = generateGmailComposeUrl(
+    params.email,
+    params.subject,
+    params.includeBodyOnDesktop ? params.body : ''
+  );
+  window.open(url, '_blank', 'noopener,noreferrer');
+  return { mode: 'desktop-web', url };
+}
+
+/**
+ * Opens Gmail compose with autofilled template (native app on mobile, web compose on desktop)
  */
 export function openGmailCompose(email: string, subject: string, body: string): Window | null {
+  const platform = detectMobilePlatform();
+  if (platform !== 'desktop') {
+    launchNativeMailto(email, subject, body);
+    return null;
+  }
   const url = generateGmailComposeUrl(email, subject, body);
   return window.open(url, '_blank', 'noopener,noreferrer');
 }

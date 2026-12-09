@@ -32,7 +32,7 @@ import {
   renderMessageTemplate,
   generateWhatsAppUrl,
   generateMailtoUrl,
-  generateGmailComposeUrl,
+  openGmailComposeSmart,
 } from '../../services/templateService';
 import { Modal } from './Modal';
 import { Button } from './Button';
@@ -360,16 +360,28 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
       copyRichEmailToClipboard(draftEmailBody).catch(() => {});
     }
 
-    // 2. Open Gmail Compose WITHOUT `&body=` so Gmail automatically loads the user's configured
-    //    default Gmail signature at the bottom of the compose box (instead of saving a separate draft
-    //    or wiping out the signature).
-    const url = generateGmailComposeUrl(recipientEmail, draftEmailSubject, '');
-    window.open(url, '_blank', 'noopener,noreferrer');
-
-    setCopyFeedback({
-      message: '✓ Gmail opened with your signature loaded! Press Ctrl+V (or Cmd+V) in the compose box to paste your formatted email with matching font & bold text.',
-      type: 'email',
+    // 2. On Mobile: synchronously launch the inbuilt Gmail / Mail app via mailto: with To, Subject & Body.
+    //    On Desktop: open Gmail Web Compose without &body= so the user's default Gmail signature loads cleanly.
+    const launch = openGmailComposeSmart({
+      email: recipientEmail,
+      subject: draftEmailSubject,
+      body: draftEmailBody,
+      includeBodyOnDesktop: false,
     });
+
+    if (launch.mode === 'mobile-app') {
+      setCopyFeedback({
+        message: 'Opening your inbuilt Gmail / Mail app with recipient, subject, and message pre-filled.',
+        type: 'email',
+        actionUrl: launch.url,
+        actionLabel: 'Tap if app did not open',
+      });
+    } else {
+      setCopyFeedback({
+        message: '✓ Gmail opened with your signature loaded! Press Ctrl+V (or Cmd+V) in the compose box to paste your formatted email with matching font & bold text.',
+        type: 'email',
+      });
+    }
   };
 
   const handleSendEmail = () => {
@@ -601,7 +613,7 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
               {copyFeedback.actionUrl && (
                 <a
                   href={copyFeedback.actionUrl}
-                  target="_blank"
+                  target={copyFeedback.actionUrl.startsWith('mailto:') ? '_top' : '_blank'}
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white text-[#1D4ED8] border border-[#93C5FD] hover:bg-[#DBEAFE] font-bold transition-colors"
                 >

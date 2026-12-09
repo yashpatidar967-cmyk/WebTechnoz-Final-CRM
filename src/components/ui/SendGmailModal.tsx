@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import {
   copyFormattedTextToClipboard,
+  copyRichEmailSync,
   copyRichEmailToClipboard,
   copyWhatsAppTextToClipboard,
   formatTextForWhatsApp,
@@ -33,8 +34,8 @@ import {
   DEFAULT_MESSAGE_TEMPLATES,
   getMessageTemplates,
   renderMessageTemplate,
-  generateGmailComposeUrl,
-  generateMailtoUrl,
+  openGmailComposeSmart,
+  launchNativeMailto,
   generateWhatsAppUrl,
 } from '../../services/templateService';
 import { MessageOperationId, MessageTemplate, CompanySettings, Invoice } from '../../types';
@@ -291,17 +292,24 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
     }
   };
 
-  const handleOpenInGmail = async () => {
-    // 1. Pre-copy rich text so pasting in Gmail retains bold styling
-    await copyRichEmailToClipboard(body, subject);
+  const handleOpenInGmail = () => {
+    // 1. Synchronously pre-copy rich text so we preserve the user tap gesture on mobile
+    const copiedSync = copyRichEmailSync(body);
+    if (!copiedSync) {
+      copyRichEmailToClipboard(body, subject).catch(() => {});
+    }
 
     // 2. Download attached documents synchronously
     if (attachedFile) {
       handlePreviewOrDownloadAttachment();
     }
 
-    const url = generateGmailComposeUrl(recipient, subject, body);
-    window.open(url, '_blank', 'noopener,noreferrer');
+    openGmailComposeSmart({
+      email: recipient,
+      subject,
+      body,
+      includeBodyOnDesktop: true,
+    });
 
     if (onEmailSent) {
       onEmailSent({
@@ -316,15 +324,17 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
     onClose();
   };
 
-  const handleOpenInDefaultMail = async () => {
-    await copyRichEmailToClipboard(body, subject);
+  const handleOpenInDefaultMail = () => {
+    const copiedSync = copyRichEmailSync(body);
+    if (!copiedSync) {
+      copyRichEmailToClipboard(body, subject).catch(() => {});
+    }
 
     if (attachedFile) {
       handlePreviewOrDownloadAttachment();
     }
 
-    const url = generateMailtoUrl(recipient, subject, body);
-    window.location.href = url;
+    launchNativeMailto(recipient, subject, body);
 
     if (onEmailSent) {
       onEmailSent({
