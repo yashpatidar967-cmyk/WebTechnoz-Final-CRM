@@ -482,9 +482,16 @@ export const SecurityLoginSettings: React.FC = () => {
     }
     setTestingLiveCode(true);
     try {
+      const sessionToken = typeof window !== 'undefined' ? localStorage.getItem('wt_auth_session_token') : null;
+      const firebaseToken = !sessionToken && auth.currentUser ? await auth.currentUser.getIdToken().catch(() => null) : null;
+      const bearerToken = sessionToken || firebaseToken;
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (bearerToken) {
+        headers.Authorization = `Bearer ${bearerToken}`;
+      }
       const res = await fetch('/api/auth/verify-totp-direct', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ code: clean }),
       });
       const data = await res.json().catch(() => ({}));

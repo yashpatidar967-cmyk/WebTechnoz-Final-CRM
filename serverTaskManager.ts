@@ -80,8 +80,9 @@ interface AttachmentMeta {
 
 interface RegisterTaskManagerOptions {
   dataDir: string;
-  activeSessions: Map<string, { email: string; createdAt: number; expiresAt: number }>;
+  activeSessions: Map<string, { email: string; uid?: string; createdAt: number; expiresAt: number }>;
   firebaseApiKey?: string;
+  masterAdminEmail?: string;
 }
 
 const VALID_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -268,6 +269,7 @@ function writeJsonAtomic(filePath: string, data: unknown): void {
 
 export function registerTaskManagerRoutes(app: express.Application, options: RegisterTaskManagerOptions): void {
   const { dataDir, activeSessions, firebaseApiKey } = options;
+  const normalizedMasterAdminEmail = (options.masterAdminEmail || 'yashpatidar967@gmail.com').toLowerCase().trim();
 
   const tasksFile = path.resolve(dataDir, 'tasks.json');
   const remindersFile = path.resolve(dataDir, 'task-reminders.json');
@@ -305,9 +307,14 @@ export function registerTaskManagerRoutes(app: express.Application, options: Reg
     // 1. Check Server Vault session store
     const serverSession = activeSessions.get(token);
     if (serverSession && serverSession.expiresAt > Date.now()) {
+      const sessionEmail = serverSession.email.toLowerCase().trim();
+      if (sessionEmail !== normalizedMasterAdminEmail) {
+        res.status(403).json({ error: 'Access denied. Administrator privileges are required.' });
+        return;
+      }
       req.authUser = {
-        email: serverSession.email.toLowerCase().trim(),
-        uid: 'master-admin',
+        email: sessionEmail,
+        uid: serverSession.uid || 'master-admin',
         mode: 'server',
       };
       next();
@@ -318,7 +325,7 @@ export function registerTaskManagerRoutes(app: express.Application, options: Reg
     if (firebaseApiKey && token.split('.').length === 3) {
       const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
       const cached = firebaseTokenCache.get(tokenHash);
-      if (cached && cached.expiresAt > Date.now()) {
+      if (cached && cached.expiresAt > Date.now() && cached.email === normalizedMasterAdminEmail) {
         req.authUser = { email: cached.email, uid: cached.uid, mode: 'firebase' };
         next();
         return;
@@ -337,9 +344,23 @@ export function registerTaskManagerRoutes(app: express.Application, options: Reg
         if (lookupRes.ok) {
           const data = (await lookupRes.json()) as any;
           const fbUser = data?.users?.[0];
-          if (fbUser?.email && fbUser?.localId && fbUser?.emailVerified !== false) {
+          if (fbUser?.email && fbUser?.localId) {
             const email = String(fbUser.email).toLowerCase().trim();
             const uid = String(fbUser.localId);
+
+            if (fbUser.disabled === true) {
+              res.status(403).json({ error: 'Access denied. This account has been disabled.' });
+              return;
+            }
+            if (email !== normalizedMasterAdminEmail) {
+              res.status(403).json({ error: 'Access denied. Administrator privileges are required.' });
+              return;
+            }
+            if (fbUser.emailVerified === false) {
+              res.status(403).json({ error: 'Access denied. Administrator email must be verified.' });
+              return;
+            }
+
             firebaseTokenCache.set(tokenHash, {
               email,
               uid,
