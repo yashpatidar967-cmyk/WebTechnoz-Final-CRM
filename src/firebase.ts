@@ -212,6 +212,12 @@ export async function recordSecurityAudit(
   details?: string
 ): Promise<void> {
   try {
+    if (!auth.currentUser) {
+      // Unauthenticated clients do not have write access to securityAuditLogs;
+      // pre-authentication failures are logged server-side on Express.
+      console.warn(`[Security Audit - Pre-Auth] ${eventType} (${status}) for ${email || 'unknown'}: ${details || ''}`);
+      return;
+    }
     const id = `sec_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const logDoc = doc(db, 'securityAuditLogs', id);
     const auditRecord: SecurityAuditLog = {
