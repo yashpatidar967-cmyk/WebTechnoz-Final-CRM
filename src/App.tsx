@@ -55,7 +55,40 @@ import { calculateDaysRemaining, getTodayKolkata } from './utils/formatters';
 import { downloadInvoicePDF } from './utils/pdfGenerator';
 import { AlertCircle, RefreshCw, Sparkles, CheckCircle2, LayoutDashboard, Users, Receipt, IndianRupee, UserPlus, Menu, ShieldCheck, RotateCcw } from 'lucide-react';
 import { Button } from './components/ui/Button';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { AdminLoginPortal } from './components/auth/AdminLoginPortal';
+
+const MODULE_DISPLAY_NAMES: Record<string, string> = {
+  dashboard: 'Dashboard',
+  prospects: 'Prospects',
+  clients: 'Clients',
+  'client-funnel': 'Client Funnel',
+  services: 'Services',
+  reminders: 'Reminders',
+  invoices: 'Invoices',
+  'profit-loss': 'Profit & Loss',
+  hrms: 'HRMS',
+  'hrms-attendance': 'HRMS Attendance',
+  'hrms-leaves': 'HRMS Leaves',
+  'hrms-overtime': 'HRMS Overtime',
+  'hrms-policies': 'HRMS Policies',
+  'hrms-holidays': 'HRMS Holidays',
+  'hrms-payroll': 'HRMS Payroll',
+  tasks: 'Tasks',
+  'proposal-generator': 'Proposal Generator',
+  settings: 'Settings',
+  'message-templates': 'Message Templates',
+};
+
+function getModuleDisplayName(moduleId: string): string {
+  if (MODULE_DISPLAY_NAMES[moduleId]) {
+    return MODULE_DISPLAY_NAMES[moduleId];
+  }
+  if (moduleId.startsWith('hrms-')) {
+    return 'HRMS';
+  }
+  return 'Workspace';
+}
 import { ChatbotWidget } from './components/chat/ChatbotWidget';
 import { GoogleCalendarAutoSyncManager } from './components/ui/GoogleCalendarAutoSyncManager';
 
@@ -466,193 +499,202 @@ function CRMContent() {
           />
 
           {/* Active Module Renderer */}
-          {activeModule === 'dashboard' && (
-            <DashboardModule
-              clients={clients}
-              services={services}
-              invoices={invoices}
-              payments={payments}
-              expenses={expenses}
-              prospects={prospects}
-              onNavigate={handleNavigate}
-              onOpenAddClient={() => {
-                setActiveModule('clients');
-              }}
-              onOpenCreateInvoice={() => {
-                setIsOpenCreateInvoiceModal(true);
-                setActiveModule('invoices');
-              }}
-              onOpenAddService={() => {
-                setActiveModule('services');
-              }}
-              onMarkRenewed={handleMarkRenewService}
-            />
-          )}
+          <ErrorBoundary
+            key={activeModule}
+            variant="module"
+            moduleName={getModuleDisplayName(activeModule)}
+            moduleKey={activeModule}
+            onReturnToDashboard={() => {
+              setActiveModule('dashboard');
+              setSelectedClientId(null);
+            }}
+          >
+            {activeModule === 'dashboard' && (
+              <DashboardModule
+                clients={clients}
+                services={services}
+                invoices={invoices}
+                payments={payments}
+                expenses={expenses}
+                prospects={prospects}
+                onNavigate={handleNavigate}
+                onOpenAddClient={() => {
+                  setActiveModule('clients');
+                }}
+                onOpenCreateInvoice={() => {
+                  setIsOpenCreateInvoiceModal(true);
+                  setActiveModule('invoices');
+                }}
+                onOpenAddService={() => {
+                  setActiveModule('services');
+                }}
+                onMarkRenewed={handleMarkRenewService}
+              />
+            )}
 
-          {activeModule === 'prospects' && (
-            <ProspectsModule
-              prospects={prospects}
-              onRefresh={loadAllData}
-              onConvertToClient={handleConvertToClient}
-              serviceCategories={categories}
-              companySettings={companySettings}
-            />
-          )}
+            {activeModule === 'prospects' && (
+              <ProspectsModule
+                prospects={prospects}
+                onRefresh={loadAllData}
+                onConvertToClient={handleConvertToClient}
+                serviceCategories={categories}
+                companySettings={companySettings}
+              />
+            )}
 
-          {activeModule === 'clients' && (
-            <ClientsModule
-              clients={clients}
-              services={services}
-              invoices={invoices}
-              payments={payments}
-              categories={categories}
-              activityLogs={activityLogs}
-              selectedClientId={selectedClientId}
-              onSelectClient={setSelectedClientId}
-              onRefresh={loadAllData}
-              onOpenCreateInvoiceForClient={handleOpenCreateInvoiceForClient}
-              onOpenRecordPaymentForInvoice={handleOpenRecordPaymentForInvoice}
-              onDownloadInvoicePdf={handleDownloadInvoicePdf}
-              onMarkRenewService={handleMarkRenewService}
-              prefillProspect={convertProspectTarget}
-              onProspectConverted={handleProspectConverted}
-              companySettings={companySettings}
-            />
-          )}
+            {activeModule === 'clients' && (
+              <ClientsModule
+                clients={clients}
+                services={services}
+                invoices={invoices}
+                payments={payments}
+                categories={categories}
+                activityLogs={activityLogs}
+                selectedClientId={selectedClientId}
+                onSelectClient={setSelectedClientId}
+                onRefresh={loadAllData}
+                onOpenCreateInvoiceForClient={handleOpenCreateInvoiceForClient}
+                onOpenRecordPaymentForInvoice={handleOpenRecordPaymentForInvoice}
+                onDownloadInvoicePdf={handleDownloadInvoicePdf}
+                onMarkRenewService={handleMarkRenewService}
+                prefillProspect={convertProspectTarget}
+                onProspectConverted={handleProspectConverted}
+                companySettings={companySettings}
+              />
+            )}
 
-          {activeModule === 'client-funnel' && (
-            <ClientFunnelModule
-              clients={clients}
-              services={services}
-              onFunnelsChange={setClientFunnels}
-            />
-          )}
+            {activeModule === 'client-funnel' && (
+              <ClientFunnelModule
+                clients={clients}
+                services={services}
+                onFunnelsChange={setClientFunnels}
+              />
+            )}
 
-          {activeModule === 'services' && (
-            <ServicesModule
-              clients={clients}
-              services={services}
-              invoices={invoices}
-              categories={categories}
-              companySettings={companySettings}
-              onRefresh={loadAllData}
-              onNavigateToClient={(id) => {
-                setSelectedClientId(id);
-                setActiveModule('clients');
-              }}
-              onOpenCreateInvoiceForService={handleOpenCreateInvoiceForService}
-            />
-          )}
+            {activeModule === 'services' && (
+              <ServicesModule
+                clients={clients}
+                services={services}
+                invoices={invoices}
+                categories={categories}
+                companySettings={companySettings}
+                onRefresh={loadAllData}
+                onNavigateToClient={(id) => {
+                  setSelectedClientId(id);
+                  setActiveModule('clients');
+                }}
+                onOpenCreateInvoiceForService={handleOpenCreateInvoiceForService}
+              />
+            )}
 
-          {activeModule === 'reminders' && (
-            <RemindersModule
-              clients={clients}
-              services={services}
-              invoices={invoices}
-              prospects={prospects}
-              onRefresh={loadAllData}
-              onNavigateToClient={(id) => {
-                setSelectedClientId(id);
-                setActiveModule('clients');
-              }}
-              onNavigateToProspects={() => setActiveModule('prospects')}
-              onOpenCreateInvoiceForService={handleOpenCreateInvoiceForService}
-              onMarkRenewService={handleMarkRenewService}
-              companySettings={companySettings}
-              initialTab={remindersInitialTab as any}
-            />
-          )}
+            {activeModule === 'reminders' && (
+              <RemindersModule
+                clients={clients}
+                services={services}
+                invoices={invoices}
+                prospects={prospects}
+                onRefresh={loadAllData}
+                onNavigateToClient={(id) => {
+                  setSelectedClientId(id);
+                  setActiveModule('clients');
+                }}
+                onNavigateToProspects={() => setActiveModule('prospects')}
+                onOpenCreateInvoiceForService={handleOpenCreateInvoiceForService}
+                onMarkRenewService={handleMarkRenewService}
+                companySettings={companySettings}
+                initialTab={remindersInitialTab as any}
+              />
+            )}
 
-          {activeModule === 'invoices' && (
-            <InvoicesModule
-              clients={clients}
-              services={services}
-              invoices={invoices}
-              payments={payments}
-              companySettings={companySettings}
-              onRefresh={loadAllData}
-              onNavigateToClient={(id) => {
-                setSelectedClientId(id);
-                setActiveModule('clients');
-              }}
-              prefillClient={createInvoiceTargetClient}
-              prefillService={createInvoiceTargetService}
-              isOpenCreateModal={isOpenCreateInvoiceModal}
-              onCloseCreateModal={() => {
-                setIsOpenCreateInvoiceModal(false);
-                setCreateInvoiceTargetClient(null);
-                setCreateInvoiceTargetService(null);
-              }}
-              prefillInvoiceForPayment={recordPaymentTargetInvoice}
-              onClosePaymentModal={() => setRecordPaymentTargetInvoice(null)}
-            />
-          )}
+            {activeModule === 'invoices' && (
+              <InvoicesModule
+                clients={clients}
+                services={services}
+                invoices={invoices}
+                payments={payments}
+                companySettings={companySettings}
+                onRefresh={loadAllData}
+                onNavigateToClient={(id) => {
+                  setSelectedClientId(id);
+                  setActiveModule('clients');
+                }}
+                prefillClient={createInvoiceTargetClient}
+                prefillService={createInvoiceTargetService}
+                isOpenCreateModal={isOpenCreateInvoiceModal}
+                onCloseCreateModal={() => {
+                  setIsOpenCreateInvoiceModal(false);
+                  setCreateInvoiceTargetClient(null);
+                  setCreateInvoiceTargetService(null);
+                }}
+                prefillInvoiceForPayment={recordPaymentTargetInvoice}
+                onClosePaymentModal={() => setRecordPaymentTargetInvoice(null)}
+              />
+            )}
 
-          {activeModule === 'profit-loss' && (
-            <ProfitLossModule
-              clients={clients}
-              services={services}
-              invoices={invoices}
-              payments={payments}
-              expenses={expenses}
-              onRefresh={loadAllData}
-            />
-          )}
+            {activeModule === 'profit-loss' && (
+              <ProfitLossModule
+                clients={clients}
+                services={services}
+                invoices={invoices}
+                payments={payments}
+                expenses={expenses}
+                onRefresh={loadAllData}
+              />
+            )}
 
-          {(activeModule === 'hrms' || activeModule.startsWith('hrms-')) && (
-            <HRMSModule
-              companySettings={companySettings}
-              initialSubTab={
-                activeModule === 'hrms-attendance' ||
-                activeModule === 'hrms-leaves' ||
-                activeModule === 'hrms-overtime' ||
-                activeModule === 'hrms-policies' ||
-                activeModule === 'hrms-holidays'
-                  ? 'attendance'
-                  : activeModule === 'hrms-payroll'
-                  ? 'payroll'
-                  : 'directory'
-              }
-              onNavigateSubTab={(subTab) => {
-                if (subTab === 'directory') setActiveModule('hrms');
-                else if (
-                  subTab === 'attendance' ||
-                  subTab === 'leaves' ||
-                  subTab === 'overtime' ||
-                  subTab === 'policies' ||
-                  subTab === 'holidays'
-                )
-                  setActiveModule('hrms-attendance');
-                else if (subTab === 'payroll') setActiveModule('hrms-payroll');
-                else setActiveModule(`hrms-${subTab}`);
-              }}
-            />
-          )}
+            {(activeModule === 'hrms' || activeModule.startsWith('hrms-')) && (
+              <HRMSModule
+                companySettings={companySettings}
+                initialSubTab={
+                  activeModule === 'hrms-attendance' ||
+                  activeModule === 'hrms-leaves' ||
+                  activeModule === 'hrms-overtime' ||
+                  activeModule === 'hrms-policies' ||
+                  activeModule === 'hrms-holidays'
+                    ? 'attendance'
+                    : activeModule === 'hrms-payroll'
+                    ? 'payroll'
+                    : 'directory'
+                }
+                onNavigateSubTab={(subTab) => {
+                  if (subTab === 'directory') setActiveModule('hrms');
+                  else if (
+                    subTab === 'attendance' ||
+                    subTab === 'leaves' ||
+                    subTab === 'overtime' ||
+                    subTab === 'policies' ||
+                    subTab === 'holidays'
+                  )
+                    setActiveModule('hrms-attendance');
+                  else if (subTab === 'payroll') setActiveModule('hrms-payroll');
+                  else setActiveModule(`hrms-${subTab}`);
+                }}
+              />
+            )}
 
+            {activeModule === 'tasks' && <TaskManagerModule />}
 
+            {activeModule === 'proposal-generator' && <ProposalGeneratorModule />}
 
-          {activeModule === 'tasks' && <TaskManagerModule />}
-
-          {activeModule === 'proposal-generator' && <ProposalGeneratorModule />}
-
-          {(activeModule === 'settings' || activeModule === 'message-templates') && (
-            <SettingsModule
-              settings={companySettings}
-              categories={categories}
-              clients={clients}
-              services={services}
-              invoices={invoices}
-              payments={payments}
-              prospects={prospects}
-              onRefresh={loadAllData}
-              initialTab={
-                settingsInitialTab ||
-                (activeModule === 'message-templates'
-                  ? 'templates'
-                  : undefined)
-              }
-            />
-          )}
+            {(activeModule === 'settings' || activeModule === 'message-templates') && (
+              <SettingsModule
+                settings={companySettings}
+                categories={categories}
+                clients={clients}
+                services={services}
+                invoices={invoices}
+                payments={payments}
+                prospects={prospects}
+                onRefresh={loadAllData}
+                initialTab={
+                  settingsInitialTab ||
+                  (activeModule === 'message-templates'
+                    ? 'templates'
+                    : undefined)
+                }
+              />
+            )}
+          </ErrorBoundary>
         </main>
       </div>
 
@@ -731,12 +773,14 @@ function CRMContent() {
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <TaskManagerProvider>
-          <CRMContent />
-        </TaskManagerProvider>
-      </AuthProvider>
-    </ThemeProvider>
+    <ErrorBoundary variant="root">
+      <ThemeProvider>
+        <AuthProvider>
+          <TaskManagerProvider>
+            <CRMContent />
+          </TaskManagerProvider>
+        </AuthProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
   );
 }

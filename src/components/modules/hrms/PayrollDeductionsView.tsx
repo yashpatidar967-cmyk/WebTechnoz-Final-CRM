@@ -76,6 +76,7 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
   const [salarySlips, setSalarySlips] = useState<SalarySlipRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Payslip view modal
   const [activePayslipEntry, setActivePayslipEntry] = useState<PayrollEntry | null>(null);
@@ -112,64 +113,73 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
     return employees.filter((e) => !isEmployeeActiveForMonth(e, selectedMonthYear));
   }, [employees, selectedMonthYear]);
 
-  const loadData = async () => {
+  const loadData = async (): Promise<boolean> => {
     setLoading(true);
-    const activeIds = new Set(activeEmployees.map((e) => e.id));
-    const [rawEntries, rawDeductions, slips, attendanceRecords, overtimeRecords] = await Promise.all([
-      hrmsRepo.getPayrollEntries(selectedMonthYear),
-      hrmsRepo.getSalaryDeductions(selectedMonthYear),
-      hrmsRepo.getSalarySlips(selectedMonthYear),
-      hrmsRepo.getAttendanceByMonth(selectedMonthYear),
-      hrmsRepo.getOvertimeRecords(selectedMonthYear),
-    ]);
+    setErrorMessage(null);
+    try {
+      const activeIds = new Set(activeEmployees.map((e) => e.id));
+      const [rawEntries, rawDeductions, slips, attendanceRecords, overtimeRecords] = await Promise.all([
+        hrmsRepo.getPayrollEntries(selectedMonthYear),
+        hrmsRepo.getSalaryDeductions(selectedMonthYear),
+        hrmsRepo.getSalarySlips(selectedMonthYear),
+        hrmsRepo.getAttendanceByMonth(selectedMonthYear),
+        hrmsRepo.getOvertimeRecords(selectedMonthYear),
+      ]);
 
-    // Strictly exclude employees who are Resigned/Inactive in selectedMonthYear
-    const entries = rawEntries.filter((e) => activeIds.has(e.employeeId));
-    const deductions = rawDeductions.filter((d) => activeIds.has(d.employeeId));
+      // Strictly exclude employees who are Resigned/Inactive in selectedMonthYear
+      const entries = rawEntries.filter((e) => activeIds.has(e.employeeId));
+      const deductions = rawDeductions.filter((d) => activeIds.has(d.employeeId));
 
-    if (entries.length === 0 && activeEmployees.length > 0) {
-      // Auto-compile preview on initial view based on attendance, absent, overtime, and half-day records
-      const compiled: PayrollEntry[] = [];
-      for (const emp of activeEmployees) {
-        const entry = calculateEmployeePayroll(
-          emp,
-          selectedMonthYear,
-          attendanceRecords,
-          overtimeRecords,
-          policy,
-          [],
-          [],
-          deductions
-        );
-        compiled.push(entry);
-      }
-      setPayrollEntries(compiled);
-    } else {
-      // Ensure any active employee missing from saved entries also gets a preview row
-      const existingIds = new Set(entries.map((e) => e.employeeId));
-      const missingPreviews: PayrollEntry[] = [];
-      for (const emp of activeEmployees) {
-        if (!existingIds.has(emp.id)) {
-          missingPreviews.push(
-            calculateEmployeePayroll(
-              emp,
-              selectedMonthYear,
-              attendanceRecords,
-              overtimeRecords,
-              policy,
-              [],
-              [],
-              deductions
-            )
+      if (entries.length === 0 && activeEmployees.length > 0) {
+        // Auto-compile preview on initial view based on attendance, absent, overtime, and half-day records
+        const compiled: PayrollEntry[] = [];
+        for (const emp of activeEmployees) {
+          const entry = calculateEmployeePayroll(
+            emp,
+            selectedMonthYear,
+            attendanceRecords,
+            overtimeRecords,
+            policy,
+            [],
+            [],
+            deductions
           );
+          compiled.push(entry);
         }
+        setPayrollEntries(compiled);
+      } else {
+        // Ensure any active employee missing from saved entries also gets a preview row
+        const existingIds = new Set(entries.map((e) => e.employeeId));
+        const missingPreviews: PayrollEntry[] = [];
+        for (const emp of activeEmployees) {
+          if (!existingIds.has(emp.id)) {
+            missingPreviews.push(
+              calculateEmployeePayroll(
+                emp,
+                selectedMonthYear,
+                attendanceRecords,
+                overtimeRecords,
+                policy,
+                [],
+                [],
+                deductions
+              )
+            );
+          }
+        }
+        setPayrollEntries([...entries, ...missingPreviews]);
       }
-      setPayrollEntries([...entries, ...missingPreviews]);
-    }
 
-    setSalaryDeductions(deductions);
-    setSalarySlips(slips);
-    setLoading(false);
+      setSalaryDeductions(deductions);
+      setSalarySlips(slips);
+      return true;
+    } catch (err) {
+      console.error('Failed to load payroll data:', err);
+      setErrorMessage('Unable to load payroll records right now. Please check your connection and try again.');
+      return false;
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -201,100 +211,132 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
   // Compile / Recalculate Payroll for selected month
   const handleCalculateOrRecalculatePayroll = async () => {
     setLoading(true);
-    const [attendanceRecords, overtimeRecords, existingEntries, manualDeds] = await Promise.all([
-      hrmsRepo.getAttendanceByMonth(selectedMonthYear),
-      hrmsRepo.getOvertimeRecords(selectedMonthYear),
-      hrmsRepo.getPayrollEntries(selectedMonthYear),
-      hrmsRepo.getSalaryDeductions(selectedMonthYear),
-    ]);
+    setErrorMessage(null);
+    try {
+      const [attendanceRecords, overtimeRecords, existingEntries, manualDeds] = await Promise.all([
+        hrmsRepo.getAttendanceByMonth(selectedMonthYear),
+        hrmsRepo.getOvertimeRecords(selectedMonthYear),
+        hrmsRepo.getPayrollEntries(selectedMonthYear),
+        hrmsRepo.getSalaryDeductions(selectedMonthYear),
+      ]);
 
-    const existingMap = new Map(existingEntries.map((e) => [e.employeeId, e]));
-    const compiled: PayrollEntry[] = [];
+      const existingMap = new Map(existingEntries.map((e) => [e.employeeId, e]));
+      const compiled: PayrollEntry[] = [];
 
-    for (const emp of activeEmployees) {
-      const existing = existingMap.get(emp.id);
+      for (const emp of activeEmployees) {
+        const existing = existingMap.get(emp.id);
 
-      const entry = calculateEmployeePayroll(
-        emp,
-        selectedMonthYear,
-        attendanceRecords,
-        overtimeRecords,
-        policy,
-        existing?.allowances || [],
-        existing?.otherDeductions || [],
-        manualDeds
-      );
+        const entry = calculateEmployeePayroll(
+          emp,
+          selectedMonthYear,
+          attendanceRecords,
+          overtimeRecords,
+          policy,
+          existing?.allowances || [],
+          existing?.otherDeductions || [],
+          manualDeds
+        );
 
-      // If previously saved, retain saved timestamp and clear outdated flag
-      if (existing && existing.isSaved) {
-        entry.isSaved = true;
-        entry.isOutdated = false;
-        entry.savedAt = existing.savedAt;
-        entry.paidAt = existing.paidAt;
-        entry.paymentReference = existing.paymentReference;
+        // If previously saved, retain saved timestamp and clear outdated flag
+        if (existing && existing.isSaved) {
+          entry.isSaved = true;
+          entry.isOutdated = false;
+          entry.savedAt = existing.savedAt;
+          entry.paidAt = existing.paidAt;
+          entry.paymentReference = existing.paymentReference;
+        }
+
+        compiled.push(entry);
       }
 
-      compiled.push(entry);
+      await hrmsRepo.savePayrollBatch(compiled);
+      const reloaded = await loadData();
+      if (reloaded) {
+        setStatusMessage(`Payroll calculated and updated for ${compiled.length} employees (${selectedMonthYear}).`);
+        setTimeout(() => setStatusMessage(null), 4000);
+      }
+    } catch (err) {
+      console.error('Failed to calculate payroll:', err);
+      setErrorMessage('Failed to calculate payroll for this month. Please try again.');
+    } finally {
+      setLoading(false);
     }
-
-    await hrmsRepo.savePayrollBatch(compiled);
-    await loadData();
-    setStatusMessage(`Payroll calculated and updated for ${compiled.length} employees (${selectedMonthYear}).`);
-    setTimeout(() => setStatusMessage(null), 4000);
   };
 
   // Action 1: Save Payroll Snapshot
   const handleSavePayrollSnapshot = async () => {
     setLoading(true);
-    const updated = payrollEntries.map((e) => ({
-      ...e,
-      isSaved: true,
-      isOutdated: false,
-      savedAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    }));
+    setErrorMessage(null);
+    try {
+      const updated = payrollEntries.map((e) => ({
+        ...e,
+        isSaved: true,
+        isOutdated: false,
+        savedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }));
 
-    await hrmsRepo.savePayrollBatch(updated);
-    await loadData();
-    setStatusMessage(
-      `Payroll calculation snapshot saved for ${updated.length} employees. Ready to generate official salary slips.`
-    );
-    setTimeout(() => setStatusMessage(null), 4000);
+      await hrmsRepo.savePayrollBatch(updated);
+      const reloaded = await loadData();
+      if (reloaded) {
+        setStatusMessage(
+          `Payroll calculation snapshot saved for ${updated.length} employees. Ready to generate official salary slips.`
+        );
+        setTimeout(() => setStatusMessage(null), 4000);
+      }
+    } catch (err) {
+      console.error('Failed to save payroll snapshot:', err);
+      setErrorMessage('Failed to save payroll snapshot. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   // Action 2: Generate Salary Slip for single employee
   const handleOpenSalarySlip = async (entry: PayrollEntry) => {
-    // If not saved yet, save snapshot first
-    if (!entry.isSaved) {
-      entry.isSaved = true;
-      entry.savedAt = new Date().toISOString();
-      await hrmsRepo.savePayrollEntry(entry);
+    setErrorMessage(null);
+    try {
+      // If not saved yet, save snapshot first
+      if (!entry.isSaved) {
+        entry.isSaved = true;
+        entry.savedAt = new Date().toISOString();
+        await hrmsRepo.savePayrollEntry(entry);
+      }
+
+      // Check if slip already exists in database
+      const slips = await hrmsRepo.getSalarySlips(entry.monthYear, entry.employeeId);
+      let slip = slips.find((s) => s.status === 'Active');
+
+      if (!slip) {
+        // Create new official salary slip with unique sequence number
+        slip = await hrmsRepo.generateSalarySlip(entry);
+      }
+
+      setActivePayslipEntry(entry);
+      setActiveSlipRecord(slip);
+      setAllVersionsForActive(slips);
+    } catch (err) {
+      console.error('Failed to open or generate salary slip:', err);
+      setErrorMessage('Failed to generate or open the salary slip. Please try again.');
     }
-
-    // Check if slip already exists in database
-    const slips = await hrmsRepo.getSalarySlips(entry.monthYear, entry.employeeId);
-    let slip = slips.find((s) => s.status === 'Active');
-
-    if (!slip) {
-      // Create new official salary slip with unique sequence number
-      slip = await hrmsRepo.generateSalarySlip(entry);
-    }
-
-    setActivePayslipEntry(entry);
-    setActiveSlipRecord(slip);
-    setAllVersionsForActive(slips);
   };
 
   // Regenerate Salary Slip (bumps version: v1 -> v2)
   const handleRegenerateSlip = async (reason: string) => {
     if (!activePayslipEntry) return;
-    const newSlip = await hrmsRepo.generateSalarySlip(activePayslipEntry, reason);
-    const updatedSlips = await hrmsRepo.getSalarySlips(activePayslipEntry.monthYear, activePayslipEntry.employeeId);
-    setActiveSlipRecord(newSlip);
-    setAllVersionsForActive(updatedSlips);
-    await loadData();
-    setStatusMessage(`Generated new revision v${newSlip.version} (Slip: ${newSlip.payslipNumber}).`);
-    setTimeout(() => setStatusMessage(null), 4000);
+    setErrorMessage(null);
+    try {
+      const newSlip = await hrmsRepo.generateSalarySlip(activePayslipEntry, reason);
+      const updatedSlips = await hrmsRepo.getSalarySlips(activePayslipEntry.monthYear, activePayslipEntry.employeeId);
+      setActiveSlipRecord(newSlip);
+      setAllVersionsForActive(updatedSlips);
+      await loadData();
+      setStatusMessage(`Generated new revision v${newSlip.version} (Slip: ${newSlip.payslipNumber}).`);
+      setTimeout(() => setStatusMessage(null), 4000);
+    } catch (err) {
+      console.error('Failed to regenerate salary slip:', err);
+      setErrorMessage('Failed to regenerate the salary slip revision. Please try again.');
+    }
   };
 
   // Bulk Generation Modal Open
@@ -307,36 +349,45 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
   // Execute Bulk Slip Generation
   const handleExecuteBulkGeneration = async () => {
     setIsGeneratingBulk(true);
-    const generatedSlips: SalarySlipRecord[] = [];
+    setErrorMessage(null);
+    try {
+      const generatedSlips: SalarySlipRecord[] = [];
 
-    for (const emp of activeEmployees) {
-      if (!selectedBulkEmpIds.has(emp.id)) continue;
+      for (const emp of activeEmployees) {
+        if (!selectedBulkEmpIds.has(emp.id)) continue;
 
-      let entry = payrollEntries.find((e) => e.employeeId === emp.id);
-      if (!entry) {
-        // Calculate on the fly
-        const [att, ot, manualDeds] = await Promise.all([
-          hrmsRepo.getAttendanceByMonth(selectedMonthYear),
-          hrmsRepo.getOvertimeRecords(selectedMonthYear),
-          hrmsRepo.getSalaryDeductions(selectedMonthYear),
-        ]);
-        entry = calculateEmployeePayroll(emp, selectedMonthYear, att, ot, policy, [], [], manualDeds);
+        let entry = payrollEntries.find((e) => e.employeeId === emp.id);
+        if (!entry) {
+          // Calculate on the fly
+          const [att, ot, manualDeds] = await Promise.all([
+            hrmsRepo.getAttendanceByMonth(selectedMonthYear),
+            hrmsRepo.getOvertimeRecords(selectedMonthYear),
+            hrmsRepo.getSalaryDeductions(selectedMonthYear),
+          ]);
+          entry = calculateEmployeePayroll(emp, selectedMonthYear, att, ot, policy, [], [], manualDeds);
+        }
+
+        entry.isSaved = true;
+        entry.isOutdated = false;
+        entry.savedAt = new Date().toISOString();
+        await hrmsRepo.savePayrollEntry(entry);
+
+        const slip = await hrmsRepo.generateSalarySlip(entry, 'Bulk Generation Batch');
+        generatedSlips.push(slip);
       }
 
-      entry.isSaved = true;
-      entry.isOutdated = false;
-      entry.savedAt = new Date().toISOString();
-      await hrmsRepo.savePayrollEntry(entry);
-
-      const slip = await hrmsRepo.generateSalarySlip(entry, 'Bulk Generation Batch');
-      generatedSlips.push(slip);
+      setIsBulkModalOpen(false);
+      const reloaded = await loadData();
+      if (reloaded) {
+        setStatusMessage(`Successfully generated ${generatedSlips.length} official salary slips for ${selectedMonthYear}.`);
+        setTimeout(() => setStatusMessage(null), 5000);
+      }
+    } catch (err) {
+      console.error('Failed to generate bulk salary slips:', err);
+      setErrorMessage('Bulk salary slip generation failed. Please try again.');
+    } finally {
+      setIsGeneratingBulk(false);
     }
-
-    setIsGeneratingBulk(false);
-    setIsBulkModalOpen(false);
-    await loadData();
-    setStatusMessage(`Successfully generated ${generatedSlips.length} official salary slips for ${selectedMonthYear}.`);
-    setTimeout(() => setStatusMessage(null), 5000);
   };
 
   // Helper to generate identical HTML matching PayslipModal UI
@@ -494,10 +545,12 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
 
   // Download Bulk Consolidated PDF booklet
   const handleDownloadBulkPDFBooklet = async () => {
+    let tempContainer: HTMLDivElement | null = null;
     try {
+      setErrorMessage(null);
       const activeSlips = salarySlips.filter((s) => s.status === 'Active');
       if (activeSlips.length === 0) {
-        alert('No active salary slips have been generated yet for this month.');
+        setErrorMessage('No active salary slips have been generated yet for this month.');
         return;
       }
 
@@ -516,7 +569,7 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
       const printWidth = pageWidth - marginX * 2; // 182 mm
 
       // Offscreen container to rasterize each slip identically with toCanvas
-      const tempContainer = document.createElement('div');
+      tempContainer = document.createElement('div');
       tempContainer.style.position = 'fixed';
       tempContainer.style.left = '-9999px';
       tempContainer.style.top = '0';
@@ -545,14 +598,16 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
         doc.addImage(imgData, 'PNG', marginX, marginTop, printWidth, printHeight, undefined, 'FAST');
       }
 
-      document.body.removeChild(tempContainer);
-
       doc.save(`SalarySlips_Batch_${selectedMonthYear}.pdf`);
       setStatusMessage('Salary slip booklet downloaded successfully.');
     } catch (err) {
       console.error('Error generating bulk PDF:', err);
-      alert('Failed to generate PDF booklet. Please try again.');
+      setStatusMessage(null);
+      setErrorMessage('Failed to generate PDF booklet. Please try again.');
     } finally {
+      if (tempContainer && tempContainer.parentNode) {
+        tempContainer.parentNode.removeChild(tempContainer);
+      }
       setIsGeneratingBooklet(false);
       setTimeout(() => setStatusMessage(null), 4000);
     }
@@ -562,41 +617,59 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
   const handleSaveDeduction = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!deductionEmpId) {
-      alert('Select an employee.');
+      setErrorMessage('Select an employee before recording a deduction.');
       return;
     }
     if (deductionAmount <= 0) {
-      alert('Enter a valid deduction amount.');
+      setErrorMessage('Enter a valid deduction amount greater than 0.');
       return;
     }
     if (!deductionTitle.trim()) {
-      alert('Provide a title for this deduction.');
+      setErrorMessage('Provide a title for this deduction.');
       return;
     }
 
-    const newDeduction: SalaryDeduction = {
-      id: `ded-${Date.now()}`,
-      employeeId: deductionEmpId,
-      monthYear: selectedMonthYear,
-      category: deductionCategory,
-      title: deductionTitle,
-      amount: deductionAmount,
-      reason: deductionReason,
-      recordedAt: new Date().toISOString(),
-    };
+    setLoading(true);
+    setErrorMessage(null);
+    try {
+      const newDeduction: SalaryDeduction = {
+        id: `ded-${Date.now()}`,
+        employeeId: deductionEmpId,
+        monthYear: selectedMonthYear,
+        category: deductionCategory,
+        title: deductionTitle,
+        amount: deductionAmount,
+        reason: deductionReason,
+        recordedAt: new Date().toISOString(),
+      };
 
-    await hrmsRepo.saveSalaryDeduction(newDeduction);
-    setIsDeductionModalOpen(false);
-    setDeductionTitle('');
-    setDeductionAmount(0);
-    setDeductionReason('');
-    await handleCalculateOrRecalculatePayroll();
+      await hrmsRepo.saveSalaryDeduction(newDeduction);
+      setIsDeductionModalOpen(false);
+      setDeductionTitle('');
+      setDeductionAmount(0);
+      setDeductionReason('');
+      await handleCalculateOrRecalculatePayroll();
+    } catch (err) {
+      console.error('Failed to save manual salary deduction:', err);
+      setErrorMessage('Failed to save the manual salary deduction. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   // Delete Manual Deduction
   const handleDeleteDeduction = async (id: string) => {
-    await hrmsRepo.deleteSalaryDeduction(id);
-    await handleCalculateOrRecalculatePayroll();
+    setLoading(true);
+    setErrorMessage(null);
+    try {
+      await hrmsRepo.deleteSalaryDeduction(id);
+      await handleCalculateOrRecalculatePayroll();
+    } catch (err) {
+      console.error('Failed to delete manual salary deduction:', err);
+      setErrorMessage('Failed to delete the manual salary deduction. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   // Total Summary Metrics
@@ -705,6 +778,27 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
           >
             Recalculate & Sync
           </Button>
+        </div>
+      )}
+
+      {/* Error Alert Banner */}
+      {errorMessage && (
+        <div
+          role="alert"
+          className="p-3 rounded-xl border bg-rose-50 border-rose-200 text-rose-800 dark:bg-rose-500/15 dark:border-rose-500/35 dark:text-rose-300 flex items-center justify-between gap-2 text-xs font-medium animate-in fade-in duration-200"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setErrorMessage(null)}
+            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-rose-500 hover:text-rose-700 dark:hover:text-white shrink-0 cursor-pointer"
+            aria-label="Dismiss error"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Client, ClientService, Invoice, Prospect } from '../../types';
 import { calculateDaysRemaining, formatCurrency } from '../../utils/formatters';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 interface ChatMessage {
   id: string;
@@ -67,6 +68,7 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
 
   const [isMinimized, setIsMinimized] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copyFailedId, setCopyFailedId] = useState<string | null>(null);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -291,10 +293,17 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
     }
   };
 
-  const handleCopyText = (text: string, id: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+  const handleCopyText = async (text: string, id: string) => {
+    const copied = await copyTextToClipboard(text);
+    if (copied) {
+      setCopyFailedId(null);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 2000);
+    } else {
+      setCopiedId(null);
+      setCopyFailedId(id);
+      setTimeout(() => setCopyFailedId((prev) => (prev === id ? null : prev)), 2500);
+    }
   };
 
   const handleResetChat = () => {
@@ -481,7 +490,7 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
 
                           {!isUser && (
                             <button
-                              onClick={() => handleCopyText(msg.text, msg.id)}
+                              onClick={() => void handleCopyText(msg.text, msg.id)}
                               className="sm:opacity-0 sm:group-hover:opacity-100 transition-opacity ml-2 px-1.5 py-1 hover:text-[#2563EB] dark:hover:text-blue-400 cursor-pointer flex items-center gap-1"
                               title="Copy response"
                             >
@@ -489,6 +498,11 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
                                 <>
                                   <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                                   <span className="text-xs sm:text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">Copied</span>
+                                </>
+                              ) : copyFailedId === msg.id ? (
+                                <>
+                                  <AlertCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                                  <span className="text-xs sm:text-[10px] text-rose-600 dark:text-rose-400 font-medium">Copy failed</span>
                                 </>
                               ) : (
                                 <>
