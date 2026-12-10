@@ -8,6 +8,14 @@ import dotenv from 'dotenv';
 import crypto from 'crypto';
 import QRCode from 'qrcode';
 import { registerTaskManagerRoutes } from './serverTaskManager';
+import {
+  BASE_CHAT_SYSTEM_INSTRUCTION,
+  createAuthenticateRequest,
+  createCorsMiddleware,
+  createUserRateLimiter,
+  ServerSessionRecord,
+  validateAndBuildChatRequest,
+} from './serverSecurity';
 
 dotenv.config();
 
@@ -228,45 +236,49 @@ function verifyTotpOrBackupCode(
 // In-memory rate limiting, pending MFA challenges, and active session store
 const failedLoginAttempts = new Map<string, { count: number; lockUntil: number }>();
 const pendingMfaChallenges = new Map<string, { email: string; createdAt: number; expiresAt: number; attempts: number }>();
-const activeSessions = new Map<string, { email: string; createdAt: number; expiresAt: number }>();
+const activeSessions = new Map<string, ServerSessionRecord>();
 
-async function startServer() {
+export interface CreateAppOptions {
+  port?: number;
+  dataDir?: string;
+  activeSessionsMap?: Map<string, ServerSessionRecord>;
+  allowedOriginsEnv?: string;
+  nodeEnv?: string;
+  firebaseApiKey?: string;
+  verifyFirebaseIdToken?: (token: string) => Promise<{ email: string; uid: string } | null>;
+  chatRateLimitMax?: number;
+  chatRateLimitWindowMs?: number;
+  geminiClient?: {
+    models: {
+      generateContent: (params: any) => Promise<any>;
+    };
+  } | null;
+  geminiApiKey?: string;
+}
+
+export function createApp(options: CreateAppOptions = {}) {
   const app = express();
-  // Parse CLI args (e.g. --port 3000 --host 0.0.0.0) or environment variables (Hostinger/PaaS)
-  const portArgIndex = process.argv.indexOf('--port');
-  const portFromArg = portArgIndex !== -1 && process.argv[portArgIndex + 1]
-    ? parseInt(process.argv[portArgIndex + 1], 10)
-    : null;
+  const PORT = options.port ?? 3000;
+  const sessions = options.activeSessionsMap ?? activeSessions;
+  const dataDir = options.dataDir ?? DATA_DIR;
 
-  const hostArgIndex = process.argv.indexOf('--host');
-  const HOST = hostArgIndex !== -1 && process.argv[hostArgIndex + 1]
-    ? process.argv[hostArgIndex + 1]
-    : (process.env.HOST || '0.0.0.0');
+  // CORS middleware restricted to explicit ALLOWED_ORIGINS allowlist (plus localhost outside production)
+  app.use(
+    createCorsMiddleware({
+      allowedOriginsEnv: options.allowedOriginsEnv,
+      nodeEnv: options.nodeEnv,
+    })
+  );
 
-  // Support CLI arguments (--port 3000), falling back to process.env.PORT (excluding container 8080 port) or 3000
-  const PORT = portFromArg || (process.env.PORT && process.env.PORT !== '8080' ? parseInt(process.env.PORT, 10) : 3000);
-
-  // CORS middleware to support live production domains, custom domains, and localhost
+  // Tight global JSON body limit (100kb); /api/tasks/attachments uses a route-scoped 10mb parser
+  const defaultJsonParser = express.json({ limit: '100kb' });
   app.use((req, res, next) => {
-    if (req.path.startsWith('/api/tasks')) {
-      const origin = req.headers.origin;
-      if (origin) {
-        res.setHeader('Access-Control-Allow-Origin', origin);
-        res.setHeader('Vary', 'Origin');
-      }
-    } else {
-      res.setHeader('Access-Control-Allow-Origin', '*');
-    }
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
-    if (req.method === 'OPTIONS') {
-      res.sendStatus(204);
+    if (req.path === '/api/tasks/attachments' || req.path === '/api/tasks/attachments/') {
+      next();
       return;
     }
-    next();
+    defaultJsonParser(req, res, next);
   });
-
-  app.use(express.json({ limit: '10mb' }));
 
   // Diagnostic API healthcheck endpoint
   app.get(['/api/health', '/api/health/'], (_req, res) => {
@@ -772,7 +784,7 @@ async function startServer() {
   // =========================================================================
   // STANDALONE TASK MANAGER API & SCHEDULED REMINDER ENGINE
   // =========================================================================
-  let firebaseWebApiKey = process.env.FIREBASE_WEB_API_KEY || '';
+  let firebaseWebApiKey = options.firebaseApiKey ?? (process.env.FIREBASE_WEB_API_KEY || '');
   if (!firebaseWebApiKey) {
     try {
       const fbConfigPath = path.resolve(__dirname, 'firebase-applet-config.json');
@@ -784,10 +796,31 @@ async function startServer() {
       // ignore
     }
   }
-  registerTaskManagerRoutes(app, {
-    dataDir: DATA_DIR,
-    activeSessions,
+
+  const authenticateTaskRequest = createAuthenticateRequest({
+    activeSessions: sessions,
     firebaseApiKey: firebaseWebApiKey,
+    unauthorizedMessage: 'Authentication required to access Task Manager.',
+    verifyFirebaseIdToken: options.verifyFirebaseIdToken,
+  });
+
+  const authenticateChatRequest = createAuthenticateRequest({
+    activeSessions: sessions,
+    firebaseApiKey: firebaseWebApiKey,
+    unauthorizedMessage: 'Authentication required to access the AI CRM Assistant.',
+    verifyFirebaseIdToken: options.verifyFirebaseIdToken,
+  });
+
+  const chatRateLimiter = createUserRateLimiter({
+    maxRequests: options.chatRateLimitMax,
+    windowMs: options.chatRateLimitWindowMs,
+  });
+
+  registerTaskManagerRoutes(app, {
+    dataDir,
+    activeSessions: sessions,
+    firebaseApiKey: firebaseWebApiKey,
+    authenticateRequest: authenticateTaskRequest,
   });
 
   // Diagnostic GET for chat endpoint
@@ -799,63 +832,40 @@ async function startServer() {
     });
   });
 
-
   // Initialize Gemini client with User-Agent header for aistudio-build telemetry
-  const geminiApiKey = process.env.GEMINI_API_KEY || '';
-  const ai = geminiApiKey
-    ? new GoogleGenAI({
-        apiKey: geminiApiKey,
-        httpOptions: {
-          headers: {
-            'User-Agent': 'aistudio-build',
-          },
-        },
-      })
-    : null;
+  const geminiApiKey = options.geminiApiKey !== undefined ? options.geminiApiKey : (process.env.GEMINI_API_KEY || '');
+  const ai =
+    options.geminiClient !== undefined
+      ? options.geminiClient
+      : geminiApiKey
+        ? new GoogleGenAI({
+            apiKey: geminiApiKey,
+            httpOptions: {
+              headers: {
+                'User-Agent': 'aistudio-build',
+              },
+            },
+          })
+        : null;
 
   // Chat endpoint proxying Gemini 3.8 Flash (with 3.1 Flash Lite fallback)
-  app.post(['/api/chat', '/api/chat/'], async (req, res) => {
+  app.post(['/api/chat', '/api/chat/'], authenticateChatRequest, chatRateLimiter, async (req, res) => {
     try {
-      const { messages, crmContext } = req.body;
-
-      if (!messages || !Array.isArray(messages) || messages.length === 0) {
-        res.status(400).json({ error: 'Messages array is required.' });
+      const validation = validateAndBuildChatRequest(req.body);
+      if (!validation.ok) {
+        res.status(validation.status).json({ error: validation.error });
         return;
       }
 
-      if (!ai || !geminiApiKey) {
+      if (!ai) {
         res.status(500).json({
           error: 'Gemini API key is not configured in the server environment.',
         });
         return;
       }
 
-      // Detailed system instruction tailored to WebTechnoz CRM
-      let systemInstruction = `You are the intelligent AI CRM Assistant for "WebTechnoz" (founded by Yash Patidar).
-WebTechnoz is a premier digital agency specializing in Web Development, High-Performance Cloud Hosting (AWS, DigitalOcean, Hostinger), Domain Registration & DNS Management, SEO & Digital Marketing, UI/UX Design, and Annual Maintenance Contracts (AMC).
-Invoicing & Billing: WebTechnoz operates under Section 2(47) of CGST Act (tax-exempt turnover threshold), issuing clean, compliant tax-free invoices with INR (₹) or USD ($) currency. Payments are accepted via UPI, IMPS/NEFT Bank Transfer, and Cheque.
-
-Your capabilities:
-1. Answer questions regarding CRM data: clients, renewal schedules, overdue services, invoices, payments, and prospect pipeline.
-2. Draft professional, polite client communications: renewal reminders, WhatsApp messages, invoice follow-ups, proposal intros, and onboarding emails.
-3. Provide strategic agency advice: client retention, recurring revenue expansion (hosting/AMC upselling), proposal pricing, and client onboarding best practices.
-4. Help users navigate the CRM features (e.g., Invoices, Reminders calendar, Prospects Kanban, Profit & Loss).
-
-Formatting instructions:
-- Be concise, professional, friendly, and actionable.
-- Format currency amounts with ₹ (Indian Rupee) or appropriate symbols.
-- Use clean Markdown with clear headings and bullet points.
-- If drafting a WhatsApp or email message, provide ready-to-copy text with placeholders if needed.`;
-
-      if (crmContext) {
-        systemInstruction += `\n\n### Current Live CRM Context & Snapshot:\n${JSON.stringify(crmContext, null, 2)}`;
-      }
-
-      // Convert messages to @google/genai format
-      const contents = messages.map((m: { role: 'user' | 'model' | 'assistant'; text: string }) => ({
-        role: m.role === 'assistant' ? 'model' : m.role,
-        parts: [{ text: m.text }],
-      }));
+      const systemInstruction = BASE_CHAT_SYSTEM_INSTRUCTION;
+      const { contents } = validation;
 
       const callWithTimeout = (promise: Promise<any>, ms: number) => {
         return Promise.race([
@@ -911,6 +921,39 @@ Formatting instructions:
     }
   });
 
+  // Return clean JSON errors for oversized or malformed JSON request bodies
+  app.use((err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (err?.type === 'entity.too.large' || err?.status === 413) {
+      res.status(413).json({ error: 'Request payload is too large.' });
+      return;
+    }
+    if (err instanceof SyntaxError && (err as any)?.status === 400 && 'body' in err) {
+      res.status(400).json({ error: 'Invalid JSON request body.' });
+      return;
+    }
+    next(err);
+  });
+
+  return app;
+}
+
+async function startServer() {
+  // Parse CLI args (e.g. --port 3000 --host 0.0.0.0) or environment variables (Hostinger/PaaS)
+  const portArgIndex = process.argv.indexOf('--port');
+  const portFromArg = portArgIndex !== -1 && process.argv[portArgIndex + 1]
+    ? parseInt(process.argv[portArgIndex + 1], 10)
+    : null;
+
+  const hostArgIndex = process.argv.indexOf('--host');
+  const HOST = hostArgIndex !== -1 && process.argv[hostArgIndex + 1]
+    ? process.argv[hostArgIndex + 1]
+    : (process.env.HOST || '0.0.0.0');
+
+  // Support CLI arguments (--port 3000), falling back to process.env.PORT (excluding container 8080 port) or 3000
+  const PORT = portFromArg || (process.env.PORT && process.env.PORT !== '8080' ? parseInt(process.env.PORT, 10) : 3000);
+
+  const app = createApp({ port: PORT });
+
   const distPath = path.resolve(__dirname, 'dist');
   const hasDist = fs.existsSync(path.resolve(distPath, 'index.html'));
   const isProduction = process.env.NODE_ENV === 'production';
@@ -947,7 +990,12 @@ Formatting instructions:
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+const isDirectExecution =
+  Boolean(process.argv[1]) && path.resolve(process.argv[1]) === path.resolve(__filename);
+
+if (isDirectExecution) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}
