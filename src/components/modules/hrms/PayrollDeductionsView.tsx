@@ -20,6 +20,7 @@ import {
   formatMonthYearLong,
 } from '../../../modules/hrms/utils/employeeStatus';
 import { formatINR } from '../../../modules/hrms/utils/numberToWords';
+import { createPayslipHTML } from '../../../modules/hrms/utils/payslipHtml';
 import { PayslipModal } from './PayslipModal';
 import { MonthlyEmployeeStatusModal } from './MonthlyEmployeeStatusModal';
 import {
@@ -58,6 +59,8 @@ interface PayrollDeductionsViewProps {
   companySettings: CompanySettings;
   onRefresh: () => void;
 }
+
+export { createPayslipHTML };
 
 export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
   employees,
@@ -339,159 +342,6 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
     setTimeout(() => setStatusMessage(null), 5000);
   };
 
-  // Helper to generate identical HTML matching PayslipModal UI
-  const createPayslipHTML = (entry: PayrollEntry, slip: SalarySlipRecord): string => {
-    const monthName = new Date(`${entry.monthYear}-01`).toLocaleString('en-US', {
-      month: 'long',
-      year: 'numeric',
-    });
-    const generatedAt = slip.generatedAt
-      ? new Date(slip.generatedAt).toLocaleDateString('en-IN', {
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-        })
-      : new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-
-    const manualDeds =
-      entry.manualDeductions && entry.manualDeductions.length > 0
-        ? entry.manualDeductions
-            .map(
-              (d) => `
-          <div style="display:flex; justify-content:space-between;">
-            <span style="color:#475569;">${d.title}</span>
-            <span style="font-family:monospace; font-weight:500; color:#e11d48;">${formatINR(d.amount)}</span>
-          </div>
-        `
-            )
-            .join('')
-        : `
-          <div style="display:flex; justify-content:space-between; color:#94a3b8;">
-            <span>Advance / Manual Recovery</span>
-            <span style="font-family:monospace;">₹0</span>
-          </div>
-        `;
-
-    const statDeds = entry.otherDeductions?.reduce((s, d) => s + d.amount, 0) || 0;
-
-    return `
-      <div style="padding:32px; font-family:Inter,system-ui,sans-serif; font-size:12px; background:#ffffff; color:#0f172a; line-height:1.5;">
-        <div style="text-align:center; padding-bottom:16px; border-bottom:1px solid #e2e8f0;">
-          <h2 style="font-size:20px; font-weight:700; margin:0; color:#0f172a; letter-spacing:-0.025em;">
-            ${companySettings.companyName || 'WebTechnoz Solutions'}
-          </h2>
-          <p style="color:#64748b; font-size:11px; margin:4px 0 0 0;">
-            ${companySettings.address || 'Plot 42, Tech Park Central, Vijay Nagar, Indore, MP 452010'}
-          </p>
-          <p style="color:#64748b; font-size:11px; margin:2px 0 0 0;">
-            Email: ${companySettings.email || 'contact@webtechnoz.com'} | Phone: ${companySettings.phone || '+91 98765 43210'}
-          </p>
-          <div style="margin-top:12px; display:flex; align-items:center; justify-content:center; gap:12px;">
-            <span style="background:#eff6ff; color:#1d4ed8; padding:4px 12px; border-radius:4px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; font-size:11px; border:1px solid #bfdbfe;">
-              Official Salary Slip for ${monthName}
-            </span>
-            <span style="font-family:monospace; color:#64748b; font-size:11px;">
-              No: <strong style="color:#0f172a;">${slip.payslipNumber}</strong> (v${slip.version})
-            </span>
-          </div>
-        </div>
-
-        <div style="margin-top:20px; display:grid; grid-template-columns:1fr 1fr; gap:16px; background:#f8fafc; padding:16px; border-radius:8px; border:1px solid #e2e8f0; font-size:11px;">
-          <div style="display:flex; flex-direction:column; gap:4px;">
-            <div><span style="color:#64748b;">Employee ID: </span><strong style="font-family:monospace;">${entry.employeeId}</strong></div>
-            <div><span style="color:#64748b;">Employee Name: </span><strong style="color:#0f172a;">${entry.employeeName}</strong></div>
-            <div><span style="color:#64748b;">Designation: </span><span>${entry.employeeDesignation}</span></div>
-            <div><span style="color:#64748b;">Department: </span><span>${entry.department}</span></div>
-            <div><span style="color:#64748b;">Date of Joining: </span><span>${entry.dateOfJoining || 'N/A'}</span></div>
-          </div>
-          <div style="display:flex; flex-direction:column; gap:4px;">
-            <div><span style="color:#64748b;">Bank Name: </span><span>${entry.bankName || 'ICICI Bank'}</span></div>
-            <div><span style="color:#64748b;">Account Number: </span><strong style="font-family:monospace;">${entry.bankAccount || 'N/A'}</strong></div>
-            <div><span style="color:#64748b;">IFSC Code: </span><span style="font-family:monospace;">${entry.ifscCode || 'N/A'}</span></div>
-            <div><span style="color:#64748b;">PAN Number: </span><span style="font-family:monospace;">${entry.panNumber || 'N/A'}</span></div>
-            <div><span style="color:#64748b;">Generation Date: </span><span>${generatedAt}</span></div>
-          </div>
-        </div>
-
-        <div style="margin-top:20px; background:#f8fafc; padding:10px; border-radius:8px; border:1px solid #e2e8f0; text-align:center; font-family:monospace; font-size:11px; color:#334155; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-around; gap:8px;">
-          <span>Calendar: <strong>${entry.calendarDays}d</strong></span>
-          <span>·</span>
-          <span style="color:#047857; font-weight:700;">Present: <strong>${entry.presentDays}d</strong></span>
-          <span>·</span>
-          <span style="color:#1d4ed8;">Paid Leave: <strong>${entry.paidLeaveDays}d</strong></span>
-          <span>·</span>
-          <span style="color:#b45309;">Half Day: <strong>${entry.halfDays}d</strong></span>
-          <span>·</span>
-          <span style="color:#be123c;">Unpaid / Absent: <strong>${entry.unpaidLeaveDays + entry.absentDays}d</strong></span>
-          <span>·</span>
-          <span>Overtime: <strong>${entry.totalOvertimeHours}h</strong></span>
-          ${(entry.totalDeductedHours || 0) > 0 ? `<span>·</span><span style="color:#be123c;">Short Hrs: <strong>-${entry.totalDeductedHours}h</strong></span>` : ''}
-        </div>
-
-        <div style="margin-top:20px; display:grid; grid-template-columns:1fr 1fr; gap:16px;">
-          <div style="border:1px solid #e2e8f0; border-radius:8px; overflow:hidden;">
-            <div style="background:#eff6ff; padding:8px 12px; font-weight:700; color:#1e3a8a; border-bottom:1px solid #bfdbfe; display:flex; justify-content:space-between;">
-              <span>EARNINGS</span>
-              <span>AMOUNT</span>
-            </div>
-            <div style="padding:12px; display:flex; flex-direction:column; gap:8px; font-size:11px;">
-              <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Base Salary</span><span style="font-family:monospace; font-weight:500;">${formatINR(entry.monthlyBaseSalary)}</span></div>
-              <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">HRA & Allowances</span><span style="font-family:monospace; font-weight:500;">${formatINR(entry.totalAllowances)}</span></div>
-              <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Overtime Pay (${entry.totalOvertimeHours} hrs)</span><span style="font-family:monospace; font-weight:500;">${formatINR(entry.overtimePay)}</span></div>
-              <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Bonuses / Incentives</span><span style="font-family:monospace; font-weight:500;">${formatINR(entry.bonuses || 0)}</span></div>
-              <div style="padding-top:8px; border-top:1px solid #e2e8f0; display:flex; justify-content:space-between; font-weight:700; color:#0f172a;">
-                <span>Gross Earnings</span>
-                <span style="font-family:monospace;">${formatINR(entry.grossEarnings)}</span>
-              </div>
-            </div>
-          </div>
-
-          <div style="border:1px solid #e2e8f0; border-radius:8px; overflow:hidden;">
-            <div style="background:#fff1f2; padding:8px 12px; font-weight:700; color:#881337; border-bottom:1px solid #fecdd3; display:flex; justify-content:space-between;">
-              <span>DEDUCTIONS</span>
-              <span>AMOUNT</span>
-            </div>
-            <div style="padding:12px; display:flex; flex-direction:column; gap:8px; font-size:11px;">
-              <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Unpaid / LOP Deduction</span><span style="font-family:monospace; font-weight:500; color:#e11d48;">${formatINR(entry.unpaidDeduction)}</span></div>
-              <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Half Day Deduction</span><span style="font-family:monospace; font-weight:500; color:#e11d48;">${formatINR(entry.halfDayDeduction)}</span></div>
-              ${
-                (entry.shortHoursDeduction || 0) > 0 || (entry.totalDeductedHours || 0) > 0
-                  ? `<div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Short Hours (${entry.totalDeductedHours || 0} hrs)</span><span style="font-family:monospace; font-weight:500; color:#e11d48;">${formatINR(entry.shortHoursDeduction || 0)}</span></div>`
-                  : ''
-              }
-              ${manualDeds}
-              <div style="display:flex; justify-content:space-between;"><span style="color:#475569;">Provident Fund & PT</span><span style="font-family:monospace; font-weight:500; color:#e11d48;">${formatINR(statDeds)}</span></div>
-              <div style="padding-top:8px; border-top:1px solid #e2e8f0; display:flex; justify-content:space-between; font-weight:700; color:#0f172a;">
-                <span>Total Deductions</span>
-                <span style="font-family:monospace; color:#e11d48;">${formatINR(entry.totalDeductions)}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div style="margin-top:20px; background:#ecfdf5; border:2px solid #6ee7b7; padding:16px; border-radius:12px; display:flex; align-items:center; justify-content:space-between;">
-          <div>
-            <div style="font-size:11px; font-weight:700; color:#065f46; text-transform:uppercase; letter-spacing:0.05em;">
-              NET TAKE HOME PAYABLE:
-            </div>
-            <div style="font-size:11px; color:#475569; font-style:italic; margin-top:2px;">
-              (${entry.netPayableInWords || 'Indian Rupees Only'})
-            </div>
-          </div>
-          <div style="font-size:24px; font-weight:900; color:#047857; font-family:monospace;">
-            ${formatINR(entry.netPayable)}
-          </div>
-        </div>
-
-        <div style="margin-top:24px; padding-top:24px; border-top:1px solid #e2e8f0; text-align:center;">
-          <p style="font-size:11px; color:#64748b; font-weight:500; margin:0;">
-            This is a digitally generated document and does not require a signature or a seal.
-          </p>
-        </div>
-      </div>
-    `;
-  };
-
   // Download Bulk Consolidated PDF booklet
   const handleDownloadBulkPDFBooklet = async () => {
     try {
@@ -525,27 +375,31 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
       tempContainer.style.zIndex = '-9999';
       document.body.appendChild(tempContainer);
 
-      for (let i = 0; i < activeSlips.length; i++) {
-        const slip = activeSlips[i];
-        const entry = slip.snapshot;
+      try {
+        for (let i = 0; i < activeSlips.length; i++) {
+          const slip = activeSlips[i];
+          const entry = slip.snapshot;
 
-        tempContainer.innerHTML = createPayslipHTML(entry, slip);
+          tempContainer.innerHTML = createPayslipHTML(entry, slip, companySettings);
 
-        const canvas = await toCanvas(tempContainer, {
-          backgroundColor: '#ffffff',
-          pixelRatio: 3,
-          skipFonts: true,
-          cacheBust: true,
-        });
+          const canvas = await toCanvas(tempContainer, {
+            backgroundColor: '#ffffff',
+            pixelRatio: 3,
+            skipFonts: true,
+            cacheBust: true,
+          });
 
-        const imgData = canvas.toDataURL('image/png', 1.0);
-        const printHeight = (canvas.height * printWidth) / canvas.width;
+          const imgData = canvas.toDataURL('image/png', 1.0);
+          const printHeight = (canvas.height * printWidth) / canvas.width;
 
-        if (i > 0) doc.addPage();
-        doc.addImage(imgData, 'PNG', marginX, marginTop, printWidth, printHeight, undefined, 'FAST');
+          if (i > 0) doc.addPage();
+          doc.addImage(imgData, 'PNG', marginX, marginTop, printWidth, printHeight, undefined, 'FAST');
+        }
+      } finally {
+        if (tempContainer.parentNode) {
+          tempContainer.parentNode.removeChild(tempContainer);
+        }
       }
-
-      document.body.removeChild(tempContainer);
 
       doc.save(`SalarySlips_Batch_${selectedMonthYear}.pdf`);
       setStatusMessage('Salary slip booklet downloaded successfully.');
