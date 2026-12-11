@@ -1,27 +1,8 @@
+import { installConsoleErrorFilter } from './utils/consoleFilter';
+
 // Intercept and sanitize internal Firebase reachability notices so offline mode operates cleanly
 if (typeof window !== 'undefined') {
-  const originalConsoleError = console.error;
-  console.error = (...args: any[]) => {
-    const combined = args.map(a => (typeof a === 'string' ? a : a?.message || JSON.stringify(a) || '')).join(' ');
-    if (
-      combined.includes('@firebase/firestore') ||
-      combined.includes('Could not reach Cloud Firestore backend') ||
-      combined.includes('token-service') ||
-      combined.includes('securetoken.googleapis.com') ||
-      combined.includes('Failed to get document because the client is offline')
-    ) {
-      console.warn('[Firestore Offline Notice]', ...args);
-      return;
-    }
-    if (
-      combined.includes('failed to connect to websocket') ||
-      combined.includes('WebSocket closed without opened')
-    ) {
-      // Suppress dev-only Vite HMR websocket noise in cloud iframe preview
-      return;
-    }
-    originalConsoleError.apply(console, args);
-  };
+  installConsoleErrorFilter();
 
   // Suppress harmless Vite HMR WebSocket unhandledrejection events in iframe sandbox
   window.addEventListener('unhandledrejection', (event) => {

@@ -28,6 +28,7 @@ import {
   calculateDaysRemaining,
   generateWhatsAppReminderUrl,
 } from '../../utils/formatters';
+import { copyTextToClipboard } from '../../utils/clipboard';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
@@ -104,6 +105,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
   const [callingReminder, setCallingReminder] = useState<ReminderItem | null>(null);
   const [callNotes, setCallNotes] = useState('');
   const [copiedPhone, setCopiedPhone] = useState(false);
+  const [copyPhoneFailed, setCopyPhoneFailed] = useState(false);
   const [isSavingCallLog, setIsSavingCallLog] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
 
@@ -179,10 +181,17 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
     }
   };
 
-  const handleCopyPhone = (phoneNumber: string) => {
-    navigator.clipboard.writeText(phoneNumber);
-    setCopiedPhone(true);
-    setTimeout(() => setCopiedPhone(false), 2000);
+  const handleCopyPhone = async (phoneNumber: string) => {
+    const copied = await copyTextToClipboard(phoneNumber);
+    if (copied) {
+      setCopyPhoneFailed(false);
+      setCopiedPhone(true);
+      setTimeout(() => setCopiedPhone(false), 2000);
+    } else {
+      setCopiedPhone(false);
+      setCopyPhoneFailed(true);
+      setTimeout(() => setCopyPhoneFailed(false), 2500);
+    }
   };
 
   const handleSaveCallLog = async () => {
@@ -1317,13 +1326,18 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => handleCopyPhone(callingReminder.clientPhone)}
+                    onClick={() => void handleCopyPhone(callingReminder.clientPhone)}
                     className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 bg-[#FFFFFF] dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[#475569] dark:text-slate-200 border border-[#E2E8F0] dark:border-slate-700 text-sm sm:text-xs font-semibold rounded-lg transition-colors cursor-pointer"
                   >
                     {copiedPhone ? (
                       <>
                         <Check className="w-3.5 h-3.5 text-[#059669] dark:text-emerald-400" />
                         <span className="text-[#059669] dark:text-emerald-400">Copied!</span>
+                      </>
+                    ) : copyPhoneFailed ? (
+                      <>
+                        <AlertCircle className="w-3.5 h-3.5 text-[#DC2626] dark:text-red-400" />
+                        <span className="text-[#DC2626] dark:text-red-400">Copy failed</span>
                       </>
                     ) : (
                       <>
@@ -1364,6 +1378,7 @@ export const RemindersModule: React.FC<RemindersModuleProps> = ({
                   setCallingReminder(null);
                   setCallNotes('');
                   setCopiedPhone(false);
+                  setCopyPhoneFailed(false);
                 }}
               >
                 Close
