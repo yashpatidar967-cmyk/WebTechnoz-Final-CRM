@@ -1,6 +1,16 @@
 import { useState, useEffect, useCallback } from 'react';
-import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from 'firebase/auth';
-import { auth } from '../firebase';
+import { getApps, initializeApp } from 'firebase/app';
+import {
+  Auth,
+  GoogleAuthProvider,
+  getAuth,
+  inMemoryPersistence,
+  onAuthStateChanged,
+  setPersistence,
+  signInWithPopup,
+  signOut,
+} from 'firebase/auth';
+import { auth, firebaseConfig } from '../firebase';
 import { Client, ClientService, CompanySettings, Prospect } from '../types';
 import {
   formatCurrency,
@@ -12,8 +22,50 @@ import { updateClientService, updateCompanySettings, updateProspect } from './db
 
 export const GOOGLE_CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 const CALENDAR_API_BASE = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+const CALENDAR_OAUTH_APP_NAME = 'webtechnoz-google-calendar-oauth';
+const MAX_CALENDAR_LIST_PAGES = 50;
 const CRM_CALENDAR_SOURCE = 'webtechnoz_crm';
 const TIME_ZONE = 'Asia/Kolkata';
+
+const defaultCalendarDeps = {
+  getApps,
+  initializeApp,
+  getAuth,
+  setPersistence,
+  signInWithPopup,
+  signOut,
+  credentialFromResult: GoogleAuthProvider.credentialFromResult,
+  updateClientService,
+  updateCompanySettings,
+  updateProspect,
+};
+
+type CalendarDeps = typeof defaultCalendarDeps;
+let calendarDeps: CalendarDeps = { ...defaultCalendarDeps };
+let calendarOAuthAuth: Auth | null = null;
+
+/**
+ * Internal test seam for unit testing OAuth isolation and Firestore write behavior.
+ */
+export function __setGoogleCalendarTestDeps(overrides: Partial<CalendarDeps>): void {
+  calendarDeps = { ...calendarDeps, ...overrides };
+  calendarOAuthAuth = null;
+}
+
+export function __resetGoogleCalendarTestDeps(): void {
+  calendarDeps = { ...defaultCalendarDeps };
+  calendarOAuthAuth = null;
+}
+
+async function getCalendarOAuthAuth(): Promise<Auth> {
+  if (!calendarOAuthAuth) {
+    const existingApp = calendarDeps.getApps().find((app) => app.name === CALENDAR_OAUTH_APP_NAME);
+    const oauthApp = existingApp || calendarDeps.initializeApp(firebaseConfig, CALENDAR_OAUTH_APP_NAME);
+    calendarOAuthAuth = calendarDeps.getAuth(oauthApp);
+  }
+  await calendarDeps.setPersistence(calendarOAuthAuth, inMemoryPersistence);
+  return calendarOAuthAuth;
+}
 
 // ============================================================================
 // STRICTLY IN-MEMORY OAUTH ACCESS TOKEN STORE
@@ -48,16 +100,18 @@ function notifyListeners() {
 }
 
 // Clear cached token automatically whenever Firebase Auth signs out
-try {
-  onAuthStateChanged(auth, (user) => {
-    if (!user && inMemoryAccessToken) {
-      inMemoryAccessToken = null;
-      inMemoryAccountEmail = null;
-      notifyListeners();
-    }
-  });
-} catch {
-  // Ignore if auth listener cannot attach in non-browser contexts
+if (typeof window !== 'undefined') {
+  try {
+    onAuthStateChanged(auth, (user) => {
+      if (!user && inMemoryAccessToken) {
+        inMemoryAccessToken = null;
+        inMemoryAccountEmail = null;
+        notifyListeners();
+      }
+    });
+  } catch {
+    // Ignore if auth listener cannot attach in non-browser contexts
+  }
 }
 
 export function setInMemoryCalendarToken(token: string | null, email?: string | null): void {
@@ -111,26 +165,32 @@ export async function connectGoogleCalendar(options?: {
   }
   provider.setCustomParameters(customParams);
 
-  const result = await signInWithPopup(auth, provider);
-  const credential = GoogleAuthProvider.credentialFromResult(result);
-  const accessToken = credential?.accessToken;
+  const calendarAuth = await getCalendarOAuthAuth();
 
-  if (!accessToken) {
-    throw new Error('Google Calendar permission was not granted. Please allow Calendar access and try again.');
+  try {
+    const result = await calendarDeps.signInWithPopup(calendarAuth, provider);
+    const credential = calendarDeps.credentialFromResult(result);
+    const accessToken = credential?.accessToken;
+
+    if (!accessToken) {
+      throw new Error('Google Calendar permission was not granted. Please allow Calendar access and try again.');
+    }
+
+    const email = result.user?.email || options?.loginHint || null;
+    setInMemoryCalendarToken(accessToken, email);
+
+    // Persist ONLY non-sensitive linked account metadata (never the access token)
+    if (email) {
+      await calendarDeps.updateCompanySettings({
+        googleCalendarLinkedEmail: email,
+        googleCalendarLinkedAt: new Date().toISOString(),
+      }).catch(() => {});
+    }
+
+    return { accessToken, email };
+  } finally {
+    await calendarDeps.signOut(calendarAuth).catch(() => {});
   }
-
-  const email = result.user?.email || options?.loginHint || null;
-  setInMemoryCalendarToken(accessToken, email);
-
-  // Persist ONLY non-sensitive linked account metadata (never the access token)
-  if (email) {
-    await updateCompanySettings({
-      googleCalendarLinkedEmail: email,
-      googleCalendarLinkedAt: new Date().toISOString(),
-    }).catch(() => {});
-  }
-
-  return { accessToken, email };
 }
 
 export async function unlinkGoogleCalendar(): Promise<void> {
@@ -643,20 +703,42 @@ async function calendarFetch(path: string, init: RequestInit = {}): Promise<Resp
  * Read-only GET: Lists all CRM-managed renewal events on the user's primary Google Calendar.
  */
 export async function listCrmCalendarEvents(): Promise<GoogleCalendarEventItem[]> {
-  const params = new URLSearchParams({
-    privateExtendedProperty: `crmSource=${CRM_CALENDAR_SOURCE}`,
-    maxResults: '2500',
-    singleEvents: 'false',
-    showDeleted: 'false',
-  });
+  const events: GoogleCalendarEventItem[] = [];
+  const seenPageTokens = new Set<string>();
+  let pageToken: string | undefined;
 
-  const res = await calendarFetch(`?${params.toString()}`, { method: 'GET' });
-  if (!res.ok) {
-    const errBody = await res.json().catch(() => ({}));
-    throw new Error(errBody?.error?.message || `Failed to read Google Calendar (${res.status}).`);
+  for (let page = 0; page < MAX_CALENDAR_LIST_PAGES; page += 1) {
+    const params = new URLSearchParams({
+      privateExtendedProperty: `crmSource=${CRM_CALENDAR_SOURCE}`,
+      maxResults: '2500',
+      singleEvents: 'false',
+      showDeleted: 'false',
+    });
+    if (pageToken) {
+      params.set('pageToken', pageToken);
+    }
+
+    const res = await calendarFetch(`?${params.toString()}`, { method: 'GET' });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody?.error?.message || `Failed to read Google Calendar (${res.status}).`);
+    }
+
+    const data = await res.json();
+    const pageItems = (data.items || []).filter(
+      (item: GoogleCalendarEventItem) => item.status !== 'cancelled'
+    );
+    events.push(...pageItems);
+
+    const nextPageToken = typeof data.nextPageToken === 'string' ? data.nextPageToken.trim() : '';
+    if (!nextPageToken || seenPageTokens.has(nextPageToken)) {
+      break;
+    }
+    seenPageTokens.add(nextPageToken);
+    pageToken = nextPageToken;
   }
-  const data = await res.json();
-  return (data.items || []).filter((item: GoogleCalendarEventItem) => item.status !== 'cancelled');
+
+  return events;
 }
 
 // ============================================================================
@@ -674,6 +756,18 @@ export interface BulkSyncPlan {
     prospectId?: string;
     entityType?: 'service' | 'prospect';
   }>;
+  metadataToReconcile?: {
+    services: Array<{
+      serviceId: string;
+      googleCalendarEventId: string;
+      googleCalendarSyncedRenewalDate: string;
+    }>;
+    prospects: Array<{
+      prospectId: string;
+      googleCalendarEventId: string;
+      googleCalendarSyncedFollowupDate: string;
+    }>;
+  };
   unchangedCount: number;
   totalEligibleServices: number;
   totalEligibleProspects: number;
@@ -717,6 +811,10 @@ export async function previewBulkRenewalSync(
   const prospectsToCreate: BulkSyncPlan['prospectsToCreate'] = [];
   const prospectsToUpdate: BulkSyncPlan['prospectsToUpdate'] = [];
   const toDelete: BulkSyncPlan['toDelete'] = [];
+  const metadataToReconcile: NonNullable<BulkSyncPlan['metadataToReconcile']> = {
+    services: [],
+    prospects: [],
+  };
   let unchangedCount = 0;
 
   for (const service of eligibleServices) {
@@ -738,15 +836,16 @@ export async function previewBulkRenewalSync(
 
       if (isIdentical) {
         unchangedCount += 1;
-        // Reconcile local Firestore tracking metadata if event already matches in Google Calendar
+        // Record mismatched local Firestore tracking metadata to reconcile during execution
         if (
           service.googleCalendarEventId !== matchedEvent.id ||
           service.googleCalendarSyncedRenewalDate !== (service.nextRenewalDate || '')
         ) {
-          void updateClientService(service.id, {
+          metadataToReconcile.services.push({
+            serviceId: service.id,
             googleCalendarEventId: matchedEvent.id,
             googleCalendarSyncedRenewalDate: service.nextRenewalDate || '',
-          }).catch(() => {});
+          });
         }
       } else {
         toUpdate.push({ service, client, existingEventId: matchedEvent.id });
@@ -788,6 +887,7 @@ export async function previewBulkRenewalSync(
     prospectsToCreate,
     prospectsToUpdate,
     toDelete,
+    metadataToReconcile,
     unchangedCount,
     totalEligibleServices: eligibleServices.length,
     totalEligibleProspects: 0,
@@ -825,7 +925,7 @@ export async function executeBulkRenewalSync(
         throw new Error(err?.error?.message || `HTTP ${res.status}`);
       }
       const created: GoogleCalendarEventItem = await res.json();
-      await updateClientService(item.service.id, {
+      await calendarDeps.updateClientService(item.service.id, {
         googleCalendarEventId: created.id,
         googleCalendarSyncedRenewalDate: item.service.nextRenewalDate || '',
         googleCalendarLastSyncedAt: syncedAt,
@@ -850,7 +950,7 @@ export async function executeBulkRenewalSync(
         throw new Error(err?.error?.message || `HTTP ${res.status}`);
       }
       const created: GoogleCalendarEventItem = await res.json();
-      await updateProspect(item.prospect.id, {
+      await calendarDeps.updateProspect(item.prospect.id, {
         googleCalendarEventId: created.id,
         googleCalendarSyncedFollowupDate: (item.prospect.nextFollowupDate || '').slice(0, 10),
         googleCalendarLastSyncedAt: syncedAt,
@@ -875,7 +975,7 @@ export async function executeBulkRenewalSync(
         throw new Error(err?.error?.message || `HTTP ${res.status}`);
       }
       const updated: GoogleCalendarEventItem = await res.json();
-      await updateClientService(item.service.id, {
+      await calendarDeps.updateClientService(item.service.id, {
         googleCalendarEventId: updated.id,
         googleCalendarSyncedRenewalDate: item.service.nextRenewalDate || '',
         googleCalendarLastSyncedAt: syncedAt,
@@ -900,7 +1000,7 @@ export async function executeBulkRenewalSync(
         throw new Error(err?.error?.message || `HTTP ${res.status}`);
       }
       const updated: GoogleCalendarEventItem = await res.json();
-      await updateProspect(item.prospect.id, {
+      await calendarDeps.updateProspect(item.prospect.id, {
         googleCalendarEventId: updated.id,
         googleCalendarSyncedFollowupDate: (item.prospect.nextFollowupDate || '').slice(0, 10),
         googleCalendarLastSyncedAt: syncedAt,
@@ -923,13 +1023,13 @@ export async function executeBulkRenewalSync(
         throw new Error(err?.error?.message || `HTTP ${res.status}`);
       }
       if (item.serviceId) {
-        await updateClientService(item.serviceId, {
+        await calendarDeps.updateClientService(item.serviceId, {
           googleCalendarEventId: '',
           googleCalendarSyncedRenewalDate: '',
         }).catch(() => {});
       }
       if (item.prospectId) {
-        await updateProspect(item.prospectId, {
+        await calendarDeps.updateProspect(item.prospectId, {
           googleCalendarEventId: '',
           googleCalendarSyncedFollowupDate: '',
         }).catch(() => {});
@@ -939,6 +1039,21 @@ export async function executeBulkRenewalSync(
       result.failed += 1;
       result.errors.push(`Remove "${item.summary}": ${err?.message || 'Unknown error'}`);
     }
+  }
+
+  // 4. Reconcile local Firestore tracking metadata for already-matching remote events
+  for (const item of plan.metadataToReconcile?.services || []) {
+    await calendarDeps.updateClientService(item.serviceId, {
+      googleCalendarEventId: item.googleCalendarEventId,
+      googleCalendarSyncedRenewalDate: item.googleCalendarSyncedRenewalDate,
+    }).catch(() => {});
+  }
+
+  for (const item of plan.metadataToReconcile?.prospects || []) {
+    await calendarDeps.updateProspect(item.prospectId, {
+      googleCalendarEventId: item.googleCalendarEventId,
+      googleCalendarSyncedFollowupDate: item.googleCalendarSyncedFollowupDate,
+    }).catch(() => {});
   }
 
   return result;
@@ -1186,35 +1301,73 @@ export async function executeRemoveAllCrmCalendarEvents(
   let deleted = 0;
   let failed = 0;
 
+  const deletedEventIds = new Set<string>();
+  const failedEventIds = new Set<string>();
+  const deletedServiceIds = new Set<string>();
+  const failedServiceIds = new Set<string>();
+  const deletedProspectIds = new Set<string>();
+  const failedProspectIds = new Set<string>();
+
   for (const ev of events) {
+    const priv = ev.extendedProperties?.private;
+    const serviceId = priv?.crmServiceId;
+    const prospectId = priv?.crmProspectId;
+
     try {
       const res = await calendarFetch(`/${encodeURIComponent(ev.id)}`, {
         method: 'DELETE',
       });
       if (!res.ok && res.status !== 404 && res.status !== 410) {
         failed += 1;
+        failedEventIds.add(ev.id);
+        if (serviceId) failedServiceIds.add(serviceId);
+        if (prospectId) failedProspectIds.add(prospectId);
       } else {
         deleted += 1;
+        deletedEventIds.add(ev.id);
+        if (serviceId) deletedServiceIds.add(serviceId);
+        if (prospectId) deletedProspectIds.add(prospectId);
       }
     } catch {
       failed += 1;
+      failedEventIds.add(ev.id);
+      if (serviceId) failedServiceIds.add(serviceId);
+      if (prospectId) failedProspectIds.add(prospectId);
     }
   }
 
-  // Clear local Firestore tracking IDs for any service that had a synced event
+  // Clear local Firestore tracking IDs only for services whose remote delete succeeded (or returned 404/410)
   for (const srv of services) {
-    if (srv.googleCalendarEventId || srv.googleCalendarSyncedRenewalDate) {
-      await updateClientService(srv.id, {
+    if (!srv.googleCalendarEventId && !srv.googleCalendarSyncedRenewalDate) continue;
+
+    const hasFailedDelete =
+      (srv.googleCalendarEventId ? failedEventIds.has(srv.googleCalendarEventId) : false) ||
+      failedServiceIds.has(srv.id);
+    const hasSucceededDelete =
+      (srv.googleCalendarEventId ? deletedEventIds.has(srv.googleCalendarEventId) : false) ||
+      deletedServiceIds.has(srv.id);
+
+    if (hasSucceededDelete && !hasFailedDelete) {
+      await calendarDeps.updateClientService(srv.id, {
         googleCalendarEventId: '',
         googleCalendarSyncedRenewalDate: '',
       }).catch(() => {});
     }
   }
 
-  // Clear local Firestore tracking IDs for any prospect that had a synced event
+  // Clear local Firestore tracking IDs only for prospects whose remote delete succeeded (or returned 404/410)
   for (const p of prospects) {
-    if (p.googleCalendarEventId || p.googleCalendarSyncedFollowupDate) {
-      await updateProspect(p.id, {
+    if (!p.googleCalendarEventId && !p.googleCalendarSyncedFollowupDate) continue;
+
+    const hasFailedDelete =
+      (p.googleCalendarEventId ? failedEventIds.has(p.googleCalendarEventId) : false) ||
+      failedProspectIds.has(p.id);
+    const hasSucceededDelete =
+      (p.googleCalendarEventId ? deletedEventIds.has(p.googleCalendarEventId) : false) ||
+      deletedProspectIds.has(p.id);
+
+    if (hasSucceededDelete && !hasFailedDelete) {
+      await calendarDeps.updateProspect(p.id, {
         googleCalendarEventId: '',
         googleCalendarSyncedFollowupDate: '',
       }).catch(() => {});
