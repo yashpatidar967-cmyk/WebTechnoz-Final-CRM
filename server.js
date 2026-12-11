@@ -174,6 +174,7 @@ function writeJsonAtomic(filePath, data) {
 }
 function registerTaskManagerRoutes(app, options) {
   const { dataDir, activeSessions: activeSessions2, firebaseApiKey } = options;
+  const normalizedMasterAdminEmail = (options.masterAdminEmail || "yashpatidar967@gmail.com").toLowerCase().trim();
   const tasksFile = path.resolve(dataDir, "tasks.json");
   const remindersFile = path.resolve(dataDir, "task-reminders.json");
   const attachmentsDir = path.resolve(dataDir, "task-attachments");
@@ -203,9 +204,14 @@ function registerTaskManagerRoutes(app, options) {
     }
     const serverSession = activeSessions2.get(token);
     if (serverSession && serverSession.expiresAt > Date.now()) {
+      const sessionEmail = serverSession.email.toLowerCase().trim();
+      if (sessionEmail !== normalizedMasterAdminEmail) {
+        res.status(403).json({ error: "Access denied. Administrator privileges are required." });
+        return;
+      }
       req.authUser = {
-        email: serverSession.email.toLowerCase().trim(),
-        uid: "master-admin",
+        email: sessionEmail,
+        uid: serverSession.uid || "master-admin",
         mode: "server"
       };
       next();
@@ -214,7 +220,7 @@ function registerTaskManagerRoutes(app, options) {
     if (firebaseApiKey && token.split(".").length === 3) {
       const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
       const cached = firebaseTokenCache.get(tokenHash);
-      if (cached && cached.expiresAt > Date.now()) {
+      if (cached && cached.expiresAt > Date.now() && cached.email === normalizedMasterAdminEmail) {
         req.authUser = { email: cached.email, uid: cached.uid, mode: "firebase" };
         next();
         return;
@@ -231,9 +237,21 @@ function registerTaskManagerRoutes(app, options) {
         if (lookupRes.ok) {
           const data = await lookupRes.json();
           const fbUser = data?.users?.[0];
-          if (fbUser?.email && fbUser?.localId && fbUser?.emailVerified !== false) {
+          if (fbUser?.email && fbUser?.localId) {
             const email = String(fbUser.email).toLowerCase().trim();
             const uid = String(fbUser.localId);
+            if (fbUser.disabled === true) {
+              res.status(403).json({ error: "Access denied. This account has been disabled." });
+              return;
+            }
+            if (email !== normalizedMasterAdminEmail) {
+              res.status(403).json({ error: "Access denied. Administrator privileges are required." });
+              return;
+            }
+            if (fbUser.emailVerified === false) {
+              res.status(403).json({ error: "Access denied. Administrator email must be verified." });
+              return;
+            }
             firebaseTokenCache.set(tokenHash, {
               email,
               uid,
@@ -1052,8 +1070,61 @@ function verifyTotpOrBackupCode(config, rawCode) {
 var failedLoginAttempts = /* @__PURE__ */ new Map();
 var pendingMfaChallenges = /* @__PURE__ */ new Map();
 var activeSessions = /* @__PURE__ */ new Map();
+function resolveFirebaseWebApiKey() {
+  let apiKey = process.env.FIREBASE_WEB_API_KEY || "";
+  if (!apiKey) {
+    try {
+      const fbConfigPath = path2.resolve(__dirname, "firebase-applet-config.json");
+      if (fs2.existsSync(fbConfigPath)) {
+        const parsedFb = JSON.parse(fs2.readFileSync(fbConfigPath, "utf-8"));
+        apiKey = parsedFb?.apiKey || "";
+      }
+    } catch {
+    }
+  }
+  return apiKey;
+}
+async function verifyFirebaseAdminIdToken(idToken, apiKey) {
+  if (!apiKey || !idToken || idToken.split(".").length !== 3 || idToken.length > 4096) {
+    return { ok: false, status: 401, error: "Invalid Firebase authentication token." };
+  }
+  try {
+    const lookupRes = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken })
+      }
+    );
+    if (!lookupRes.ok) {
+      return { ok: false, status: 401, error: "Firebase session expired or invalid. Please sign in again." };
+    }
+    const data = await lookupRes.json();
+    const fbUser = data?.users?.[0];
+    if (!fbUser?.email || !fbUser?.localId) {
+      return { ok: false, status: 401, error: "Unable to verify Firebase user identity." };
+    }
+    const email = String(fbUser.email).toLowerCase().trim();
+    const uid = String(fbUser.localId);
+    if (fbUser.disabled === true) {
+      return { ok: false, status: 403, error: "Access denied. This account has been disabled." };
+    }
+    if (email !== MASTER_ADMIN_EMAIL) {
+      return { ok: false, status: 403, error: "Access denied. Administrator privileges are required." };
+    }
+    if (fbUser.emailVerified === false) {
+      return { ok: false, status: 403, error: "Access denied. Administrator email must be verified." };
+    }
+    return { ok: true, email, uid };
+  } catch (err) {
+    console.warn("[Auth] Firebase ID token verification note:", err);
+    return { ok: false, status: 503, error: "Authentication verification service unavailable." };
+  }
+}
 async function startServer() {
   const app = express2();
+  const firebaseWebApiKey = resolveFirebaseWebApiKey();
   const portArgIndex = process.argv.indexOf("--port");
   const portFromArg = portArgIndex !== -1 && process.argv[portArgIndex + 1] ? parseInt(process.argv[portArgIndex + 1], 10) : null;
   const hostArgIndex = process.argv.indexOf("--host");
@@ -1269,7 +1340,7 @@ async function startServer() {
       }
     });
   });
-  app.post(["/api/auth/verify-totp-direct", "/api/auth/verify-totp-direct/"], (req, res) => {
+  app.post(["/api/auth/verify-totp-direct", "/api/auth/verify-totp-direct/"], async (req, res) => {
     const clientIp = req.ip || req.socket.remoteAddress || "unknown";
     const now = Date.now();
     const rate = failedLoginAttempts.get(`totp:${clientIp}`);
@@ -1278,9 +1349,39 @@ async function startServer() {
       res.status(429).json({ error: `Too many invalid authenticator attempts. Please wait ${waitMins} minute(s).` });
       return;
     }
-    const { code } = req.body || {};
+    const { code, idToken } = req.body || {};
     if (!code) {
       res.status(400).json({ error: "Please enter the 6-digit code from your Authenticator App." });
+      return;
+    }
+    let verifiedFirebaseIdentity = null;
+    let hasValidServerSession = false;
+    if (typeof idToken === "string" && idToken.trim()) {
+      const fbCheck = await verifyFirebaseAdminIdToken(idToken.trim(), firebaseWebApiKey);
+      if (!fbCheck.ok) {
+        res.status(fbCheck.status).json({ error: fbCheck.error });
+        return;
+      }
+      verifiedFirebaseIdentity = { email: fbCheck.email, uid: fbCheck.uid };
+    } else {
+      const authHeader = req.headers.authorization;
+      if (authHeader && authHeader.startsWith("Bearer ")) {
+        const bearerToken = authHeader.substring(7).trim();
+        const session = activeSessions.get(bearerToken);
+        if (session && session.expiresAt > now && session.email.toLowerCase().trim() === MASTER_ADMIN_EMAIL) {
+          hasValidServerSession = true;
+        } else if (bearerToken.split(".").length === 3) {
+          const fbCheck = await verifyFirebaseAdminIdToken(bearerToken, firebaseWebApiKey);
+          if (!fbCheck.ok) {
+            res.status(fbCheck.status).json({ error: fbCheck.error });
+            return;
+          }
+          verifiedFirebaseIdentity = { email: fbCheck.email, uid: fbCheck.uid };
+        }
+      }
+    }
+    if (!verifiedFirebaseIdentity && !hasValidServerSession) {
+      res.status(401).json({ error: "Authentication required before verifying two-factor code." });
       return;
     }
     const config = readAuthConfig();
@@ -1302,6 +1403,30 @@ async function startServer() {
     }
     failedLoginAttempts.delete(`totp:${clientIp}`);
     const latestConfig = readAuthConfig();
+    if (verifiedFirebaseIdentity) {
+      const token = crypto2.randomBytes(32).toString("hex");
+      const expiresAt = now + 7 * 24 * 60 * 60 * 1e3;
+      activeSessions.set(token, {
+        email: verifiedFirebaseIdentity.email,
+        uid: verifiedFirebaseIdentity.uid,
+        createdAt: now,
+        expiresAt
+      });
+      res.json({
+        success: true,
+        verified: true,
+        token,
+        usedBackupCode: !!check.usedBackupCode,
+        remainingBackupCodes: latestConfig?.totp?.backupCodeHashes?.length || 0,
+        user: {
+          uid: verifiedFirebaseIdentity.uid,
+          email: verifiedFirebaseIdentity.email,
+          displayName: "Master Administrator",
+          role: "admin"
+        }
+      });
+      return;
+    }
     res.json({
       success: true,
       verified: true,
@@ -1436,14 +1561,84 @@ async function startServer() {
       res.status(401).json({ authenticated: false });
       return;
     }
+    if (session.email.toLowerCase().trim() !== MASTER_ADMIN_EMAIL) {
+      activeSessions.delete(token);
+      res.status(403).json({ authenticated: false, error: "Access denied." });
+      return;
+    }
     res.json({
       authenticated: true,
       user: {
+        uid: session.uid || "master-admin",
         email: session.email,
         displayName: "Master Administrator",
         role: "admin"
       }
     });
+  });
+  app.post(["/api/auth/unlock", "/api/auth/unlock/"], async (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || "unknown";
+    const now = Date.now();
+    const rate = failedLoginAttempts.get(`unlock:${clientIp}`);
+    if (rate && rate.lockUntil > now) {
+      const waitMins = Math.ceil((rate.lockUntil - now) / 6e4);
+      res.status(429).json({ error: `Too many failed unlock attempts. Please wait ${waitMins} minute(s).` });
+      return;
+    }
+    const { password, idToken } = req.body || {};
+    if (!password) {
+      res.status(400).json({ error: "Password is required to unlock the session." });
+      return;
+    }
+    let authorized = false;
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      const bearerToken = authHeader.substring(7).trim();
+      const session = activeSessions.get(bearerToken);
+      if (session && session.expiresAt > now && session.email.toLowerCase().trim() === MASTER_ADMIN_EMAIL) {
+        authorized = true;
+      }
+    }
+    if (!authorized && typeof idToken === "string" && idToken.trim()) {
+      const fbCheck = await verifyFirebaseAdminIdToken(idToken.trim(), firebaseWebApiKey);
+      if (!fbCheck.ok) {
+        res.status(fbCheck.status).json({ error: fbCheck.error });
+        return;
+      }
+      authorized = true;
+    }
+    if (!authorized) {
+      res.status(401).json({ error: "Session expired or unauthorized. Please sign in again." });
+      return;
+    }
+    const config = readAuthConfig();
+    if (!config || !config.isConfigured || !config.salt || !config.passwordHash) {
+      res.status(400).json({
+        error: "Administrator password is not configured on the server.",
+        code: "PASSWORD_NOT_CONFIGURED"
+      });
+      return;
+    }
+    const testHash = hashPassword(String(password), config.salt);
+    let match = false;
+    try {
+      const a = Buffer.from(testHash, "hex");
+      const b = Buffer.from(config.passwordHash, "hex");
+      match = a.length === b.length && crypto2.timingSafeEqual(a, b);
+    } catch {
+      match = false;
+    }
+    if (!match) {
+      const nextCount = (rate?.count || 0) + 1;
+      failedLoginAttempts.set(`unlock:${clientIp}`, {
+        count: nextCount,
+        lockUntil: nextCount >= 5 ? now + 15 * 60 * 1e3 : 0
+      });
+      res.status(401).json({ error: "Incorrect administrator password." });
+      return;
+    }
+    failedLoginAttempts.delete(`unlock:${clientIp}`);
+    res.json({ success: true, unlocked: true });
   });
   app.post(["/api/auth/change-password", "/api/auth/change-password/"], (req, res) => {
     const { currentPassword, newPassword } = req.body;
@@ -1487,21 +1682,11 @@ async function startServer() {
     }
     res.json({ success: true });
   });
-  let firebaseWebApiKey = process.env.FIREBASE_WEB_API_KEY || "";
-  if (!firebaseWebApiKey) {
-    try {
-      const fbConfigPath = path2.resolve(__dirname, "firebase-applet-config.json");
-      if (fs2.existsSync(fbConfigPath)) {
-        const parsedFb = JSON.parse(fs2.readFileSync(fbConfigPath, "utf-8"));
-        firebaseWebApiKey = parsedFb?.apiKey || "";
-      }
-    } catch {
-    }
-  }
   registerTaskManagerRoutes(app, {
     dataDir: DATA_DIR,
     activeSessions,
-    firebaseApiKey: firebaseWebApiKey
+    firebaseApiKey: firebaseWebApiKey,
+    masterAdminEmail: MASTER_ADMIN_EMAIL
   });
   app.get(["/api/chat", "/api/chat/"], (_req, res) => {
     res.json({

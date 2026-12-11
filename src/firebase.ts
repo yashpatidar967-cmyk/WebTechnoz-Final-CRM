@@ -65,14 +65,14 @@ export const storage = getStorage(app);
 export const auth = getAuth(app);
 
 export const DEFAULT_ADMIN_EMAIL = 'yashpatidar967@gmail.com';
-export const getAuthorizedAdminEmail = (): string => {
-  if (typeof window !== 'undefined') {
-    const stored = localStorage.getItem('wt_admin_email') || localStorage.getItem('wt_last_admin_email');
-    if (stored && stored.trim()) return stored.trim();
-  }
-  return DEFAULT_ADMIN_EMAIL;
+export const AUTHORIZED_ADMIN_EMAILS: readonly string[] = [DEFAULT_ADMIN_EMAIL];
+export const getAuthorizedAdminEmail = (): string => DEFAULT_ADMIN_EMAIL;
+export const AUTHORIZED_ADMIN_EMAIL = DEFAULT_ADMIN_EMAIL;
+export const isAuthorizedAdminEmail = (email?: string | null): boolean => {
+  if (!email) return false;
+  const normalized = email.toLowerCase().trim();
+  return AUTHORIZED_ADMIN_EMAILS.some((allowed) => allowed.toLowerCase().trim() === normalized);
 };
-export const AUTHORIZED_ADMIN_EMAIL = getAuthorizedAdminEmail();
 export const AUTHORIZED_ADMIN_PHONE = '+91 9527395604';
 export const MASKED_ADMIN_PHONE = '+91 95*** **604';
 
