@@ -378,10 +378,17 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
 
       const res = await restoreDatabaseFromSnapshot(parsed);
       await onRefresh();
-      setRestoreFeedback({
-        text: `Database restored successfully! Verified: ${res.restoredCounts.clients} clients, ${res.restoredCounts.clientServices} services, ${res.restoredCounts.invoices} invoices.`,
-        type: 'success',
-      });
+      if (res.failedRecords.length > 0) {
+        setRestoreFeedback({
+          text: `Database partially restored: ${res.restoredCounts.clients} clients, ${res.restoredCounts.clientServices} services, ${res.restoredCounts.invoices} invoices, ${res.restoredCounts.payments} payments. ${res.failedRecords.length} record(s) failed to restore.`,
+          type: 'error',
+        });
+      } else {
+        setRestoreFeedback({
+          text: `Database restored successfully! Verified: ${res.restoredCounts.clients} clients, ${res.restoredCounts.clientServices} services, ${res.restoredCounts.invoices} invoices, ${res.restoredCounts.payments} payments.`,
+          type: 'success',
+        });
+      }
       setTimeout(() => setRestoreFeedback(null), 8000);
     } catch (err: any) {
       console.error('Restore error:', err);
