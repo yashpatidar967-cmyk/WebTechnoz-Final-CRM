@@ -378,10 +378,13 @@ describe('previewBulkRenewalSync read-only behavior and executeBulkRenewalSync r
     // Preview must be strictly read-only
     assert.equal(serviceWrites.length, 0);
     assert.equal(prospectWrites.length, 0);
-    assert.equal(plan.unchangedCount, 2);
+    assert.equal(plan.unchangedCount, 1);
     assert.equal(plan.toCreate.length, 0);
     assert.equal(plan.toUpdate.length, 0);
-    assert.equal(plan.toDelete.length, 0);
+    assert.equal(plan.toDelete.length, 1);
+    assert.equal(plan.toDelete[0].eventId, 'remote-prospect-event-1');
+    assert.equal(plan.toDelete[0].prospectId, prospect.id);
+    assert.equal(plan.toDelete[0].entityType, 'prospect');
     assert.deepEqual(plan.metadataToReconcile, {
       services: [
         {
@@ -390,18 +393,14 @@ describe('previewBulkRenewalSync read-only behavior and executeBulkRenewalSync r
           googleCalendarSyncedRenewalDate: '2026-12-31',
         },
       ],
-      prospects: [
-        {
-          prospectId: prospect.id,
-          googleCalendarEventId: 'remote-prospect-event-1',
-          googleCalendarSyncedFollowupDate: '2026-12-20',
-        },
-      ],
+      prospects: [],
     });
 
-    // Execution must await all queued metadata reconciliation writes
+    // Execution must await all queued delete and metadata reconciliation writes
+    globalThis.fetch = (async () => new Response(null, { status: 204 })) as typeof fetch;
     const result = await calendarService.executeBulkRenewalSync(plan, defaultSettings);
     assert.equal(result.failed, 0);
+    assert.equal(result.deleted, 1);
     assert.equal(pendingAsyncWrites, 0);
     assert.deepEqual(serviceWrites, [
       {
@@ -416,8 +415,8 @@ describe('previewBulkRenewalSync read-only behavior and executeBulkRenewalSync r
       {
         id: prospect.id,
         data: {
-          googleCalendarEventId: 'remote-prospect-event-1',
-          googleCalendarSyncedFollowupDate: '2026-12-20',
+          googleCalendarEventId: '',
+          googleCalendarSyncedFollowupDate: '',
         },
       },
     ]);

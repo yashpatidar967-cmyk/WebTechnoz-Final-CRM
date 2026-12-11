@@ -202,10 +202,9 @@ function CRMContent() {
     return sum + (funnel.selectedServices?.length || 0);
   }, 0);
 
-  // Urgent reminders count:
+  // Urgent reminders count (due services ONLY — prospects and tasks are excluded):
   // - Monthly services: due today or overdue (days <= 0)
   // - Yearly / Half-yearly / Quarterly: overdue + due in next 7 days (days <= 7)
-  // - Active prospects: follow-up due today or overdue (days <= 0)
   const urgentServiceRemindersCount = services.filter((s) => {
     if (s.billingFrequency === 'one-time' || !s.nextRenewalDate || s.status === 'cancelled') return false;
     if (s.dismissedRenewalDate && s.dismissedRenewalDate === s.nextRenewalDate) return false;
@@ -214,13 +213,7 @@ function CRMContent() {
     return days <= 7;
   }).length;
 
-  const urgentProspectRemindersCount = prospects.filter((p) => {
-    if (!p.nextFollowupDate) return false;
-    if (['converted', 'closed', 'won', 'lost', 'not-interested', 'not-now'].includes(p.status)) return false;
-    return calculateDaysRemaining(p.nextFollowupDate) <= 0;
-  }).length;
-
-  const urgentRemindersCount = urgentServiceRemindersCount + urgentProspectRemindersCount;
+  const urgentRemindersCount = urgentServiceRemindersCount;
 
   if (authLoading) {
     return (
@@ -455,11 +448,10 @@ function CRMContent() {
             </div>
           )}
 
-          {/* Global Automatic Google Calendar Renewal & Prospect Follow-Up Sync Manager */}
+          {/* Global Automatic Google Calendar Due Service Renewal Sync Manager */}
           <GoogleCalendarAutoSyncManager
             services={services}
             clients={clients}
-            prospects={prospects}
             companySettings={companySettings}
             dataLoaded={!loading}
             onRefresh={loadAllData}

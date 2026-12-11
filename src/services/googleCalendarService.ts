@@ -201,6 +201,30 @@ export async function unlinkGoogleCalendar(): Promise<void> {
   }).catch(() => {});
 }
 
+/**
+ * Ensures an active in-memory Google Calendar session exists for automatic sync
+ * on service add/edit/renew/delete.
+ * - If already connected in this browser tab, returns true immediately (zero popups).
+ * - If linked in settings & auto-sync is enabled, triggers a single quick Google
+ *   verification once per browser session (must be called at the start of a user click).
+ * - Never throws so CRM Firestore saves always succeed even if the user closes the popup.
+ */
+export async function ensureGoogleCalendarSessionForAutoSync(
+  settings?: CompanySettings
+): Promise<boolean> {
+  if (isGoogleCalendarConnected()) return true;
+  if (settings?.googleCalendarAutoSync === false) return false;
+  const linkedEmail = settings?.googleCalendarLinkedEmail;
+  if (!linkedEmail) return false;
+  try {
+    await connectGoogleCalendar({ loginHint: linkedEmail });
+    return true;
+  } catch (err) {
+    console.warn('Google Calendar session auto-connect skipped:', err);
+    return false;
+  }
+}
+
 export function useGoogleCalendarAuth() {
   const [, setVersion] = useState(0);
   const [connecting, setConnecting] = useState(false);
@@ -764,11 +788,10 @@ export async function previewBulkRenewalSync(
   clients: Client[],
   settings?: CompanySettings,
   options?: { forceUpdateAll?: boolean },
-  prospects?: Prospect[]
+  _prospects?: Prospect[]
 ): Promise<BulkSyncPlan> {
   const existingEvents = await listCrmCalendarEvents();
   const eventByServiceId = new Map<string, GoogleCalendarEventItem>();
-  const eventByProspectId = new Map<string, GoogleCalendarEventItem>();
   const eventById = new Map<string, GoogleCalendarEventItem>();
 
   for (const ev of existingEvents) {
@@ -777,18 +800,11 @@ export async function previewBulkRenewalSync(
     if (priv?.crmServiceId) {
       eventByServiceId.set(priv.crmServiceId, ev);
     }
-    if (priv?.crmProspectId) {
-      eventByProspectId.set(priv.crmProspectId, ev);
-    }
   }
 
   const eligibleServices = services.filter(isServiceEligibleForCalendar);
   const eligibleServiceIds = new Set(eligibleServices.map((s) => s.id));
   const clientMap = new Map(clients.map((c) => [c.id, c]));
-
-  const includeProspects = Array.isArray(prospects);
-  const eligibleProspects = includeProspects ? prospects.filter(isProspectEligibleForCalendar) : [];
-  const eligibleProspectIds = new Set(eligibleProspects.map((p) => p.id));
 
   const toCreate: BulkSyncPlan['toCreate'] = [];
   const toUpdate: BulkSyncPlan['toUpdate'] = [];
@@ -839,61 +855,18 @@ export async function previewBulkRenewalSync(
     }
   }
 
-  if (includeProspects) {
-    for (const prospect of eligibleProspects) {
-      const followupDate = (prospect.nextFollowupDate || '').slice(0, 10);
-      const matchedEvent =
-        eventByProspectId.get(prospect.id) ||
-        (prospect.googleCalendarEventId ? eventById.get(prospect.googleCalendarEventId) : undefined);
-
-      if (matchedEvent) {
-        const expectedHash = computeProspectSyncHash(prospect, settings);
-        const existingHash = matchedEvent.extendedProperties?.private?.crmSyncHash;
-        const existingFollowupDate = matchedEvent.extendedProperties?.private?.crmFollowupDate;
-
-        const isIdentical =
-          !options?.forceUpdateAll &&
-          Boolean(existingHash) &&
-          existingHash === expectedHash &&
-          existingFollowupDate === followupDate;
-
-        if (isIdentical) {
-          unchangedCount += 1;
-          if (
-            prospect.googleCalendarEventId !== matchedEvent.id ||
-            (prospect.googleCalendarSyncedFollowupDate || '').slice(0, 10) !== followupDate
-          ) {
-            metadataToReconcile.prospects.push({
-              prospectId: prospect.id,
-              googleCalendarEventId: matchedEvent.id,
-              googleCalendarSyncedFollowupDate: followupDate,
-            });
-          }
-        } else {
-          prospectsToUpdate.push({ prospect, existingEventId: matchedEvent.id });
-        }
-      } else {
-        prospectsToCreate.push({ prospect });
-      }
-    }
-  }
-
-  // Remove stale CRM events (services cancelled/dismissed/deleted, or prospects converted/closed/deleted/cleared)
+  // Remove stale CRM service events AND any legacy prospect follow-up events on Google Calendar
   for (const ev of existingEvents) {
     const priv = ev.extendedProperties?.private;
     if (priv?.crmTestEvent === 'true') continue;
 
     if (priv?.crmProspectId || priv?.crmEntityType === 'prospect') {
-      if (!includeProspects) continue; // Safeguard: do not delete prospect events if caller only passed services
-      const pid = priv.crmProspectId;
-      if (!pid || !eligibleProspectIds.has(pid)) {
-        toDelete.push({
-          eventId: ev.id,
-          summary: ev.summary || 'Outdated Prospect Follow-Up Event',
-          prospectId: pid,
-          entityType: 'prospect',
-        });
-      }
+      toDelete.push({
+        eventId: ev.id,
+        summary: ev.summary || 'Legacy Prospect Follow-Up Event',
+        prospectId: priv.crmProspectId,
+        entityType: 'prospect',
+      });
       continue;
     }
 
@@ -917,7 +890,7 @@ export async function previewBulkRenewalSync(
     metadataToReconcile,
     unchangedCount,
     totalEligibleServices: eligibleServices.length,
-    totalEligibleProspects: eligibleProspects.length,
+    totalEligibleProspects: 0,
   };
 }
 
