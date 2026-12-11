@@ -295,6 +295,7 @@ export class DemoDataAdapter implements ICRMRepository {
         ...list[idx],
         nextRenewalDate: newRenewalDate,
         dismissedRenewalDate: '',
+        overdueLikelihood: '',
         status: 'active',
         updatedAt: new Date().toISOString(),
       };

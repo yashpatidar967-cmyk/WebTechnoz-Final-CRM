@@ -55,24 +55,6 @@ import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
 import { SendMessageModal } from '../ui/SendMessageModal';
 import { GmailIcon, WhatsAppIcon } from '../ui/BrandIcons';
-import {
-  GoogleCalendarProspectActionModal,
-  ProspectCalendarSyncIcon,
-  PendingCalendarProspectAction,
-  InlineCalendarSyncNotice,
-} from '../ui/GoogleCalendarSyncPanel';
-import {
-  isGoogleCalendarConnected,
-  isProspectCalendarSynced,
-  isProspectEligibleForCalendar,
-  syncSingleProspectToCalendar,
-  removeSingleProspectFromCalendar,
-  beginInlineCalendarSync,
-  endInlineCalendarSync,
-  resolveCalendarConfig,
-  formatReminderTimeLabel,
-  useGoogleCalendarAuth,
-} from '../../services/googleCalendarService';
 
 interface ProspectsModuleProps {
   prospects: Prospect[];
@@ -114,8 +96,6 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
   const [messagingProspect, setMessagingProspect] = useState<Prospect | null>(null);
   const [messagingTab, setMessagingTab] = useState<'whatsapp' | 'email'>('whatsapp');
 
-  // Google Calendar prospect follow-up confirmation modal state
-  const [pendingCalendarAction, setPendingCalendarAction] = useState<PendingCalendarProspectAction | null>(null);
   const [quickFollowupSaving, setQuickFollowupSaving] = useState(false);
 
   // Add Prospect Form state
@@ -165,17 +145,6 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
   const [stepLeadTemperature, setStepLeadTemperature] = useState<LeadTemperature | ''>('');
   const [stepFollowupOption, setStepFollowupOption] = useState<string>('monday');
   const [stepCustomDate, setStepCustomDate] = useState('');
-
-  // Unified inline Google Calendar confirmation state (eliminates second popup)
-  const { isConnected: isCalendarConnected } = useGoogleCalendarAuth();
-  const [syncCalendarOnSave, setSyncCalendarOnSave] = useState(true);
-  const [pendingQuickPreset, setPendingQuickPreset] = useState<{
-    prospect: Prospect;
-    option: string;
-    date: string;
-    label: string;
-  } | null>(null);
-  const calendarTimeLabel = formatReminderTimeLabel(resolveCalendarConfig(companySettings).reminderTime);
 
   const todayStr = getTodayKolkata();
 
@@ -304,7 +273,6 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
     setStepLeadTemperature(prospect.leadTemperature || '');
     setStepFollowupOption('monday');
     setStepCustomDate('');
-    setSyncCalendarOnSave(true);
     setIsStepModalOpen(true);
   };
 
@@ -319,7 +287,6 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
     try {
       setSubmitting(true);
-      beginInlineCalendarSync();
       const followupDate = calculateFollowupDate(stepFollowupOption, stepCustomDate);
       const nextStatus = (stepNewStatus || stepModalProspect.status) as ProspectStatus;
 
@@ -350,38 +317,15 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
       await updateProspect(stepModalProspect.id, updatePayload);
 
-      const updatedProspectForCalendar: Prospect = {
+      const updatedProspect: Prospect = {
         ...stepModalProspect,
         ...updatePayload,
       };
 
-      let calendarNote = '';
-      if (isGoogleCalendarConnected() && syncCalendarOnSave) {
-        if (isProspectEligibleForCalendar(updatedProspectForCalendar)) {
-          try {
-            const syncRes = await syncSingleProspectToCalendar(updatedProspectForCalendar, companySettings);
-            updatedProspectForCalendar.googleCalendarEventId = syncRes.eventId;
-            updatedProspectForCalendar.googleCalendarSyncedFollowupDate = (followupDate || '').slice(0, 10);
-            calendarNote = ' & synced to Google Calendar';
-          } catch (calErr) {
-            console.warn('Inline prospect calendar sync failed:', calErr);
-          }
-        } else if (stepModalProspect.googleCalendarEventId || stepModalProspect.nextFollowupDate) {
-          try {
-            await removeSingleProspectFromCalendar(updatedProspectForCalendar);
-            updatedProspectForCalendar.googleCalendarEventId = '';
-            updatedProspectForCalendar.googleCalendarSyncedFollowupDate = '';
-            calendarNote = ' & removed from Google Calendar';
-          } catch (calErr) {
-            console.warn('Inline prospect calendar remove failed:', calErr);
-          }
-        }
-      }
-
       await loadAllActivitiesList();
       if (selectedProspect?.id === stepModalProspect.id) {
         await loadActivities(stepModalProspect.id);
-        setSelectedProspect(updatedProspectForCalendar);
+        setSelectedProspect(updatedProspect);
       }
       await onRefresh();
 
@@ -391,7 +335,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
       setStepNote('');
       setFeedback({
         type: 'success',
-        message: `Step ${stepNum} logged for "${targetName}"${calendarNote}! Next follow-up: ${followupDate ? formatDate(followupDate) : 'Not scheduled'}.`,
+        message: `Step ${stepNum} logged for "${targetName}"! Next follow-up: ${followupDate ? formatDate(followupDate) : 'Not scheduled'}.`,
       });
       setTimeout(() => setFeedback(null), 4500);
     } catch (err: any) {
@@ -399,7 +343,6 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
       setFeedback({ type: 'error', message: err?.message || 'Failed to log step.' });
       setTimeout(() => setFeedback(null), 4000);
     } finally {
-      endInlineCalendarSync();
       setSubmitting(false);
     }
   };
@@ -451,12 +394,10 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
   // One-click quick follow-up scheduler from Prospect Detail Drawer
   const handleQuickScheduleFollowup = async (
     prospect: Prospect,
-    option: string,
-    confirmedCalendarSync = false
+    option: string
   ) => {
     try {
       setQuickFollowupSaving(true);
-      beginInlineCalendarSync();
       const nextDate = option === 'none' ? '' : calculateFollowupDate(option, '');
       await updateProspect(prospect.id, {
         nextFollowupDate: nextDate || '',
@@ -475,42 +416,18 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         nextFollowupDate: nextDate || undefined,
       };
 
-      let calendarNote = '';
-      if (confirmedCalendarSync && isGoogleCalendarConnected()) {
-        if (isProspectEligibleForCalendar(updatedProspect)) {
-          try {
-            const syncRes = await syncSingleProspectToCalendar(updatedProspect, companySettings);
-            updatedProspect.googleCalendarEventId = syncRes.eventId;
-            updatedProspect.googleCalendarSyncedFollowupDate = (nextDate || '').slice(0, 10);
-            calendarNote = ' & scheduled on Google Calendar';
-          } catch (calErr) {
-            console.warn('Inline quick follow-up calendar sync failed:', calErr);
-          }
-        } else if (prospect.googleCalendarEventId) {
-          try {
-            await removeSingleProspectFromCalendar(updatedProspect);
-            updatedProspect.googleCalendarEventId = '';
-            updatedProspect.googleCalendarSyncedFollowupDate = '';
-            calendarNote = ' & removed from Google Calendar';
-          } catch (calErr) {
-            console.warn('Inline quick follow-up calendar remove failed:', calErr);
-          }
-        }
-      }
-
       if (selectedProspect?.id === prospect.id) {
         setSelectedProspect(updatedProspect);
         await loadActivities(prospect.id);
       }
       await loadAllActivitiesList();
       await onRefresh();
-      setPendingQuickPreset(null);
 
       setFeedback({
         type: 'success',
         message: nextDate
-          ? `Follow-up for "${prospect.name}" set to ${formatDate(nextDate)}${calendarNote}.`
-          : `Follow-up date cleared for "${prospect.name}"${calendarNote}.`,
+          ? `Follow-up for "${prospect.name}" set to ${formatDate(nextDate)}.`
+          : `Follow-up date cleared for "${prospect.name}".`,
       });
       setTimeout(() => setFeedback(null), 4000);
     } catch (err: any) {
@@ -518,7 +435,6 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
       setFeedback({ type: 'error', message: err?.message || 'Failed to update follow-up date.' });
       setTimeout(() => setFeedback(null), 4000);
     } finally {
-      endInlineCalendarSync();
       setQuickFollowupSaving(false);
     }
   };
@@ -533,7 +449,6 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
     try {
       setSubmitting(true);
-      beginInlineCalendarSync();
       const followupDate = calculateFollowupDate(newFollowupOption, newCustomDate);
 
       const created = await addProspect({
@@ -560,23 +475,13 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         nextFollowupDate: followupDate,
       });
 
-      let calendarNote = '';
-      if (isGoogleCalendarConnected() && syncCalendarOnSave && followupDate && isProspectEligibleForCalendar(created)) {
-        try {
-          await syncSingleProspectToCalendar(created, companySettings);
-          calendarNote = ' & follow-up scheduled on Google Calendar';
-        } catch (calErr) {
-          console.warn('Inline new prospect calendar sync failed:', calErr);
-        }
-      }
-
       await onRefresh();
       await loadAllActivitiesList();
       setIsAddOpen(false);
       resetAddForm();
       setFeedback({
         type: 'success',
-        message: `Prospect "${created.name}" added successfully at Step 1${calendarNote}!`,
+        message: `Prospect "${created.name}" added successfully at Step 1!`,
       });
       setTimeout(() => setFeedback(null), 4000);
     } catch (err: any) {
@@ -584,7 +489,6 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
       setFeedback({ type: 'error', message: err?.message || 'Failed to save prospect.' });
       setTimeout(() => setFeedback(null), 4000);
     } finally {
-      endInlineCalendarSync();
       setSubmitting(false);
     }
   };
@@ -619,7 +523,6 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
     setEditFollowupDate(p.nextFollowupDate || '');
     setEditNotes(p.notes || p.lastDiscussionNote || '');
     setEditEstimatedBudget(p.estimatedBudget ? String(p.estimatedBudget) : '');
-    setSyncCalendarOnSave(true);
     setIsEditOpen(true);
   };
 
@@ -634,7 +537,6 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
 
     try {
       setSubmitting(true);
-      beginInlineCalendarSync();
       const budgetNum = editEstimatedBudget ? parseFloat(editEstimatedBudget) : undefined;
       await updateProspect(editingProspect.id, {
         name: editName.trim(),
@@ -658,7 +560,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         nextFollowupDate: editFollowupDate || undefined,
       });
 
-      const updatedProspectForCalendar: Prospect = {
+      const updatedProspect: Prospect = {
         ...editingProspect,
         name: editName.trim(),
         email: editEmail.trim() || undefined,
@@ -672,45 +574,21 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
         estimatedBudget: !isNaN(budgetNum as number) ? budgetNum : undefined,
       };
 
-      let calendarNote = '';
-      if (isGoogleCalendarConnected() && syncCalendarOnSave) {
-        if (isProspectEligibleForCalendar(updatedProspectForCalendar)) {
-          try {
-            const syncRes = await syncSingleProspectToCalendar(updatedProspectForCalendar, companySettings);
-            updatedProspectForCalendar.googleCalendarEventId = syncRes.eventId;
-            updatedProspectForCalendar.googleCalendarSyncedFollowupDate = editFollowupDate.slice(0, 10);
-            calendarNote = ' & Google Calendar synced';
-          } catch (calErr) {
-            console.warn('Inline edit prospect calendar sync failed:', calErr);
-          }
-        } else if (editingProspect.googleCalendarEventId || editingProspect.nextFollowupDate) {
-          try {
-            await removeSingleProspectFromCalendar(updatedProspectForCalendar);
-            updatedProspectForCalendar.googleCalendarEventId = '';
-            updatedProspectForCalendar.googleCalendarSyncedFollowupDate = '';
-            calendarNote = ' & Google Calendar reminder removed';
-          } catch (calErr) {
-            console.warn('Inline edit prospect calendar remove failed:', calErr);
-          }
-        }
-      }
-
       await onRefresh();
       if (selectedProspect?.id === editingProspect.id) {
-        setSelectedProspect(updatedProspectForCalendar);
+        setSelectedProspect(updatedProspect);
         await loadActivities(editingProspect.id);
       }
 
       setIsEditOpen(false);
       setEditingProspect(null);
-      setFeedback({ type: 'success', message: `Prospect "${editName}" updated${calendarNote}!` });
+      setFeedback({ type: 'success', message: `Prospect "${editName}" updated!` });
       setTimeout(() => setFeedback(null), 4000);
     } catch (err: any) {
       console.error('Failed to update prospect', err);
       setFeedback({ type: 'error', message: err?.message || 'Failed to update prospect.' });
       setTimeout(() => setFeedback(null), 4000);
     } finally {
-      endInlineCalendarSync();
       setSubmitting(false);
     }
   };
@@ -837,17 +715,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
     if (!prospectToDelete) return;
     try {
       setIsDeleting(true);
-      beginInlineCalendarSync();
       const deletedSnapshot = prospectToDelete;
-      let calendarRemoved = false;
-      if (isGoogleCalendarConnected() && (deletedSnapshot.googleCalendarEventId || deletedSnapshot.nextFollowupDate)) {
-        try {
-          await removeSingleProspectFromCalendar(deletedSnapshot, { skipFirestoreUpdate: true });
-          calendarRemoved = true;
-        } catch (calErr) {
-          console.warn('Inline prospect calendar cleanup on delete failed:', calErr);
-        }
-      }
       await deleteProspect(deletedSnapshot.id);
       if (selectedProspect?.id === deletedSnapshot.id) {
         setSelectedProspect(null);
@@ -855,9 +723,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
       await onRefresh();
       setFeedback({
         type: 'success',
-        message: calendarRemoved
-          ? `Prospect "${deletedSnapshot.name}" deleted and its Google Calendar reminder was stopped.`
-          : `Prospect "${deletedSnapshot.name}" deleted successfully.`,
+        message: `Prospect "${deletedSnapshot.name}" deleted successfully.`,
       });
       setProspectToDelete(null);
       setTimeout(() => setFeedback(null), 4000);
@@ -866,7 +732,6 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
       setFeedback({ type: 'error', message: err?.message || 'Failed to delete prospect.' });
       setTimeout(() => setFeedback(null), 4000);
     } finally {
-      endInlineCalendarSync();
       setIsDeleting(false);
     }
   };
@@ -1702,27 +1567,6 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                           >
                             <GmailIcon className="w-4 h-4" />
                           </button>
-                          {isProspectEligibleForCalendar(p) && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setPendingCalendarAction({ mode: 'sync', prospect: p });
-                              }}
-                              className={`p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${
-                                isProspectCalendarSynced(p)
-                                  ? 'bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#059669] dark:text-emerald-400 border-transparent dark:border-emerald-500/25 hover:bg-[#D1FAE5]'
-                                  : 'bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 border-transparent dark:border-blue-500/25 hover:bg-[#DBEAFE]'
-                              }`}
-                              title={
-                                isProspectCalendarSynced(p)
-                                  ? `Google Calendar reminder synced for ${formatDate(p.nextFollowupDate)} — click to update`
-                                  : `Schedule Google Calendar reminder for ${formatDate(p.nextFollowupDate)}`
-                              }
-                            >
-                              <ProspectCalendarSyncIcon prospect={p} className="w-4 h-4" />
-                            </button>
-                          )}
                         </div>
 
                         <div className="flex items-center gap-1">
@@ -2049,29 +1893,6 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                                 <GmailIcon className="w-3.5 h-3.5" />
                               </button>
 
-                              {/* 4. Google Calendar Follow-Up Reminder */}
-                              {isProspectEligibleForCalendar(p) && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setPendingCalendarAction({ mode: 'sync', prospect: p });
-                                  }}
-                                  className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                                    isProspectCalendarSynced(p)
-                                      ? 'bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#059669] dark:text-emerald-400 border-transparent dark:border-emerald-500/30 hover:bg-[#D1FAE5] dark:hover:bg-emerald-500/25'
-                                      : 'bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 border-transparent dark:border-blue-500/25 hover:bg-[#DBEAFE] dark:hover:bg-blue-500/25'
-                                  }`}
-                                  title={
-                                    isProspectCalendarSynced(p)
-                                      ? `Google Calendar reminder synced for ${formatDate(p.nextFollowupDate)} — click to update`
-                                      : `Add follow-up reminder to Google Calendar (${formatDate(p.nextFollowupDate)})`
-                                  }
-                                >
-                                  <ProspectCalendarSyncIcon prospect={p} className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-
                               {/* Edit Prospect */}
                               <button
                                 onClick={(e) => handleOpenEdit(p, e)}
@@ -2277,34 +2098,14 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
             />
           </div>
 
-          {(() => {
-            const previewDate = calculateFollowupDate(newFollowupOption, newCustomDate);
-            const willSync = Boolean(previewDate && newStatus !== 'converted' && newStatus !== 'closed');
-            return (
-              <>
-                {willSync && (
-                  <InlineCalendarSyncNotice
-                    mode="sync"
-                    checked={syncCalendarOnSave}
-                    onChange={setSyncCalendarOnSave}
-                    title={`Schedule Google Calendar reminder on ${formatDate(previewDate!)}`}
-                    description={`Creates [Follow-Up] alert at ${calendarTimeLabel} IST immediately on save`}
-                    companySettings={companySettings}
-                  />
-                )}
-                <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
-                  <Button type="button" variant="secondary" onClick={() => setIsAddOpen(false)}>
-                    Cancel
-                  </Button>
-                  <Button type="submit" variant="primary" loading={submitting}>
-                    {isCalendarConnected && willSync && syncCalendarOnSave
-                      ? 'Save & Sync Calendar'
-                      : 'Save Prospect'}
-                  </Button>
-                </div>
-              </>
-            );
-          })()}
+          <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
+            <Button type="button" variant="secondary" onClick={() => setIsAddOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" loading={submitting}>
+              Save Prospect
+            </Button>
+          </div>
         </form>
       </Modal>
 
@@ -2466,55 +2267,22 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
               />
             </div>
 
-            {(() => {
-              const willSync = Boolean(editFollowupDate && editStatus !== 'converted' && editStatus !== 'closed');
-              const willRemove =
-                !willSync && Boolean(editingProspect.googleCalendarEventId || editingProspect.nextFollowupDate);
-              return (
-                <>
-                  {willSync && (
-                    <InlineCalendarSyncNotice
-                      mode="sync"
-                      checked={syncCalendarOnSave}
-                      onChange={setSyncCalendarOnSave}
-                      title={`Sync Google Calendar reminder for ${formatDate(editFollowupDate)}`}
-                      description={`Creates or updates [Follow-Up] alert at ${calendarTimeLabel} IST immediately on save`}
-                      companySettings={companySettings}
-                    />
-                  )}
-                  {willRemove && (
-                    <InlineCalendarSyncNotice
-                      mode="remove"
-                      checked={syncCalendarOnSave}
-                      onChange={setSyncCalendarOnSave}
-                      title="Stop & remove existing Google Calendar reminder"
-                      description="Deletes the scheduled follow-up event from your calendar immediately on save"
-                      companySettings={companySettings}
-                    />
-                  )}
-                  <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      disabled={submitting}
-                      onClick={() => {
-                        setIsEditOpen(false);
-                        setEditingProspect(null);
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                    <Button type="submit" variant="primary" loading={submitting}>
-                      {isCalendarConnected && syncCalendarOnSave && willSync
-                        ? 'Save & Sync Calendar'
-                        : isCalendarConnected && syncCalendarOnSave && willRemove
-                        ? 'Save & Stop Reminder'
-                        : 'Save Changes'}
-                    </Button>
-                  </div>
-                </>
-              );
-            })()}
+            <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={submitting}
+                onClick={() => {
+                  setIsEditOpen(false);
+                  setEditingProspect(null);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" loading={submitting}>
+                Save Changes
+              </Button>
+            </div>
           </form>
         </Modal>
       )}
@@ -2650,101 +2418,28 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400 uppercase">Next Follow-up</span>
-                    {isProspectEligibleForCalendar(selectedProspect) && (
-                      <button
-                        type="button"
-                        onClick={() => setPendingCalendarAction({ mode: 'sync', prospect: selectedProspect })}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border transition-colors cursor-pointer ${
-                          isProspectCalendarSynced(selectedProspect)
-                            ? 'bg-[#ECFDF5] dark:bg-emerald-500/15 text-[#059669] dark:text-emerald-300 border-[#A7F3D0] dark:border-emerald-500/30 hover:bg-[#D1FAE5]'
-                            : 'bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 border-[#BFDBFE] dark:border-blue-500/30 hover:bg-[#DBEAFE]'
-                        }`}
-                        title={
-                          isProspectCalendarSynced(selectedProspect)
-                            ? 'Synced to Google Calendar — click to update'
-                            : 'Schedule reminder on Google Calendar'
-                        }
-                      >
-                        <ProspectCalendarSyncIcon prospect={selectedProspect} className="w-3 h-3" />
-                        <span>{isProspectCalendarSynced(selectedProspect) ? 'Calendar Synced' : 'Remind on Calendar'}</span>
-                      </button>
-                    )}
-                  </div>
+                  <span className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400 uppercase">Next Follow-up</span>
                   <p className="mt-1.5 font-mono tabular-nums font-medium text-[#0F172A] dark:text-slate-100">
                     {selectedProspect.nextFollowupDate ? formatDate(selectedProspect.nextFollowupDate) : 'None scheduled'}
                   </p>
                   {selectedProspect.status !== 'converted' && selectedProspect.status !== 'closed' && (
-                    <div className="mt-2 space-y-2">
-                      <div className="flex flex-wrap items-center gap-1">
-                        {[
-                          { id: 'tomorrow', label: 'Tomorrow' },
-                          { id: '3days', label: '+3 Days' },
-                          { id: '7days', label: '+7 Days' },
-                          { id: '10days', label: '+10 Days' },
-                        ].map((preset) => (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            disabled={quickFollowupSaving}
-                            onClick={() => {
-                              const date = calculateFollowupDate(preset.id, '') || todayStr;
-                              if (isCalendarConnected) {
-                                setPendingQuickPreset({
-                                  prospect: selectedProspect,
-                                  option: preset.id,
-                                  date,
-                                  label: preset.label,
-                                });
-                              } else {
-                                void handleQuickScheduleFollowup(selectedProspect, preset.id, false);
-                              }
-                            }}
-                            className={`px-2 py-1 rounded-md text-[10px] font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${
-                              pendingQuickPreset?.option === preset.id && pendingQuickPreset?.prospect.id === selectedProspect.id
-                                ? 'bg-[#2563EB] text-white border-[#2563EB]'
-                                : 'bg-white dark:bg-[#172235] text-[#2563EB] dark:text-blue-300 border-[#BFDBFE] dark:border-blue-500/30 hover:bg-[#EFF6FF] dark:hover:bg-blue-500/15'
-                            }`}
-                          >
-                            {preset.label}
-                          </button>
-                        ))}
-                      </div>
-                      {pendingQuickPreset && pendingQuickPreset.prospect.id === selectedProspect.id && (
-                        <div className="p-2.5 rounded-lg bg-[#EFF6FF] dark:bg-blue-950/40 border border-[#BFDBFE] dark:border-blue-800/60 text-[11px] space-y-2">
-                          <p className="text-[#1E40AF] dark:text-blue-200 leading-snug">
-                            Set follow-up to <strong>{formatDate(pendingQuickPreset.date)}</strong> &amp; sync{' '}
-                            <strong>[Follow-Up]</strong> alert at <strong>{calendarTimeLabel} IST</strong> on Google Calendar?
-                          </p>
-                          <div className="flex items-center gap-1.5">
-                            <Button
-                              type="button"
-                              variant="primary"
-                              size="sm"
-                              loading={quickFollowupSaving}
-                              onClick={() =>
-                                void handleQuickScheduleFollowup(
-                                  pendingQuickPreset.prospect,
-                                  pendingQuickPreset.option,
-                                  true
-                                )
-                              }
-                            >
-                              Confirm &amp; Sync
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              disabled={quickFollowupSaving}
-                              onClick={() => setPendingQuickPreset(null)}
-                            >
-                              Cancel
-                            </Button>
-                          </div>
-                        </div>
-                      )}
+                    <div className="mt-2 flex flex-wrap items-center gap-1">
+                      {[
+                        { id: 'tomorrow', label: 'Tomorrow' },
+                        { id: '3days', label: '+3 Days' },
+                        { id: '7days', label: '+7 Days' },
+                        { id: '10days', label: '+10 Days' },
+                      ].map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          disabled={quickFollowupSaving}
+                          onClick={() => void handleQuickScheduleFollowup(selectedProspect, preset.id)}
+                          className="px-2 py-1 rounded-md text-[10px] font-semibold border transition-colors cursor-pointer disabled:opacity-50 bg-white dark:bg-[#172235] text-[#2563EB] dark:text-blue-300 border-[#BFDBFE] dark:border-blue-500/30 hover:bg-[#EFF6FF] dark:hover:bg-blue-500/15"
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -3106,63 +2801,27 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                   </div>
                 )}
 
-                {(() => {
-                  const previewDate = calculateFollowupDate(stepFollowupOption, stepCustomDate);
-                  const nextSt = (stepNewStatus || stepModalProspect?.status || 'contacted') as ProspectStatus;
-                  const willSync = Boolean(previewDate && nextSt !== 'converted' && nextSt !== 'closed');
-                  const willRemove =
-                    !willSync &&
-                    Boolean(stepModalProspect?.googleCalendarEventId || stepModalProspect?.nextFollowupDate);
-                  return (
-                    <>
-                      {willSync && (
-                        <InlineCalendarSyncNotice
-                          mode="sync"
-                          checked={syncCalendarOnSave}
-                          onChange={setSyncCalendarOnSave}
-                          title={`Schedule Google Calendar alert on ${formatDate(previewDate!)}`}
-                          description={`Creates or updates [Follow-Up] reminder at ${calendarTimeLabel} IST immediately on save`}
-                          companySettings={companySettings}
-                        />
-                      )}
-                      {willRemove && (
-                        <InlineCalendarSyncNotice
-                          mode="remove"
-                          checked={syncCalendarOnSave}
-                          onChange={setSyncCalendarOnSave}
-                          title="Stop & remove existing Google Calendar reminder"
-                          description="Removes this prospect's scheduled follow-up alert from Google Calendar immediately on save"
-                          companySettings={companySettings}
-                        />
-                      )}
-                      <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          onClick={() => {
-                            setIsStepModalOpen(false);
-                            setIsActivityOpen(false);
-                            setStepModalProspect(null);
-                          }}
-                        >
-                          Cancel
-                        </Button>
-                        <Button
-                          type="submit"
-                          variant="primary"
-                          loading={submitting}
-                          icon={<Plus className="w-3.5 h-3.5" />}
-                        >
-                          {isCalendarConnected && syncCalendarOnSave && willSync
-                            ? 'Save Step & Sync Calendar'
-                            : isCalendarConnected && syncCalendarOnSave && willRemove
-                            ? 'Save Step & Stop Alert'
-                            : 'Save Step'}
-                        </Button>
-                      </div>
-                    </>
-                  );
-                })()}
+                <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 [&>button]:w-full sm:[&>button]:w-auto">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setIsStepModalOpen(false);
+                      setIsActivityOpen(false);
+                      setStepModalProspect(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    loading={submitting}
+                    icon={<Plus className="w-3.5 h-3.5" />}
+                  >
+                    Save Step
+                  </Button>
+                </div>
               </form>
         </Modal>
       )}
@@ -3188,11 +2847,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                   Delete "{prospectToDelete.name}"?
                 </p>
                 <p className="text-[#B91C1C] dark:text-red-300/90 leading-relaxed">
-                  This will permanently delete this prospect{prospectToDelete.companyName ? ` (${prospectToDelete.companyName})` : ''} and all logged discussion activities from your CRM.
-                  {isCalendarConnected && (prospectToDelete.googleCalendarEventId || prospectToDelete.nextFollowupDate)
-                    ? ' Its scheduled Google Calendar follow-up reminder will also be stopped and deleted immediately.'
-                    : ''}{' '}
-                  This action cannot be undone.
+                  This will permanently delete this prospect{prospectToDelete.companyName ? ` (${prospectToDelete.companyName})` : ''} and all logged discussion activities from your CRM. This action cannot be undone.
                 </p>
               </div>
             </div>
@@ -3213,9 +2868,7 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
                 icon={<Trash2 className="w-4 h-4" />}
                 onClick={handleConfirmDelete}
               >
-                {isCalendarConnected && (prospectToDelete.googleCalendarEventId || prospectToDelete.nextFollowupDate)
-                  ? 'Delete & Stop Calendar Reminder'
-                  : 'Yes, Delete Prospect'}
+                Yes, Delete Prospect
               </Button>
               </div>
             </div>
@@ -3244,36 +2897,6 @@ export const ProspectsModule: React.FC<ProspectsModuleProps> = ({
             }}
           />
         )}
-
-        {/* Mandatory Confirmation Modal for Single-Prospect Google Calendar Reminder */}
-        <GoogleCalendarProspectActionModal
-          pendingAction={pendingCalendarAction}
-          companySettings={companySettings}
-          onClose={() => setPendingCalendarAction(null)}
-          onRefresh={async () => {
-            await onRefresh();
-            if (selectedProspect && pendingCalendarAction?.prospect.id === selectedProspect.id) {
-              const target = pendingCalendarAction.prospect;
-              setSelectedProspect((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      googleCalendarEventId:
-                        pendingCalendarAction.mode === 'delete' ? '' : prev.googleCalendarEventId || 'synced',
-                      googleCalendarSyncedFollowupDate:
-                        pendingCalendarAction.mode === 'delete'
-                          ? ''
-                          : (target.nextFollowupDate || '').slice(0, 10),
-                    }
-                  : null
-              );
-            }
-          }}
-          onCompleted={(msg, type = 'success') => {
-            setFeedback({ type, message: msg });
-            setTimeout(() => setFeedback(null), 5000);
-          }}
-        />
       </div>
     );
   };

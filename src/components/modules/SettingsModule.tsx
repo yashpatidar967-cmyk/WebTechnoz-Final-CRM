@@ -573,7 +573,6 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                 variant="full"
                 services={services}
                 clients={clients}
-                prospects={prospects}
                 companySettings={formData}
                 onRefresh={onRefresh}
               />
@@ -681,7 +680,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                         onChange={(e) => setFormData({ ...formData, googleCalendarAutoSync: e.target.checked })}
                         className="w-4 h-4 rounded border-[#CBD5E1] dark:border-slate-600 text-[#2563EB] focus:ring-[#2563EB]"
                       />
-                      <span>Auto-Sync Renewals &amp; Prospect Follow-Ups (detects new, edited, renewed &amp; scheduled follow-ups across CRM)</span>
+                      <span>Auto-Sync Due Service Renewals (automatically syncs to Google Calendar whenever a service is added, edited, renewed, or deleted)</span>
                     </label>
                     <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-6">
                       <label className="inline-flex items-center gap-2 cursor-pointer text-[#0F172A] dark:text-slate-200 font-medium">

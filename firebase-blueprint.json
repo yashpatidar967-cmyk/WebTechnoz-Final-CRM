@@ -75,6 +75,7 @@
         "status": { "type": "string", "enum": ["active", "paused", "cancelled", "completed", "renewed"] },
         "reminderDays": { "type": "string", "description": "Comma-separated days before renewal e.g. 30,15,7,3,1,0" },
         "dismissedRenewalDate": { "type": "string", "description": "Renewal date YYYY-MM-DD for which the reminder was dismissed" },
+        "overdueLikelihood": { "type": "string", "enum": ["likely", "least_likely", ""], "description": "Bifurcation category for overdue renewals: likely (follow up) or least_likely (unlikely to renew)" },
         "domainName": { "type": "string", "description": "Conditional: Domain name" },
         "hostingProvider": { "type": "string", "description": "Conditional: Hosting provider" },
         "emailProvider": { "type": "string", "description": "Conditional: Email provider" },

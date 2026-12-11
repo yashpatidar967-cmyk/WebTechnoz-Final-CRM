@@ -30,7 +30,7 @@ import {
 import {
   isServiceCalendarSynced,
   isServiceEligibleForCalendar,
-  isGoogleCalendarConnected,
+  ensureGoogleCalendarSessionForAutoSync,
   syncSingleServiceToCalendar,
   removeSingleServiceFromCalendar,
   beginInlineCalendarSync,
@@ -85,6 +85,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [pendingCalendarAction, setPendingCalendarAction] = useState<PendingCalendarServiceAction | null>(null);
   const { isConnected: isCalendarConnected } = useGoogleCalendarAuth();
+  const isCalendarLinkedOrConnected = isCalendarConnected || Boolean(companySettings?.googleCalendarLinkedEmail);
   const [syncCalendarOnSave, setSyncCalendarOnSave] = useState(true);
   const calendarTimeLabel = formatReminderTimeLabel(resolveCalendarConfig(companySettings).reminderTime);
 
@@ -206,6 +207,13 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
     try {
       setSubmitting(true);
       beginInlineCalendarSync();
+
+      // Establish Google Calendar session on the Save click gesture if linked, before Firestore writes
+      let calReady = false;
+      if (syncCalendarOnSave && billingFrequency !== 'one-time' && nextRenewalDate) {
+        calReady = await ensureGoogleCalendarSessionForAutoSync(companySettings);
+      }
+
       const parsedQty = Math.max(1, Number(quantity) || 1);
       const parsedTotal = Number(price) || 0;
       const parsedUnitPrice = Number(unitPrice) || (parsedTotal / parsedQty);
@@ -240,7 +248,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
       );
 
       let calendarNote = '';
-      if (isGoogleCalendarConnected() && syncCalendarOnSave && isServiceEligibleForCalendar(createdService)) {
+      if (calReady && syncCalendarOnSave && isServiceEligibleForCalendar(createdService)) {
         try {
           await syncSingleServiceToCalendar(createdService, client, companySettings);
           calendarNote = ' & reminder scheduled on Google Calendar';
@@ -376,6 +384,21 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
       const parsedTotal = Number(editingService.price) || 0;
       const parsedUnitPrice = Number(editingService.unitPrice) || (parsedTotal / parsedQty);
 
+      const editedSnapshot: ClientService = {
+        ...editingService,
+        quantity: parsedQty,
+        unitPrice: parsedUnitPrice,
+        price: parsedTotal,
+        nextRenewalDate: editingService.billingFrequency === 'one-time' ? undefined : editingService.nextRenewalDate,
+      };
+      const needsCalendarSync =
+        syncCalendarOnSave &&
+        (isServiceEligibleForCalendar(editedSnapshot) ||
+          Boolean(editingService.googleCalendarEventId || editingService.nextRenewalDate));
+      const calReady = needsCalendarSync
+        ? await ensureGoogleCalendarSessionForAutoSync(companySettings)
+        : false;
+
       await updateClientService(editingService.id, {
         serviceName: editingService.serviceName,
         serviceCategoryId: editingService.serviceCategoryId,
@@ -394,16 +417,9 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
         description: editingService.description?.trim() || undefined,
         status: editingService.status,
       });
-      const editedSnapshot: ClientService = {
-        ...editingService,
-        quantity: parsedQty,
-        unitPrice: parsedUnitPrice,
-        price: parsedTotal,
-        nextRenewalDate: editingService.billingFrequency === 'one-time' ? undefined : editingService.nextRenewalDate,
-      };
 
       let calendarNote = '';
-      if (isGoogleCalendarConnected() && syncCalendarOnSave) {
+      if (calReady && syncCalendarOnSave) {
         const client = clients.find((c) => c.id === editedSnapshot.clientId);
         if (isServiceEligibleForCalendar(editedSnapshot)) {
           try {
@@ -458,10 +474,15 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
     try {
       setSubmitting(true);
       beginInlineCalendarSync();
+      const calReady =
+        syncCalendarOnSave && targetService.billingFrequency !== 'one-time'
+          ? await ensureGoogleCalendarSessionForAutoSync(companySettings)
+          : false;
+
       const renewRes = await renewClientService(targetService, Number(renewalAmount), renewalNotes);
 
       let calendarNote = '';
-      if (isGoogleCalendarConnected() && syncCalendarOnSave && targetService.billingFrequency !== 'one-time') {
+      if (calReady && syncCalendarOnSave && targetService.billingFrequency !== 'one-time') {
         const renewedSnapshot: ClientService = {
           ...targetService,
           nextRenewalDate: renewRes.nextRenewalDate,
@@ -500,15 +521,41 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
 
   const handleToggleStatus = async (service: ClientService, newStatus: ServiceStatus) => {
     try {
+      beginInlineCalendarSync();
+      const updatedSnapshot: ClientService = { ...service, status: newStatus };
+      const shouldTouchCalendar =
+        isServiceEligibleForCalendar(updatedSnapshot) ||
+        Boolean(service.googleCalendarEventId || service.nextRenewalDate);
+      const calReady = shouldTouchCalendar
+        ? await ensureGoogleCalendarSessionForAutoSync(companySettings)
+        : false;
+
       await updateClientService(service.id, {
         status: newStatus,
       });
+
+      let calendarNote = '';
+      if (calReady) {
+        try {
+          if (isServiceEligibleForCalendar(updatedSnapshot)) {
+            const client = clients.find((c) => c.id === service.clientId);
+            await syncSingleServiceToCalendar(updatedSnapshot, client, companySettings);
+            calendarNote = ' & synced to Google Calendar';
+          } else if (service.googleCalendarEventId || service.nextRenewalDate) {
+            await removeSingleServiceFromCalendar(updatedSnapshot);
+            calendarNote = ' & removed from Google Calendar';
+          }
+        } catch (calErr) {
+          console.warn('Inline toggle status calendar sync failed:', calErr);
+        }
+      }
+
       await onRefresh();
       setActionFeedback({
         type: 'success',
-        message: `Service "${service.serviceName}" status updated to ${newStatus}.`,
+        message: `Service "${service.serviceName}" status updated to ${newStatus}${calendarNote}.`,
       });
-      setTimeout(() => setActionFeedback(null), 3000);
+      setTimeout(() => setActionFeedback(null), 3500);
     } catch (error) {
       console.error('Failed to update status:', error);
       setActionFeedback({
@@ -516,6 +563,8 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
         message: 'Failed to update service status.',
       });
       setTimeout(() => setActionFeedback(null), 5000);
+    } finally {
+      endInlineCalendarSync();
     }
   };
 
@@ -527,7 +576,11 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
       const deletedSnapshot = serviceToDelete;
       const targetName = deletedSnapshot.serviceName;
       let calendarRemoved = false;
-      if (isGoogleCalendarConnected() && (deletedSnapshot.googleCalendarEventId || deletedSnapshot.nextRenewalDate)) {
+      const shouldCleanCalendar = Boolean(deletedSnapshot.googleCalendarEventId || deletedSnapshot.nextRenewalDate);
+      const calReady = shouldCleanCalendar
+        ? await ensureGoogleCalendarSessionForAutoSync(companySettings)
+        : false;
+      if (calReady && shouldCleanCalendar) {
         try {
           await removeSingleServiceFromCalendar(deletedSnapshot, { skipFirestoreUpdate: true });
           calendarRemoved = true;
@@ -1275,7 +1328,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
             </Button>
             {/* CRITICAL: Primary CTA must use #2563EB */}
             <Button type="submit" variant="primary" loading={submitting}>
-              {isCalendarConnected && syncCalendarOnSave && billingFrequency !== 'one-time' && nextRenewalDate
+              {isCalendarLinkedOrConnected && syncCalendarOnSave && billingFrequency !== 'one-time' && nextRenewalDate
                 ? 'Save & Sync Calendar'
                 : 'Save Service'}
             </Button>
@@ -1340,7 +1393,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
               </Button>
               {/* CRITICAL: Primary CTA must use #2563EB */}
               <Button type="submit" variant="primary" loading={submitting}>
-                {isCalendarConnected && syncCalendarOnSave && targetService.billingFrequency !== 'one-time'
+                {isCalendarLinkedOrConnected && syncCalendarOnSave && targetService.billingFrequency !== 'one-time'
                   ? 'Confirm Renewal & Sync'
                   : 'Confirm Renewal'}
               </Button>
@@ -1371,7 +1424,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                 </p>
                 <p className="text-[#B91C1C] dark:text-red-200/90 leading-relaxed">
                   This will remove this service for <strong>{serviceToDelete.clientName}</strong>.
-                  {isCalendarConnected && (serviceToDelete.googleCalendarEventId || serviceToDelete.nextRenewalDate)
+                  {isCalendarLinkedOrConnected && (serviceToDelete.googleCalendarEventId || serviceToDelete.nextRenewalDate)
                     ? ' Its scheduled Google Calendar renewal reminder will also be stopped and deleted immediately.'
                     : ''}{' '}
                   This action cannot be undone.
@@ -1395,7 +1448,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                 icon={<Trash2 className="w-4 h-4" />}
                 onClick={handleConfirmDelete}
               >
-                {isCalendarConnected && (serviceToDelete.googleCalendarEventId || serviceToDelete.nextRenewalDate)
+                {isCalendarLinkedOrConnected && (serviceToDelete.googleCalendarEventId || serviceToDelete.nextRenewalDate)
                   ? 'Delete & Stop Calendar Reminder'
                   : 'Yes, Delete Service'}
               </Button>
@@ -1642,9 +1695,9 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                       Cancel
                     </Button>
                     <Button type="submit" variant="primary" loading={submitting}>
-                      {isCalendarConnected && syncCalendarOnSave && willSync
+                      {isCalendarLinkedOrConnected && syncCalendarOnSave && willSync
                         ? 'Save & Sync Calendar'
-                        : isCalendarConnected && syncCalendarOnSave && willRemove
+                        : isCalendarLinkedOrConnected && syncCalendarOnSave && willRemove
                         ? 'Save & Stop Reminder'
                         : 'Save Changes'}
                     </Button>
