@@ -230,21 +230,32 @@ const failedLoginAttempts = new Map<string, { count: number; lockUntil: number }
 const pendingMfaChallenges = new Map<string, { email: string; createdAt: number; expiresAt: number; attempts: number }>();
 const activeSessions = new Map<string, { email: string; createdAt: number; expiresAt: number }>();
 
+function parseValidPort(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const parsed = Number(trimmed);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) return null;
+  return parsed;
+}
+
 async function startServer() {
   const app = express();
   // Parse CLI args (e.g. --port 3000 --host 0.0.0.0) or environment variables (Hostinger/PaaS)
   const portArgIndex = process.argv.indexOf('--port');
-  const portFromArg = portArgIndex !== -1 && process.argv[portArgIndex + 1]
-    ? parseInt(process.argv[portArgIndex + 1], 10)
-    : null;
+  const rawPortArg =
+    portArgIndex !== -1
+      ? process.argv[portArgIndex + 1]
+      : process.argv.find((arg) => arg.startsWith('--port='))?.slice('--port='.length);
+  const portFromArg = parseValidPort(rawPortArg);
 
   const hostArgIndex = process.argv.indexOf('--host');
   const HOST = hostArgIndex !== -1 && process.argv[hostArgIndex + 1]
     ? process.argv[hostArgIndex + 1]
     : (process.env.HOST || '0.0.0.0');
 
-  // Support CLI arguments (--port 3000), falling back to process.env.PORT (excluding container 8080 port) or 3000
-  const PORT = portFromArg || (process.env.PORT && process.env.PORT !== '8080' ? parseInt(process.env.PORT, 10) : 3000);
+  // Support CLI arguments (--port), falling back to process.env.PORT or 3000
+  const PORT = portFromArg ?? parseValidPort(process.env.PORT) ?? 3000;
 
   // CORS middleware to support live production domains, custom domains, and localhost
   app.use((req, res, next) => {
