@@ -7,6 +7,15 @@ import dotenv from 'dotenv';
 
 import crypto from 'crypto';
 import QRCode from 'qrcode';
+import {
+  initializeApp as initializeAdminApp,
+  getApps as getAdminApps,
+  cert,
+  applicationDefault,
+  type App as FirebaseAdminApp,
+} from 'firebase-admin/app';
+import { getAuth as getAdminAuth } from 'firebase-admin/auth';
+import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { registerTaskManagerRoutes } from './serverTaskManager';
 
 dotenv.config();
@@ -19,11 +28,178 @@ const __dirname = path.dirname(__filename);
 // Independent of Firebase, persists across restarts, rebuilds and redeployments
 // =========================================================================
 const MASTER_ADMIN_EMAIL = 'yashpatidar967@gmail.com';
-const DATA_DIR = path.resolve(__dirname, '.data');
+const MASTER_ADMIN_UID = 'master-admin';
+const DATA_DIR = process.env.CRM_DATA_DIR
+  ? path.resolve(process.env.CRM_DATA_DIR)
+  : path.resolve(__dirname, '.data');
 const AUTH_FILE = path.resolve(DATA_DIR, 'admin-auth.json');
+const AUDIT_LOG_FILE = path.resolve(DATA_DIR, 'security-audit.log');
 
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+
+// =========================================================================
+// FIREBASE ADMIN SDK (Server-Side Custom Token Minting & Security Audit)
+// Credentials are loaded ONLY from server environment variables / ADC.
+// =========================================================================
+let firebaseProjectId = process.env.FIREBASE_PROJECT_ID || 'midyear-yew-dxjsq';
+let firestoreDatabaseId = 'ai-studio-51bb41cb-9655-452f-85bd-4364ad008fc0';
+try {
+  const fbConfigPath = path.resolve(__dirname, 'firebase-applet-config.json');
+  if (fs.existsSync(fbConfigPath)) {
+    const parsedFb = JSON.parse(fs.readFileSync(fbConfigPath, 'utf-8'));
+    if (!process.env.FIREBASE_PROJECT_ID && parsedFb?.projectId) {
+      firebaseProjectId = parsedFb.projectId;
+    }
+    if (parsedFb?.firestoreDatabaseId) {
+      firestoreDatabaseId = parsedFb.firestoreDatabaseId;
+    }
+  }
+} catch {
+  // Keep permanent defaults
+}
+
+let firebaseAdminApp: FirebaseAdminApp | null = null;
+let firebaseAdminInitAttempted = false;
+
+function getFirebaseAdminApp(): FirebaseAdminApp | null {
+  if (firebaseAdminApp) return firebaseAdminApp;
+  if (firebaseAdminInitAttempted) return null;
+  firebaseAdminInitAttempted = true;
+
+  try {
+    const existingApps = getAdminApps();
+    if (existingApps.length > 0) {
+      firebaseAdminApp = existingApps[0];
+      return firebaseAdminApp;
+    }
+
+    const serviceAccountJsonEnv = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+    if (serviceAccountJsonEnv) {
+      const rawJson = serviceAccountJsonEnv.startsWith('{')
+        ? serviceAccountJsonEnv
+        : Buffer.from(serviceAccountJsonEnv, 'base64').toString('utf-8');
+      const serviceAccount = JSON.parse(rawJson);
+      firebaseAdminApp = initializeAdminApp({
+        credential: cert(serviceAccount),
+        projectId: serviceAccount.project_id || firebaseProjectId,
+      });
+      return firebaseAdminApp;
+    }
+
+    const clientEmail = process.env.FIREBASE_CLIENT_EMAIL?.trim();
+    const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
+    if (clientEmail && privateKey) {
+      firebaseAdminApp = initializeAdminApp({
+        credential: cert({
+          projectId: firebaseProjectId,
+          clientEmail,
+          privateKey,
+        }),
+        projectId: firebaseProjectId,
+      });
+      return firebaseAdminApp;
+    }
+
+    if (
+      process.env.GOOGLE_APPLICATION_CREDENTIALS ||
+      process.env.K_SERVICE ||
+      process.env.GOOGLE_CLOUD_PROJECT
+    ) {
+      firebaseAdminApp = initializeAdminApp({
+        credential: applicationDefault(),
+        projectId: firebaseProjectId,
+      });
+      return firebaseAdminApp;
+    }
+
+    console.warn(
+      '[Firebase Admin] No server credentials configured (set FIREBASE_SERVICE_ACCOUNT_JSON, FIREBASE_CLIENT_EMAIL/FIREBASE_PRIVATE_KEY, or GOOGLE_APPLICATION_CREDENTIALS). Custom token minting is unavailable.'
+    );
+  } catch (err) {
+    console.error('[Firebase Admin] Failed to initialize Firebase Admin SDK:', err);
+  }
+  return null;
+}
+
+async function mintAdminFirebaseCustomToken(email: string): Promise<string | null> {
+  const cleanEmail = (email || '').toLowerCase().trim();
+  if (cleanEmail !== MASTER_ADMIN_EMAIL) {
+    return null;
+  }
+  const adminApp = getFirebaseAdminApp();
+  if (!adminApp) {
+    return null;
+  }
+  try {
+    return await getAdminAuth(adminApp).createCustomToken(MASTER_ADMIN_UID, {
+      admin: true,
+      email: MASTER_ADMIN_EMAIL,
+      email_verified: true,
+    });
+  } catch (err) {
+    console.error('[Firebase Admin] Failed to mint Firebase Custom Token:', err);
+    return null;
+  }
+}
+
+function recordServerSecurityAudit(
+  eventType: string,
+  email: string,
+  status: 'success' | 'warning' | 'failure',
+  details: string,
+  req?: express.Request
+): void {
+  const id = `sec_srv_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+  const timestamp = new Date().toISOString();
+  const ip = req?.ip || req?.socket?.remoteAddress || 'unknown';
+  const userAgent = (req?.headers?.['user-agent'] as string) || 'Unknown Client';
+  const auditRecord = {
+    id,
+    eventType,
+    email: email || 'unknown',
+    timestamp,
+    status,
+    details,
+    ip,
+    userAgent,
+  };
+
+  console.warn(`[Server Security Audit] ${eventType} (${status}) email=${auditRecord.email} ip=${ip} details=${details}`);
+
+  try {
+    fs.appendFileSync(AUDIT_LOG_FILE, JSON.stringify(auditRecord) + '\n', 'utf-8');
+  } catch {
+    // Non-blocking file log fallback
+  }
+
+  // Persist to Cloud Firestore securityAuditLogs via Admin SDK (named database only, non-blocking)
+  if (process.env.FIREBASE_ADMIN_SKIP_FIRESTORE_AUDIT !== 'true') {
+    const adminApp = getFirebaseAdminApp();
+    if (adminApp) {
+      try {
+        const adminDb = getAdminFirestore(adminApp, firestoreDatabaseId);
+        void adminDb
+          .collection('securityAuditLogs')
+          .doc(id)
+          .set({
+            id: auditRecord.id,
+            eventType: auditRecord.eventType,
+            email: auditRecord.email,
+            timestamp: auditRecord.timestamp,
+            status: auditRecord.status,
+            details: `${auditRecord.details} (IP: ${ip})`,
+            userAgent: auditRecord.userAgent,
+          })
+          .catch(() => {
+            // Never block auth responses on Firestore audit writes
+          });
+      } catch {
+        // Non-blocking
+      }
+    }
+  }
 }
 
 interface TotpConfig {
@@ -275,6 +451,7 @@ async function startServer() {
       service: 'WebTechnoz CRM Gemini & Auth Server',
       geminiConfigured: !!process.env.GEMINI_API_KEY,
       authConfigured: !!readAuthConfig()?.isConfigured,
+      firebaseAdminConfigured: !!getFirebaseAdminApp(),
       environment: process.env.NODE_ENV || 'development',
       port: PORT,
       timestamp: new Date().toISOString(),
@@ -293,7 +470,7 @@ async function startServer() {
   });
 
   // Setup initial master password (one-time or recovery)
-  app.post(['/api/auth/setup-password', '/api/auth/setup-password/'], (req, res) => {
+  app.post(['/api/auth/setup-password', '/api/auth/setup-password/'], async (req, res) => {
     const { email, password } = req.body;
     if (!password || password.length < 8) {
       res.status(400).json({ error: 'Password must be at least 8 characters long.' });
@@ -301,6 +478,13 @@ async function startServer() {
     }
     const cleanEmail = (email || MASTER_ADMIN_EMAIL).toLowerCase().trim();
     if (cleanEmail !== MASTER_ADMIN_EMAIL) {
+      recordServerSecurityAudit(
+        'unauthorized_access_attempt',
+        cleanEmail,
+        'failure',
+        'Rejected password setup attempt for unauthorized email',
+        req
+      );
       res.status(403).json({ error: `Access denied. Administrator email is locked to ${MASTER_ADMIN_EMAIL}.` });
       return;
     }
@@ -321,17 +505,19 @@ async function startServer() {
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000; // 7 days
     activeSessions.set(token, { email: MASTER_ADMIN_EMAIL, createdAt: Date.now(), expiresAt });
+    const firebaseCustomToken = await mintAdminFirebaseCustomToken(MASTER_ADMIN_EMAIL);
 
     res.json({
       success: true,
       message: 'Permanent administrator password established securely.',
       token,
-      user: { email: MASTER_ADMIN_EMAIL, role: 'admin' },
+      firebaseCustomToken,
+      user: { uid: MASTER_ADMIN_UID, email: MASTER_ADMIN_EMAIL, role: 'admin' },
     });
   });
 
   // Administrator login with scrypt verification & rate limiting
-  app.post(['/api/auth/login', '/api/auth/login/'], (req, res) => {
+  app.post(['/api/auth/login', '/api/auth/login/'], async (req, res) => {
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     const now = Date.now();
 
@@ -339,6 +525,13 @@ async function startServer() {
     const rate = failedLoginAttempts.get(clientIp);
     if (rate && rate.lockUntil > now) {
       const waitMins = Math.ceil((rate.lockUntil - now) / 60000);
+      recordServerSecurityAudit(
+        'unauthorized_access_attempt',
+        (req.body?.email || '').toLowerCase().trim() || 'unknown',
+        'failure',
+        `Rate-limited login attempt (${waitMins}m remaining)`,
+        req
+      );
       res.status(429).json({ error: `Too many failed login attempts. Please wait ${waitMins} minute(s).` });
       return;
     }
@@ -351,6 +544,13 @@ async function startServer() {
 
     const cleanEmail = (email || '').toLowerCase().trim();
     if (cleanEmail !== MASTER_ADMIN_EMAIL) {
+      recordServerSecurityAudit(
+        'unauthorized_access_attempt',
+        cleanEmail || 'unknown',
+        'failure',
+        'Login attempted with unauthorized email address',
+        req
+      );
       res.status(401).json({ error: 'Invalid administrator credentials.' });
       return;
     }
@@ -386,6 +586,13 @@ async function startServer() {
       const currentAttempts = (rate?.count || 0) + 1;
       const lockUntil = currentAttempts >= 5 ? now + 15 * 60 * 1000 : 0;
       failedLoginAttempts.set(clientIp, { count: currentAttempts, lockUntil });
+      recordServerSecurityAudit(
+        'unauthorized_access_attempt',
+        cleanEmail,
+        'failure',
+        `Incorrect administrator password (attempt ${currentAttempts})`,
+        req
+      );
       res.status(401).json({ error: 'Incorrect administrator password.' });
       return;
     }
@@ -416,12 +623,15 @@ async function startServer() {
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = now + 7 * 24 * 60 * 60 * 1000; // 7 days
     activeSessions.set(token, { email: MASTER_ADMIN_EMAIL, createdAt: now, expiresAt });
+    const firebaseCustomToken = await mintAdminFirebaseCustomToken(MASTER_ADMIN_EMAIL);
 
     res.json({
       success: true,
       requiresTotp: false,
       token,
+      firebaseCustomToken,
       user: {
+        uid: MASTER_ADMIN_UID,
         email: MASTER_ADMIN_EMAIL,
         displayName: 'Master Administrator',
         role: 'admin',
@@ -446,7 +656,7 @@ async function startServer() {
   });
 
   // Step 2 of Server Login: Verify 6-digit Authenticator App code or Backup Code
-  app.post(['/api/auth/verify-totp', '/api/auth/verify-totp/'], (req, res) => {
+  app.post(['/api/auth/verify-totp', '/api/auth/verify-totp/'], async (req, res) => {
     const { challengeToken, code } = req.body || {};
     if (!challengeToken || !code) {
       res.status(400).json({ error: 'Verification challenge and 6-digit authenticator code are required.' });
@@ -457,12 +667,26 @@ async function startServer() {
     const now = Date.now();
     if (!challenge || challenge.expiresAt < now) {
       if (challenge) pendingMfaChallenges.delete(challengeToken);
+      recordServerSecurityAudit(
+        'mfa_failed',
+        challenge?.email || MASTER_ADMIN_EMAIL,
+        'failure',
+        'Expired or invalid MFA verification challenge token',
+        req
+      );
       res.status(401).json({ error: 'Verification session expired. Please sign in with your password again.' });
       return;
     }
 
     if (challenge.attempts >= 5) {
       pendingMfaChallenges.delete(challengeToken);
+      recordServerSecurityAudit(
+        'mfa_failed',
+        challenge.email,
+        'failure',
+        'MFA challenge locked after 5 invalid attempts',
+        req
+      );
       res.status(429).json({ error: 'Too many invalid authenticator attempts. Please sign in again.' });
       return;
     }
@@ -477,6 +701,15 @@ async function startServer() {
     if (!check.valid) {
       challenge.attempts += 1;
       pendingMfaChallenges.set(challengeToken, challenge);
+      recordServerSecurityAudit(
+        'mfa_failed',
+        challenge.email,
+        'failure',
+        check.replayed
+          ? 'Replayed TOTP code rejected during server login'
+          : `Invalid TOTP or backup code during server login (attempt ${challenge.attempts})`,
+        req
+      );
       res.status(401).json({
         error: check.replayed
           ? 'This 6-digit code was already used. Please wait for the next code in your Authenticator App.'
@@ -489,14 +722,17 @@ async function startServer() {
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = now + 7 * 24 * 60 * 60 * 1000;
     activeSessions.set(token, { email: challenge.email, createdAt: now, expiresAt });
+    const firebaseCustomToken = await mintAdminFirebaseCustomToken(challenge.email);
 
     const latestConfig = readAuthConfig();
     res.json({
       success: true,
       token,
+      firebaseCustomToken,
       usedBackupCode: !!check.usedBackupCode,
       remainingBackupCodes: latestConfig?.totp?.backupCodeHashes?.length || 0,
       user: {
+        uid: MASTER_ADMIN_UID,
         email: challenge.email,
         displayName: 'Master Administrator',
         role: 'admin',
@@ -511,6 +747,13 @@ async function startServer() {
     const rate = failedLoginAttempts.get(`totp:${clientIp}`);
     if (rate && rate.lockUntil > now) {
       const waitMins = Math.ceil((rate.lockUntil - now) / 60000);
+      recordServerSecurityAudit(
+        'mfa_failed',
+        MASTER_ADMIN_EMAIL,
+        'failure',
+        `Rate-limited direct TOTP verification (${waitMins}m remaining)`,
+        req
+      );
       res.status(429).json({ error: `Too many invalid authenticator attempts. Please wait ${waitMins} minute(s).` });
       return;
     }
@@ -534,6 +777,15 @@ async function startServer() {
         count: nextCount,
         lockUntil: nextCount >= 5 ? now + 15 * 60 * 1000 : 0,
       });
+      recordServerSecurityAudit(
+        'mfa_failed',
+        MASTER_ADMIN_EMAIL,
+        'failure',
+        check.replayed
+          ? 'Replayed TOTP code rejected during direct verification'
+          : `Invalid direct TOTP verification code (attempt ${nextCount})`,
+        req
+      );
       res.status(401).json({
         error: check.replayed
           ? 'This 6-digit code was already used. Please wait for the next 30-second code.'
@@ -672,6 +924,15 @@ async function startServer() {
 
     const check = verifyTotpOrBackupCode(config, String(code));
     if (!check.valid) {
+      recordServerSecurityAudit(
+        'mfa_failed',
+        MASTER_ADMIN_EMAIL,
+        'failure',
+        check.replayed
+          ? 'Replayed TOTP code rejected while attempting to disable 2FA'
+          : 'Invalid code rejected while attempting to disable 2FA',
+        req
+      );
       res.status(401).json({
         error: check.replayed
           ? 'Code already used. Please wait for the next 6-digit code.'
@@ -691,8 +952,8 @@ async function startServer() {
     });
   });
 
-  // Verify active session
-  app.get(['/api/auth/session', '/api/auth/session/'], (req, res) => {
+  // Verify active session and mint a fresh Firebase Custom Token for client re-authentication
+  app.get(['/api/auth/session', '/api/auth/session/'], async (req, res) => {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       res.status(401).json({ authenticated: false });
@@ -707,9 +968,13 @@ async function startServer() {
       return;
     }
 
+    const firebaseCustomToken = await mintAdminFirebaseCustomToken(session.email);
+
     res.json({
       authenticated: true,
+      firebaseCustomToken,
       user: {
+        uid: MASTER_ADMIN_UID,
         email: session.email,
         displayName: 'Master Administrator',
         role: 'admin',
@@ -740,6 +1005,13 @@ async function startServer() {
     }
 
     if (!match) {
+      recordServerSecurityAudit(
+        'unauthorized_access_attempt',
+        MASTER_ADMIN_EMAIL,
+        'failure',
+        'Incorrect current password during password change attempt',
+        req
+      );
       res.status(401).json({ error: 'Current password does not match.' });
       return;
     }

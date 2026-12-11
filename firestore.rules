@@ -22,10 +22,19 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
-    function isVerifiedTaskUser() {
+    function isAuthorizedAdmin() {
       return request.auth != null &&
-        request.auth.token.email != null &&
-        request.auth.token.email_verified == true;
+        'email' in request.auth.token &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'yashpatidar967@gmail.com' &&
+        (
+          ('admin' in request.auth.token && request.auth.token.admin == true) ||
+          ('email_verified' in request.auth.token && request.auth.token.email_verified == true)
+        );
+    }
+
+    function isVerifiedTaskUser() {
+      return isAuthorizedAdmin();
     }
 
     function authEmail() {
@@ -41,8 +50,9 @@ service cloud.firestore {
     }
 
     function isTaskEmailAuthorized(emailVal) {
-      return request.auth == null ||
-        (request.auth.token.email != null && emailVal == authEmail());
+      return isAuthorizedAdmin() &&
+        emailVal is string &&
+        emailVal.lower() == authEmail();
     }
 
     // =========================================================================
@@ -128,19 +138,23 @@ service cloud.firestore {
     // DEDICATED TASK MANAGER COLLECTIONS (Persistent Cloud Firestore)
     // =========================================================================
     match /tasks/{taskId} {
-      allow get: if isValidId(taskId) &&
+      allow get: if isAuthorizedAdmin() &&
+        isValidId(taskId) &&
         isTaskEmailAuthorized(existing().createdBy);
 
-      allow list: if isTaskEmailAuthorized(resource.data.createdBy);
+      allow list: if isAuthorizedAdmin() &&
+        isTaskEmailAuthorized(resource.data.createdBy);
 
-      allow create: if isValidId(taskId) &&
+      allow create: if isAuthorizedAdmin() &&
+        isValidId(taskId) &&
         isValidTask(incoming()) &&
         incoming().id == taskId &&
         incoming().status == 'Pending' &&
         incoming().isPinned == false &&
         incoming().completedAt == null;
 
-      allow update: if isValidId(taskId) &&
+      allow update: if isAuthorizedAdmin() &&
+        isValidId(taskId) &&
         isValidTask(incoming()) &&
         isTaskEmailAuthorized(existing().createdBy) &&
         incoming().id == existing().id &&
@@ -164,21 +178,26 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['sortOrder', 'isPinned', 'updatedAt'])
         );
 
-      allow delete: if isValidId(taskId) &&
+      allow delete: if isAuthorizedAdmin() &&
+        isValidId(taskId) &&
         isTaskEmailAuthorized(existing().createdBy);
     }
 
     match /taskReminders/{reminderId} {
-      allow get: if isValidId(reminderId) &&
+      allow get: if isAuthorizedAdmin() &&
+        isValidId(reminderId) &&
         isTaskEmailAuthorized(existing().createdBy);
 
-      allow list: if isTaskEmailAuthorized(resource.data.createdBy);
+      allow list: if isAuthorizedAdmin() &&
+        isTaskEmailAuthorized(resource.data.createdBy);
 
-      allow create: if isValidId(reminderId) &&
+      allow create: if isAuthorizedAdmin() &&
+        isValidId(reminderId) &&
         isValidTaskReminder(incoming()) &&
         incoming().id == reminderId;
 
-      allow update: if isValidId(reminderId) &&
+      allow update: if isAuthorizedAdmin() &&
+        isValidId(reminderId) &&
         isValidTaskReminder(incoming()) &&
         isTaskEmailAuthorized(existing().createdBy) &&
         incoming().id == existing().id &&
@@ -190,46 +209,51 @@ service cloud.firestore {
           'taskTitle', 'dueDate', 'type', 'message', 'isRead', 'isDismissed', 'updatedAt'
         ]);
 
-      allow delete: if isValidId(reminderId) &&
+      allow delete: if isAuthorizedAdmin() &&
+        isValidId(reminderId) &&
         isTaskEmailAuthorized(existing().createdBy);
     }
 
     match /taskAttachmentBlobs/{attachmentId} {
-      allow get: if isValidId(attachmentId) &&
+      allow get: if isAuthorizedAdmin() &&
+        isValidId(attachmentId) &&
         isTaskEmailAuthorized(existing().createdBy);
 
-      allow list: if isTaskEmailAuthorized(resource.data.createdBy);
+      allow list: if isAuthorizedAdmin() &&
+        isTaskEmailAuthorized(resource.data.createdBy);
 
-      allow create: if isValidId(attachmentId) &&
+      allow create: if isAuthorizedAdmin() &&
+        isValidId(attachmentId) &&
         isValidTaskAttachmentBlob(incoming()) &&
         incoming().id == attachmentId;
 
-      allow delete: if isValidId(attachmentId) &&
+      allow delete: if isAuthorizedAdmin() &&
+        isValidId(attachmentId) &&
         isTaskEmailAuthorized(existing().createdBy);
     }
 
     // =========================================================================
-    // EXISTING WEBTECHNOZ CRM COLLECTIONS (Preserved intact — zero disruption)
+    // EXISTING WEBTECHNOZ CRM COLLECTIONS (Strict Authorized Admin Access)
     // =========================================================================
-    match /test/{docId} { allow read, write: if true; }
-    match /users/{docId} { allow read, write: if true; }
-    match /admins/{docId} { allow read, write: if true; }
-    match /clients/{docId} { allow read, write: if true; }
-    match /serviceCategories/{docId} { allow read, write: if true; }
-    match /clientServices/{docId} { allow read, write: if true; }
-    match /serviceRenewalHistory/{docId} { allow read, write: if true; }
-    match /invoices/{docId} { allow read, write: if true; }
-    match /payments/{docId} { allow read, write: if true; }
-    match /expenses/{docId} { allow read, write: if true; }
-    match /prospects/{docId} { allow read, write: if true; }
-    match /prospectActivities/{docId} { allow read, write: if true; }
-    match /companySettings/{docId} { allow read, write: if true; }
-    match /activityLogs/{docId} { allow read, write: if true; }
-    match /reminders/{docId} { allow read, write: if true; }
-    match /messageTemplates/{docId} { allow read, write: if true; }
-    match /securityAuditLogs/{docId} { allow read, write: if true; }
-    match /crmResources/{docId} { allow read, write: if true; }
-    match /crmResources/{docId}/chunks/{chunkId} { allow read, write: if true; }
+    match /test/{docId} { allow read, write: if isAuthorizedAdmin(); }
+    match /users/{docId} { allow read, write: if isAuthorizedAdmin(); }
+    match /admins/{docId} { allow read, write: if isAuthorizedAdmin(); }
+    match /clients/{docId} { allow read, write: if isAuthorizedAdmin(); }
+    match /serviceCategories/{docId} { allow read, write: if isAuthorizedAdmin(); }
+    match /clientServices/{docId} { allow read, write: if isAuthorizedAdmin(); }
+    match /serviceRenewalHistory/{docId} { allow read, write: if isAuthorizedAdmin(); }
+    match /invoices/{docId} { allow read, write: if isAuthorizedAdmin(); }
+    match /payments/{docId} { allow read, write: if isAuthorizedAdmin(); }
+    match /expenses/{docId} { allow read, write: if isAuthorizedAdmin(); }
+    match /prospects/{docId} { allow read, write: if isAuthorizedAdmin(); }
+    match /prospectActivities/{docId} { allow read, write: if isAuthorizedAdmin(); }
+    match /companySettings/{docId} { allow read, write: if isAuthorizedAdmin(); }
+    match /activityLogs/{docId} { allow read, write: if isAuthorizedAdmin(); }
+    match /reminders/{docId} { allow read, write: if isAuthorizedAdmin(); }
+    match /messageTemplates/{docId} { allow read, write: if isAuthorizedAdmin(); }
+    match /securityAuditLogs/{docId} { allow read, write: if isAuthorizedAdmin(); }
+    match /crmResources/{docId} { allow read, write: if isAuthorizedAdmin(); }
+    match /crmResources/{docId}/chunks/{chunkId} { allow read, write: if isAuthorizedAdmin(); }
 
     // =========================================================================
     // CLIENT FUNNEL COLLECTIONS (Schema-Validated Persistence)
@@ -259,15 +283,15 @@ service cloud.firestore {
     }
 
     match /clientFunnels/{clientId} {
-      allow read: if true;
-      allow create, update: if isValidClientFunnel(incoming(), clientId);
-      allow delete: if isValidId(clientId);
+      allow read: if isAuthorizedAdmin();
+      allow create, update: if isAuthorizedAdmin() && isValidClientFunnel(incoming(), clientId);
+      allow delete: if isAuthorizedAdmin() && isValidId(clientId);
     }
 
     match /clientFunnelPackages/{packageId} {
-      allow read: if true;
-      allow create, update: if isValidFunnelPackage(incoming(), packageId);
-      allow delete: if isValidId(packageId);
+      allow read: if isAuthorizedAdmin();
+      allow create, update: if isAuthorizedAdmin() && isValidFunnelPackage(incoming(), packageId);
+      allow delete: if isAuthorizedAdmin() && isValidId(packageId);
     }
 
     // =========================================================================
@@ -563,69 +587,69 @@ service cloud.firestore {
     }
 
     match /hrmsEmployees/{employeeId} {
-      allow read: if true;
-      allow create, update: if isValidHRMSEmployee(incoming(), employeeId);
-      allow delete: if isValidId(employeeId);
+      allow read: if isAuthorizedAdmin();
+      allow create, update: if isAuthorizedAdmin() && isValidHRMSEmployee(incoming(), employeeId);
+      allow delete: if isAuthorizedAdmin() && isValidId(employeeId);
     }
 
     match /hrmsAttendance/{attendanceId} {
-      allow read: if true;
-      allow create, update: if isValidHRMSAttendance(incoming(), attendanceId);
-      allow delete: if isValidId(attendanceId);
+      allow read: if isAuthorizedAdmin();
+      allow create, update: if isAuthorizedAdmin() && isValidHRMSAttendance(incoming(), attendanceId);
+      allow delete: if isAuthorizedAdmin() && isValidId(attendanceId);
     }
 
     match /hrmsLeaves/{leaveId} {
-      allow read: if true;
-      allow create, update: if isValidHRMSLeave(incoming(), leaveId);
-      allow delete: if isValidId(leaveId);
+      allow read: if isAuthorizedAdmin();
+      allow create, update: if isAuthorizedAdmin() && isValidHRMSLeave(incoming(), leaveId);
+      allow delete: if isAuthorizedAdmin() && isValidId(leaveId);
     }
 
     match /hrmsLeaveBalances/{balanceId} {
-      allow read: if true;
-      allow create, update: if isValidHRMSLeaveBalance(incoming(), balanceId);
-      allow delete: if isValidId(balanceId);
+      allow read: if isAuthorizedAdmin();
+      allow create, update: if isAuthorizedAdmin() && isValidHRMSLeaveBalance(incoming(), balanceId);
+      allow delete: if isAuthorizedAdmin() && isValidId(balanceId);
     }
 
     match /hrmsLeaveLedger/{entryId} {
-      allow read: if true;
-      allow create, update: if isValidHRMSLeaveLedger(incoming(), entryId);
-      allow delete: if isValidId(entryId);
+      allow read: if isAuthorizedAdmin();
+      allow create, update: if isAuthorizedAdmin() && isValidHRMSLeaveLedger(incoming(), entryId);
+      allow delete: if isAuthorizedAdmin() && isValidId(entryId);
     }
 
     match /hrmsHolidays/{holidayId} {
-      allow read: if true;
-      allow create, update: if isValidHRMSHoliday(incoming(), holidayId);
-      allow delete: if isValidId(holidayId);
+      allow read: if isAuthorizedAdmin();
+      allow create, update: if isAuthorizedAdmin() && isValidHRMSHoliday(incoming(), holidayId);
+      allow delete: if isAuthorizedAdmin() && isValidId(holidayId);
     }
 
     match /hrmsOvertime/{overtimeId} {
-      allow read: if true;
-      allow create, update: if isValidHRMSOvertime(incoming(), overtimeId);
-      allow delete: if isValidId(overtimeId);
+      allow read: if isAuthorizedAdmin();
+      allow create, update: if isAuthorizedAdmin() && isValidHRMSOvertime(incoming(), overtimeId);
+      allow delete: if isAuthorizedAdmin() && isValidId(overtimeId);
     }
 
     match /hrmsSalaryDeductions/{deductionId} {
-      allow read: if true;
-      allow create, update: if isValidHRMSSalaryDeduction(incoming(), deductionId);
-      allow delete: if isValidId(deductionId);
+      allow read: if isAuthorizedAdmin();
+      allow create, update: if isAuthorizedAdmin() && isValidHRMSSalaryDeduction(incoming(), deductionId);
+      allow delete: if isAuthorizedAdmin() && isValidId(deductionId);
     }
 
     match /hrmsPayroll/{payrollId} {
-      allow read: if true;
-      allow create, update: if isValidHRMSPayroll(incoming(), payrollId);
-      allow delete: if isValidId(payrollId);
+      allow read: if isAuthorizedAdmin();
+      allow create, update: if isAuthorizedAdmin() && isValidHRMSPayroll(incoming(), payrollId);
+      allow delete: if isAuthorizedAdmin() && isValidId(payrollId);
     }
 
     match /hrmsSalarySlips/{slipId} {
-      allow read: if true;
-      allow create, update: if isValidHRMSSalarySlip(incoming(), slipId);
-      allow delete: if isValidId(slipId);
+      allow read: if isAuthorizedAdmin();
+      allow create, update: if isAuthorizedAdmin() && isValidHRMSSalarySlip(incoming(), slipId);
+      allow delete: if isAuthorizedAdmin() && isValidId(slipId);
     }
 
     match /hrmsPolicies/{policyId} {
-      allow read: if true;
-      allow create, update: if isValidHRMSPolicy(incoming(), policyId);
-      allow delete: if isValidId(policyId);
+      allow read: if isAuthorizedAdmin();
+      allow create, update: if isAuthorizedAdmin() && isValidHRMSPolicy(incoming(), policyId);
+      allow delete: if isAuthorizedAdmin() && isValidId(policyId);
     }
   }
 }
