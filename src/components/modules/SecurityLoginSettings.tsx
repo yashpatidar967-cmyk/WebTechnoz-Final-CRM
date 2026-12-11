@@ -131,6 +131,34 @@ export const SecurityLoginSettings: React.FC = () => {
   // Global action toast for the 3 cards
   const [cardNotice, setCardNotice] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
+  const getAdminBearerToken = useCallback(async (): Promise<string | null> => {
+    if (authMode === 'server' && typeof window !== 'undefined') {
+      const serverToken = localStorage.getItem('wt_auth_session_token');
+      if (serverToken) return serverToken;
+    }
+    const fbUser = auth.currentUser;
+    if (fbUser) {
+      try {
+        return await fbUser.getIdToken();
+      } catch {
+        // fall through to stored server session token
+      }
+    }
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('wt_auth_session_token');
+    }
+    return null;
+  }, [authMode]);
+
+  const buildAuthHeaders = useCallback(async (): Promise<Record<string, string>> => {
+    const token = await getAdminBearerToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    return headers;
+  }, [getAdminBearerToken]);
+
   const loadLogs = useCallback(async () => {
     try {
       setLoadingLogs(true);
@@ -292,7 +320,7 @@ export const SecurityLoginSettings: React.FC = () => {
             }
             const res = await fetch('/api/auth/change-password', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: await buildAuthHeaders(),
               body: JSON.stringify({ currentPassword, newPassword }),
             });
             const data = await res.json().catch(() => ({}));
@@ -301,13 +329,16 @@ export const SecurityLoginSettings: React.FC = () => {
                 throw new Error(data.error || 'Current password does not match.');
               }
             } else {
+              if (data.token && typeof window !== 'undefined') {
+                localStorage.setItem('wt_auth_session_token', data.token);
+              }
               updatedVia = updatedVia ? `${updatedVia} & Server Vault` : 'Server Auth Vault (scrypt)';
             }
           } else {
             // Initialize permanent server password for the first time
             const res = await fetch('/api/auth/setup-password', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: await buildAuthHeaders(),
               body: JSON.stringify({ email: activeAdminEmail, password: newPassword }),
             });
             const data = await res.json().catch(() => ({}));
@@ -370,7 +401,7 @@ export const SecurityLoginSettings: React.FC = () => {
     try {
       const res = await fetch('/api/auth/totp/setup', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await buildAuthHeaders(),
         body: JSON.stringify({ email: activeAdminEmail }),
       });
       const data = await res.json().catch(() => ({}));
@@ -419,7 +450,7 @@ export const SecurityLoginSettings: React.FC = () => {
     try {
       const res = await fetch('/api/auth/totp/enable', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await buildAuthHeaders(),
         body: JSON.stringify({ code: clean }),
       });
       const data = await res.json().catch(() => ({}));
@@ -525,7 +556,7 @@ export const SecurityLoginSettings: React.FC = () => {
     try {
       const res = await fetch('/api/auth/totp/disable', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await buildAuthHeaders(),
         body: JSON.stringify({ code: clean }),
       });
       const data = await res.json().catch(() => ({}));
