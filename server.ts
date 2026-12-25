@@ -25,8 +25,9 @@ const ALLOWED_ORIGINS_LIST = (process.env.ALLOWED_ORIGINS || '')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
-const DATA_DIR = path.resolve(__dirname, '.data');
+const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.resolve(__dirname, '.data');
 const AUTH_FILE = path.resolve(DATA_DIR, 'admin-auth.json');
+const SIGNATURE_ASSET_PATH = path.resolve(__dirname, 'server-assets', 'authorized-signature.png');
 
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -1171,12 +1172,37 @@ Formatting instructions:
     }
   });
 
+  // Authenticated private signature asset (never served via public static directory)
+  app.get(['/api/assets/signature', '/api/assets/signature/'], requireAdminAuth, (_req, res) => {
+    if (!fs.existsSync(SIGNATURE_ASSET_PATH)) {
+      res.status(404).json({ error: 'Authorized signature asset not found.' });
+      return;
+    }
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Pragma', 'no-cache');
+    res.type('image/png');
+    res.sendFile(SIGNATURE_ASSET_PATH);
+  });
+
   const distPath = path.resolve(__dirname, 'dist');
   const hasDist = fs.existsSync(path.resolve(distPath, 'index.html'));
   const isProduction = process.env.NODE_ENV === 'production';
 
+  const BLOCKED_STATIC_PATH_PATTERNS = [
+    /^\/assets\/aistudio(\/|$)/i,
+    /^\/server-assets(\/|$)/i,
+    /\.(?:tsx?|map)$/i,
+  ];
+
   // In production (when dist exists and NODE_ENV is production), serve dist static files; in development, mount Vite middleware
   if (isProduction && hasDist) {
+    app.use((req, res, next) => {
+      if (BLOCKED_STATIC_PATH_PATTERNS.some((pattern) => pattern.test(req.path))) {
+        res.status(404).end();
+        return;
+      }
+      next();
+    });
     app.use(express.static(distPath));
     app.get('*', (req, res, next) => {
       // Do not rewrite unmatched /api routes to HTML
