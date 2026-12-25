@@ -1,0 +1,6 @@
+{
+  "summary": "Implementation plan for generating NPCI-compliant UPI payment QR codes in the Invoices module across a dedicated QR modal, Invoice Preview, Record Payment view, and downloaded A4 PDFs.",
+  "updatedAt": "2026-11-16T21:04:20.497242940Z",
+  "requestFeedback": true,
+  "userFacing": true
+}

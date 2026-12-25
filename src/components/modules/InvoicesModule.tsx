@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Receipt,
   Plus,
@@ -26,16 +26,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { Client, ClientService, Invoice, InvoiceLineItem, Payment, PaymentMethod, CompanySettings, InvoiceStatus } from '../../types';
-import {
-  formatCurrency,
-  formatCurrencyAmount,
-  formatDate,
-  formatPaymentMethodLabel,
-  formatStatusLabel,
-  getTodayKolkata,
-  calculateDaysRemaining,
-  computeNextRenewalDate,
-} from '../../utils/formatters';
+import { formatCurrency, formatDate, getTodayKolkata, calculateDaysRemaining, computeNextRenewalDate } from '../../utils/formatters';
 import {
   DEFAULT_INVOICE_TERMS,
   downloadInvoicePDF,
@@ -44,7 +35,7 @@ import {
   formatInvoiceTermsLines,
   resolveInvoiceTermsLines,
   WEBTECHNOZ_LOGO_URL,
-  getAuthorizedSignatureDataUrl,
+  WEBTECHNOZ_SIGNATURE_URL,
 } from '../../utils/pdfGenerator';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
@@ -106,20 +97,6 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
-  const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!isPreviewOpen) return;
-    let cancelled = false;
-    getAuthorizedSignatureDataUrl().then((dataUrl) => {
-      if (!cancelled) {
-        setSignatureDataUrl(dataUrl);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [isPreviewOpen]);
   const [isRecordPaymentOpen, setIsRecordPaymentOpen] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -1851,7 +1828,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                   </div>
                   <div className="col-span-4 sm:col-span-2 flex items-center justify-between pl-1 sm:pl-2">
                     <span className="font-bold text-[#0F172A] dark:text-slate-100 font-mono text-xs tabular-nums">
-                      {formatCurrencyAmount(item.total)}
+                      ₹{item.total.toLocaleString('en-IN')}
                     </span>
                     {lineItems.length > 1 && (
                       <button
@@ -2578,7 +2555,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                                 {stageName}
                               </span>
                               <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-[#475569] dark:text-slate-300 uppercase font-medium">
-                                {formatPaymentMethodLabel(p.paymentMethod)}
+                                {p.paymentMethod.replace('_', ' ')}
                               </span>
                             </div>
                             <div className="text-[10.5px] text-[#64748B] dark:text-slate-400 tabular-nums">
@@ -2707,7 +2684,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                     <p className="text-[11px] text-[#475569] dark:text-slate-400 font-medium tabular-nums">Due: <span className="text-[#111111] dark:text-slate-100 font-semibold">{formatDate(livePreviewInv.dueDate)}</span></p>
                     <div className="mt-2">
                       <Badge variant={livePreviewInv.status === 'paid' ? 'success' : livePreviewInv.status === 'overdue' ? 'danger' : 'warning'} size="sm">
-                        {livePreviewInv.status === 'sent' ? 'DUE' : formatStatusLabel(livePreviewInv.status, 'PENDING')}
+                        {livePreviewInv.status === 'sent' ? 'DUE' : livePreviewInv.status.toUpperCase().replace('_', ' ')}
                       </Badge>
                     </div>
                   </div>
@@ -2744,8 +2721,8 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                         <tr key={idx}>
                           <td className="p-2.5 text-[#111111] dark:text-slate-100 font-semibold">{item.description}</td>
                           <td className="p-2.5 text-center text-[#334155] dark:text-slate-300 font-medium tabular-nums">{item.quantity}</td>
-                          <td className="p-2.5 text-right text-[#334155] dark:text-slate-300 font-medium tabular-nums">{formatCurrencyAmount(item.unitPrice, { minimumFractionDigits: 2 })}</td>
-                          <td className="p-2.5 text-right text-[#111111] dark:text-white font-bold tabular-nums">{formatCurrencyAmount(item.total, { minimumFractionDigits: 2 })}</td>
+                          <td className="p-2.5 text-right text-[#334155] dark:text-slate-300 font-medium tabular-nums">₹{item.unitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                          <td className="p-2.5 text-right text-[#111111] dark:text-white font-bold tabular-nums">₹{item.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -2756,28 +2733,28 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                   <div className="w-full sm:w-72 space-y-1.5 text-right">
                     <div className="flex justify-between text-[#475569] dark:text-slate-400 font-medium px-2">
                       <span>Subtotal</span>
-                      <span className="tabular-nums font-semibold text-[#111111] dark:text-slate-100">{formatCurrencyAmount(livePreviewInv.subtotal, { minimumFractionDigits: 2 })}</span>
+                      <span className="tabular-nums font-semibold text-[#111111] dark:text-slate-100">₹{livePreviewInv.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                     </div>
-                    {(livePreviewInv.discount ?? 0) > 0 && (
+                    {livePreviewInv.discount > 0 && (
                       <div className="flex justify-between text-[#059669] dark:text-emerald-400 px-2">
                         <span>Discount</span>
-                        <span className="tabular-nums font-semibold">-{formatCurrencyAmount(livePreviewInv.discount, { minimumFractionDigits: 2 })}</span>
+                        <span className="tabular-nums font-semibold">-₹{livePreviewInv.discount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                       </div>
                     )}
                     <div className="flex justify-between text-sm font-bold text-[#111111] dark:text-amber-200 px-3 py-2 bg-[#FFF7ED] dark:bg-amber-500/15 border border-[#FED7AA] dark:border-amber-500/35 border-l-4 border-l-[#F59315] rounded-md">
                       <span>Grand Total</span>
-                      <span className="tabular-nums">{formatCurrencyAmount(livePreviewInv.total, { minimumFractionDigits: 2 })}</span>
+                      <span className="tabular-nums">₹{livePreviewInv.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                     </div>
-                    {(livePreviewInv.amountPaid ?? 0) > 0 && (
+                    {livePreviewInv.amountPaid > 0 && (
                       <div className="flex justify-between text-xs text-[#047857] dark:text-emerald-400 px-2">
                         <span className="font-semibold">{previewPayments.length > 1 ? 'Total Paid' : 'Amount Paid'}</span>
-                        <span className="tabular-nums font-bold">{formatCurrencyAmount(livePreviewInv.amountPaid, { minimumFractionDigits: 2 })}</span>
+                        <span className="tabular-nums font-bold">₹{livePreviewInv.amountPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                       </div>
                     )}
-                    {(livePreviewInv.balanceDue ?? 0) > 0 && (
+                    {livePreviewInv.balanceDue > 0 && (
                       <div className="flex justify-between text-xs font-bold text-[#DC2626] dark:text-red-400 px-2">
                         <span>Balance Due</span>
-                        <span className="tabular-nums">{formatCurrencyAmount(livePreviewInv.balanceDue, { minimumFractionDigits: 2 })}</span>
+                        <span className="tabular-nums">₹{livePreviewInv.balanceDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                       </div>
                     )}
                   </div>
@@ -2807,7 +2784,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                             <div className="min-w-0">
                               <span className="font-bold text-[#0F172A] dark:text-slate-100">{label}</span>
                               <span className="text-[#475569] dark:text-slate-400 ml-2 tabular-nums">
-                                {formatDate(p.paymentDate)} · {formatPaymentMethodLabel(p.paymentMethod, { uppercase: true })}
+                                {formatDate(p.paymentDate)} · {p.paymentMethod.toUpperCase().replace('_', ' ')}
                                 {p.transactionReference ? ` · Ref: ${p.transactionReference}` : ''}
                               </span>
                             </div>
@@ -2868,16 +2845,12 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                     <span className="text-[11px] font-bold text-[#111111] dark:text-white">
                       For {companySettings.companyName || 'WebTechnoz'}
                     </span>
-                    <div className="bg-[#FFFFFF] px-2 py-1 rounded my-1 min-h-[48px] flex items-center justify-end">
-                      {signatureDataUrl ? (
-                        <img
-                          src={signatureDataUrl}
-                          alt="Authorized Signatory"
-                          className="h-10 w-auto object-contain"
-                        />
-                      ) : (
-                        <div className="h-10 w-24" aria-hidden="true" />
-                      )}
+                    <div className="bg-[#FFFFFF] px-2 py-1 rounded my-1">
+                      <img
+                        src={WEBTECHNOZ_SIGNATURE_URL}
+                        alt="Authorized Signatory"
+                        className="h-10 w-auto object-contain"
+                      />
                     </div>
                     <span className="text-[10.5px] font-semibold text-[#475569] dark:text-slate-400 border-t border-[#94A3B8] dark:border-slate-600 pt-1 w-32">
                       Authorized Signatory
@@ -3352,7 +3325,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
               invoice_number: invoice.invoiceNumber,
               payment_amount: formatCurrency(payment.amount),
               payment_date: formatDate(payment.paymentDate),
-              payment_method: formatPaymentMethodLabel(payment.paymentMethod, { uppercase: true }),
+              payment_method: payment.paymentMethod.toUpperCase().replace('_', ' '),
               transaction_ref: payment.transactionReference || 'N/A',
               balance_due: formatCurrency(invoice.balanceDue || 0),
             }}
