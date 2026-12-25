@@ -173,7 +173,8 @@ function writeJsonAtomic(filePath, data) {
   fs.renameSync(tempPath, filePath);
 }
 function registerTaskManagerRoutes(app, options) {
-  const { dataDir, activeSessions: activeSessions2, firebaseApiKey } = options;
+  const { dataDir, activeSessions: activeSessions2, firebaseApiKey, adminEmail } = options;
+  const authorizedAdminEmail = adminEmail ? adminEmail.toLowerCase().trim() : "";
   const tasksFile = path.resolve(dataDir, "tasks.json");
   const remindersFile = path.resolve(dataDir, "task-reminders.json");
   const attachmentsDir = path.resolve(dataDir, "task-attachments");
@@ -203,21 +204,26 @@ function registerTaskManagerRoutes(app, options) {
     }
     const serverSession = activeSessions2.get(token);
     if (serverSession && serverSession.expiresAt > Date.now()) {
-      req.authUser = {
-        email: serverSession.email.toLowerCase().trim(),
-        uid: "master-admin",
-        mode: "server"
-      };
-      next();
-      return;
+      const sessionEmail = serverSession.email.toLowerCase().trim();
+      if (!authorizedAdminEmail || sessionEmail === authorizedAdminEmail) {
+        req.authUser = {
+          email: sessionEmail,
+          uid: "master-admin",
+          mode: "server"
+        };
+        next();
+        return;
+      }
     }
     if (firebaseApiKey && token.split(".").length === 3) {
       const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
       const cached = firebaseTokenCache.get(tokenHash);
       if (cached && cached.expiresAt > Date.now()) {
-        req.authUser = { email: cached.email, uid: cached.uid, mode: "firebase" };
-        next();
-        return;
+        if (!authorizedAdminEmail || cached.email === authorizedAdminEmail) {
+          req.authUser = { email: cached.email, uid: cached.uid, mode: "firebase" };
+          next();
+          return;
+        }
       }
       try {
         const lookupRes = await fetch(
@@ -231,18 +237,20 @@ function registerTaskManagerRoutes(app, options) {
         if (lookupRes.ok) {
           const data = await lookupRes.json();
           const fbUser = data?.users?.[0];
-          if (fbUser?.email && fbUser?.localId && fbUser?.emailVerified !== false) {
+          if (fbUser?.email && fbUser?.localId && fbUser?.emailVerified === true) {
             const email = String(fbUser.email).toLowerCase().trim();
             const uid = String(fbUser.localId);
-            firebaseTokenCache.set(tokenHash, {
-              email,
-              uid,
-              expiresAt: Date.now() + 2 * 60 * 1e3
-              // 2-minute cache
-            });
-            req.authUser = { email, uid, mode: "firebase" };
-            next();
-            return;
+            if (!authorizedAdminEmail || email === authorizedAdminEmail) {
+              firebaseTokenCache.set(tokenHash, {
+                email,
+                uid,
+                expiresAt: Date.now() + 30 * 1e3
+                // 30-second cache for faster revocation
+              });
+              req.authUser = { email, uid, mode: "firebase" };
+              next();
+              return;
+            }
           }
         }
       } catch (err) {
@@ -897,7 +905,10 @@ function registerTaskManagerRoutes(app, options) {
 dotenv.config();
 var __filename = fileURLToPath(import.meta.url);
 var __dirname = path2.dirname(__filename);
-var MASTER_ADMIN_EMAIL = "yashpatidar967@gmail.com";
+var MASTER_ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "yashpatidar967@gmail.com").toLowerCase().trim();
+var ADMIN_BACKUP_PEPPER = process.env.ADMIN_BACKUP_PEPPER || "wt_backup:";
+var MIN_PASSWORD_LENGTH = 12;
+var ALLOWED_ORIGINS_LIST = (process.env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
 var DATA_DIR = path2.resolve(__dirname, ".data");
 var AUTH_FILE = path2.resolve(DATA_DIR, "admin-auth.json");
 if (!fs2.existsSync(DATA_DIR)) {
@@ -993,9 +1004,31 @@ function verifyTotpToken(secretBase32, rawCode, lastUsedCounter) {
   }
   return { valid: false };
 }
-function hashBackupCode(code) {
+function hashBackupCode(code, saltHex) {
   const normalized = (code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  return crypto2.createHash("sha256").update(`wt_backup:${normalized}`).digest("hex");
+  if (saltHex) {
+    const derived = crypto2.scryptSync(`${ADMIN_BACKUP_PEPPER}${normalized}`, saltHex, 32).toString("hex");
+    return `scrypt$${saltHex}$${derived}`;
+  }
+  return crypto2.createHash("sha256").update(`${ADMIN_BACKUP_PEPPER}${normalized}`).digest("hex");
+}
+function verifyStoredBackupHash(storedHash, candidateCode) {
+  try {
+    if (storedHash.startsWith("scrypt$")) {
+      const parts = storedHash.split("$");
+      if (parts.length !== 3) return false;
+      const expected = hashBackupCode(candidateCode, parts[1]);
+      const a2 = Buffer.from(storedHash, "utf8");
+      const b2 = Buffer.from(expected, "utf8");
+      return a2.length === b2.length && crypto2.timingSafeEqual(a2, b2);
+    }
+    const legacyHash = hashBackupCode(candidateCode);
+    const a = Buffer.from(storedHash, "hex");
+    const b = Buffer.from(legacyHash, "hex");
+    return a.length === b.length && crypto2.timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
 }
 function generateBackupCodes(count = 8) {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -1008,8 +1041,9 @@ function generateBackupCodes(count = 8) {
       raw += chars[bytes[j] % chars.length];
     }
     const formatted = `${raw.slice(0, 4)}-${raw.slice(4, 8)}`;
+    const saltHex = crypto2.randomBytes(16).toString("hex");
     plainCodes.push(formatted);
-    hashes.push(hashBackupCode(formatted));
+    hashes.push(hashBackupCode(formatted, saltHex));
   }
   return { plainCodes, hashes };
 }
@@ -1033,14 +1067,7 @@ function verifyTotpOrBackupCode(config, rawCode) {
   }
   const hashes = config.totp.backupCodeHashes || [];
   if (hashes.length > 0) {
-    const candidateHash = hashBackupCode(trimmed);
-    const matchIndex = hashes.findIndex((h) => {
-      try {
-        return crypto2.timingSafeEqual(Buffer.from(h, "hex"), Buffer.from(candidateHash, "hex"));
-      } catch {
-        return false;
-      }
-    });
+    const matchIndex = hashes.findIndex((h) => verifyStoredBackupHash(h, trimmed));
     if (matchIndex !== -1) {
       config.totp.backupCodeHashes = hashes.filter((_, idx) => idx !== matchIndex);
       writeAuthConfig(config);
@@ -1050,24 +1077,162 @@ function verifyTotpOrBackupCode(config, rawCode) {
   return { valid: false };
 }
 var failedLoginAttempts = /* @__PURE__ */ new Map();
+var chatRateLimits = /* @__PURE__ */ new Map();
 var pendingMfaChallenges = /* @__PURE__ */ new Map();
 var activeSessions = /* @__PURE__ */ new Map();
+var adminFirebaseTokenCache = /* @__PURE__ */ new Map();
+function clearAllSessions(exceptToken) {
+  for (const token of Array.from(activeSessions.keys())) {
+    if (token !== exceptToken) {
+      activeSessions.delete(token);
+    }
+  }
+  adminFirebaseTokenCache.clear();
+}
+function getFirebaseWebApiKey() {
+  if (process.env.FIREBASE_WEB_API_KEY) return process.env.FIREBASE_WEB_API_KEY;
+  try {
+    const fbConfigPath = path2.resolve(__dirname, "firebase-applet-config.json");
+    if (fs2.existsSync(fbConfigPath)) {
+      const parsedFb = JSON.parse(fs2.readFileSync(fbConfigPath, "utf-8"));
+      return parsedFb?.apiKey || "";
+    }
+  } catch {
+  }
+  return "";
+}
+function checkSlidingRateLimit(store, key, maxRequests, windowMs) {
+  const now = Date.now();
+  const entry = store.get(key);
+  if (!entry || entry.resetAt <= now) {
+    store.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= maxRequests) return false;
+  entry.count += 1;
+  store.set(key, entry);
+  return true;
+}
+function isOriginAllowed(origin, req) {
+  if (!origin) return true;
+  if (ALLOWED_ORIGINS_LIST.includes(origin)) return true;
+  try {
+    const parsedOrigin = new URL(origin);
+    const forwardedHost = String(req.headers["x-forwarded-host"] || "").split(",")[0].trim();
+    const requestHost = forwardedHost || String(req.headers.host || "").trim();
+    if (requestHost && parsedOrigin.host === requestHost) return true;
+  } catch {
+    return false;
+  }
+  return false;
+}
 async function startServer() {
   const app = express2();
+  app.disable("x-powered-by");
+  app.set("trust proxy", 1);
+  const firebaseWebApiKey = getFirebaseWebApiKey();
+  async function verifyAdminBearerToken(req) {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
+    const token = authHeader.slice(7).trim();
+    if (!token || token.length > 4096) return null;
+    const session = activeSessions.get(token);
+    if (session) {
+      if (session.expiresAt < Date.now()) {
+        activeSessions.delete(token);
+      } else if (session.email.toLowerCase().trim() === MASTER_ADMIN_EMAIL) {
+        return { email: MASTER_ADMIN_EMAIL, uid: "master-admin", mode: "server", token };
+      }
+    }
+    if (firebaseWebApiKey && token.split(".").length === 3) {
+      const tokenHash = crypto2.createHash("sha256").update(token).digest("hex");
+      const cached = adminFirebaseTokenCache.get(tokenHash);
+      if (cached && cached.expiresAt > Date.now()) {
+        return { email: cached.email, uid: cached.uid, mode: "firebase", token };
+      }
+      try {
+        const lookupRes = await fetch(
+          `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseWebApiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ idToken: token })
+          }
+        );
+        if (lookupRes.ok) {
+          const data = await lookupRes.json();
+          const fbUser = data?.users?.[0];
+          const email = String(fbUser?.email || "").toLowerCase().trim();
+          const uid = String(fbUser?.localId || "");
+          if (email && uid && fbUser?.emailVerified === true && email === MASTER_ADMIN_EMAIL) {
+            adminFirebaseTokenCache.set(tokenHash, {
+              email,
+              uid,
+              expiresAt: Date.now() + 30 * 1e3
+              // 30s cache for prompt revocation
+            });
+            return { email, uid, mode: "firebase", token };
+          }
+        }
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+  async function requireAdminAuth(req, res, next) {
+    const verified = await verifyAdminBearerToken(req);
+    if (!verified) {
+      res.status(401).json({ error: "Authentication required." });
+      return;
+    }
+    req.verifiedAdmin = verified;
+    next();
+  }
   const portArgIndex = process.argv.indexOf("--port");
   const portFromArg = portArgIndex !== -1 && process.argv[portArgIndex + 1] ? parseInt(process.argv[portArgIndex + 1], 10) : null;
   const hostArgIndex = process.argv.indexOf("--host");
   const HOST = hostArgIndex !== -1 && process.argv[hostArgIndex + 1] ? process.argv[hostArgIndex + 1] : process.env.HOST || "0.0.0.0";
   const PORT = portFromArg || (process.env.PORT && process.env.PORT !== "8080" ? parseInt(process.env.PORT, 10) : 3e3);
   app.use((req, res, next) => {
-    if (req.path.startsWith("/api/tasks")) {
-      const origin = req.headers.origin;
-      if (origin) {
-        res.setHeader("Access-Control-Allow-Origin", origin);
-        res.setHeader("Vary", "Origin");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    const isHttps = req.secure || String(req.headers["x-forwarded-proto"] || "").includes("https");
+    if (isHttps && process.env.NODE_ENV === "production") {
+      res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    }
+    if (!req.path.startsWith("/api")) {
+      res.setHeader(
+        "Content-Security-Policy",
+        [
+          "default-src 'self'",
+          "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://www.gstatic.com https://www.google.com",
+          "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+          "font-src 'self' data: https://fonts.gstatic.com",
+          "img-src 'self' data: blob: https:",
+          "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com wss://*.firebaseio.com",
+          "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
+          "frame-ancestors 'self' https://aistudio.google.com https://*.google.com https://*.run.app",
+          "object-src 'none'",
+          "base-uri 'self'"
+        ].join("; ")
+      );
+    }
+    next();
+  });
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && isOriginAllowed(origin, req)) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+    } else if (origin && req.path.startsWith("/api")) {
+      if (req.method === "OPTIONS") {
+        res.sendStatus(403);
+        return;
       }
-    } else {
-      res.setHeader("Access-Control-Allow-Origin", "*");
+      res.status(403).json({ error: "Cross-origin request blocked." });
+      return;
     }
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With");
@@ -1077,37 +1242,40 @@ async function startServer() {
     }
     next();
   });
-  app.use(express2.json({ limit: "10mb" }));
+  app.use("/api/tasks", express2.json({ limit: "8mb" }));
+  app.use(express2.json({ limit: "256kb" }));
   app.get(["/api/health", "/api/health/"], (_req, res) => {
     res.json({
       status: "ok",
-      service: "WebTechnoz CRM Gemini & Auth Server",
-      geminiConfigured: !!process.env.GEMINI_API_KEY,
-      authConfigured: !!readAuthConfig()?.isConfigured,
-      environment: process.env.NODE_ENV || "development",
-      port: PORT,
       timestamp: (/* @__PURE__ */ new Date()).toISOString()
     });
   });
   app.get(["/api/auth/status", "/api/auth/status/"], (_req, res) => {
     const config = readAuthConfig();
     res.json({
-      configured: !!config?.isConfigured,
-      adminEmail: MASTER_ADMIN_EMAIL
+      configured: !!config?.isConfigured
     });
   });
-  app.post(["/api/auth/setup-password", "/api/auth/setup-password/"], (req, res) => {
-    const { email, password } = req.body;
-    if (!password || password.length < 8) {
-      res.status(400).json({ error: "Password must be at least 8 characters long." });
-      return;
-    }
-    const cleanEmail = (email || MASTER_ADMIN_EMAIL).toLowerCase().trim();
-    if (cleanEmail !== MASTER_ADMIN_EMAIL) {
-      res.status(403).json({ error: `Access denied. Administrator email is locked to ${MASTER_ADMIN_EMAIL}.` });
-      return;
-    }
+  app.post(["/api/auth/setup-password", "/api/auth/setup-password/"], async (req, res) => {
     const existing = readAuthConfig();
+    if (existing?.isConfigured) {
+      res.status(403).json({
+        error: "Administrator password is already configured. Please sign in and use Change Password."
+      });
+      return;
+    }
+    const verified = await verifyAdminBearerToken(req);
+    if (!verified) {
+      res.status(401).json({
+        error: "Please sign in with your verified administrator Google/Firebase account before setting a vault password."
+      });
+      return;
+    }
+    const { password } = req.body || {};
+    if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
+      res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters long.` });
+      return;
+    }
     const salt = crypto2.randomBytes(16).toString("hex");
     const passwordHash = hashPassword(password, salt);
     writeAuthConfig({
@@ -1119,11 +1287,12 @@ async function startServer() {
       totp: existing?.totp
     });
     const token = crypto2.randomBytes(32).toString("hex");
-    const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1e3;
+    const expiresAt = Date.now() + 24 * 60 * 60 * 1e3;
+    clearAllSessions();
     activeSessions.set(token, { email: MASTER_ADMIN_EMAIL, createdAt: Date.now(), expiresAt });
     res.json({
       success: true,
-      message: "Permanent administrator password established securely.",
+      message: "Administrator password configured securely.",
       token,
       user: { email: MASTER_ADMIN_EMAIL, role: "admin" }
     });
@@ -1137,48 +1306,37 @@ async function startServer() {
       res.status(429).json({ error: `Too many failed login attempts. Please wait ${waitMins} minute(s).` });
       return;
     }
-    const { email, password } = req.body;
-    if (!password) {
-      res.status(400).json({ error: "Password is required." });
-      return;
-    }
-    const cleanEmail = (email || "").toLowerCase().trim();
-    if (cleanEmail !== MASTER_ADMIN_EMAIL) {
-      res.status(401).json({ error: "Invalid administrator credentials." });
+    const { email, password } = req.body || {};
+    if (typeof password !== "string" || !password) {
+      res.status(400).json({ error: "Email and password are required." });
       return;
     }
     const config = readAuthConfig();
-    if (!config || !config.isConfigured) {
-      const salt = crypto2.randomBytes(16).toString("hex");
-      const passwordHash = hashPassword(password, salt);
-      writeAuthConfig({
-        adminEmail: MASTER_ADMIN_EMAIL,
-        salt,
-        passwordHash,
-        isConfigured: true,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
-        totp: config?.totp
+    if (!config || !config.isConfigured || !config.salt || !config.passwordHash) {
+      res.status(403).json({
+        error: "Server vault password is not configured. Please sign in with Google or Firebase Auth."
       });
+      return;
     }
-    const currentConfig = readAuthConfig();
-    const testHash = hashPassword(password, currentConfig.salt);
-    let match = false;
+    const cleanEmail = (typeof email === "string" ? email : "").toLowerCase().trim();
+    const testHash = hashPassword(password, config.salt);
+    let passwordMatch = false;
     try {
       const a = Buffer.from(testHash, "hex");
-      const b = Buffer.from(currentConfig.passwordHash, "hex");
-      match = a.length === b.length && crypto2.timingSafeEqual(a, b);
+      const b = Buffer.from(config.passwordHash, "hex");
+      passwordMatch = a.length === b.length && crypto2.timingSafeEqual(a, b);
     } catch {
-      match = false;
+      passwordMatch = false;
     }
-    if (!match) {
+    if (cleanEmail !== MASTER_ADMIN_EMAIL || !passwordMatch) {
       const currentAttempts = (rate?.count || 0) + 1;
       const lockUntil = currentAttempts >= 5 ? now + 15 * 60 * 1e3 : 0;
       failedLoginAttempts.set(clientIp, { count: currentAttempts, lockUntil });
-      res.status(401).json({ error: "Incorrect administrator password." });
+      res.status(401).json({ error: "Invalid credentials." });
       return;
     }
     failedLoginAttempts.delete(clientIp);
-    if (currentConfig.totp?.enabled && currentConfig.totp.secret) {
+    if (config.totp?.enabled && config.totp.secret) {
       const challengeToken = crypto2.randomBytes(32).toString("hex");
       pendingMfaChallenges.set(challengeToken, {
         email: MASTER_ADMIN_EMAIL,
@@ -1197,7 +1355,7 @@ async function startServer() {
       return;
     }
     const token = crypto2.randomBytes(32).toString("hex");
-    const expiresAt = now + 7 * 24 * 60 * 60 * 1e3;
+    const expiresAt = now + 24 * 60 * 60 * 1e3;
     activeSessions.set(token, { email: MASTER_ADMIN_EMAIL, createdAt: now, expiresAt });
     res.json({
       success: true,
@@ -1210,10 +1368,16 @@ async function startServer() {
       }
     });
   });
-  app.get(["/api/auth/totp/status", "/api/auth/totp/status/"], (_req, res) => {
+  app.get(["/api/auth/totp/status", "/api/auth/totp/status/"], async (req, res) => {
     const config = readAuthConfig();
+    const enabled = !!(config?.totp?.enabled && config?.totp?.secret);
+    const verified = await verifyAdminBearerToken(req);
+    if (!verified) {
+      res.json({ enabled, issuer: TOTP_ISSUER });
+      return;
+    }
     res.json({
-      enabled: !!(config?.totp?.enabled && config?.totp?.secret),
+      enabled,
       enrolledAt: config?.totp?.enrolledAt || null,
       remainingBackupCodes: config?.totp?.backupCodeHashes?.length || 0,
       issuer: TOTP_ISSUER,
@@ -1221,13 +1385,20 @@ async function startServer() {
     });
   });
   app.post(["/api/auth/verify-totp", "/api/auth/verify-totp/"], (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || "unknown";
+    const now = Date.now();
+    const rate = failedLoginAttempts.get(`totp-login:${clientIp}`);
+    if (rate && rate.lockUntil > now) {
+      const waitMins = Math.ceil((rate.lockUntil - now) / 6e4);
+      res.status(429).json({ error: `Too many invalid authenticator attempts. Please wait ${waitMins} minute(s).` });
+      return;
+    }
     const { challengeToken, code } = req.body || {};
     if (!challengeToken || !code) {
       res.status(400).json({ error: "Verification challenge and 6-digit authenticator code are required." });
       return;
     }
     const challenge = pendingMfaChallenges.get(challengeToken);
-    const now = Date.now();
     if (!challenge || challenge.expiresAt < now) {
       if (challenge) pendingMfaChallenges.delete(challengeToken);
       res.status(401).json({ error: "Verification session expired. Please sign in with your password again." });
@@ -1247,14 +1418,20 @@ async function startServer() {
     if (!check.valid) {
       challenge.attempts += 1;
       pendingMfaChallenges.set(challengeToken, challenge);
+      const nextCount = (rate?.count || 0) + 1;
+      failedLoginAttempts.set(`totp-login:${clientIp}`, {
+        count: nextCount,
+        lockUntil: nextCount >= 5 ? now + 15 * 60 * 1e3 : 0
+      });
       res.status(401).json({
         error: check.replayed ? "This 6-digit code was already used. Please wait for the next code in your Authenticator App." : "Invalid authenticator code. Please check your Authenticator App and try again."
       });
       return;
     }
+    failedLoginAttempts.delete(`totp-login:${clientIp}`);
     pendingMfaChallenges.delete(challengeToken);
     const token = crypto2.randomBytes(32).toString("hex");
-    const expiresAt = now + 7 * 24 * 60 * 60 * 1e3;
+    const expiresAt = now + 24 * 60 * 60 * 1e3;
     activeSessions.set(token, { email: challenge.email, createdAt: now, expiresAt });
     const latestConfig = readAuthConfig();
     res.json({
@@ -1269,7 +1446,7 @@ async function startServer() {
       }
     });
   });
-  app.post(["/api/auth/verify-totp-direct", "/api/auth/verify-totp-direct/"], (req, res) => {
+  app.post(["/api/auth/verify-totp-direct", "/api/auth/verify-totp-direct/"], requireAdminAuth, (req, res) => {
     const clientIp = req.ip || req.socket.remoteAddress || "unknown";
     const now = Date.now();
     const rate = failedLoginAttempts.get(`totp:${clientIp}`);
@@ -1309,9 +1486,9 @@ async function startServer() {
       remainingBackupCodes: latestConfig?.totp?.backupCodeHashes?.length || 0
     });
   });
-  app.post(["/api/auth/totp/setup", "/api/auth/totp/setup/"], async (req, res) => {
+  app.post(["/api/auth/totp/setup", "/api/auth/totp/setup/"], requireAdminAuth, async (_req, res) => {
     try {
-      const accountEmail = (req.body?.email || MASTER_ADMIN_EMAIL).toLowerCase().trim();
+      const accountEmail = MASTER_ADMIN_EMAIL;
       const pendingSecret = generateTotpSecret();
       const existing = readAuthConfig();
       const nextConfig = existing ? {
@@ -1359,7 +1536,15 @@ async function startServer() {
       res.status(500).json({ error: "Failed to generate Authenticator QR code." });
     }
   });
-  app.post(["/api/auth/totp/enable", "/api/auth/totp/enable/"], (req, res) => {
+  app.post(["/api/auth/totp/enable", "/api/auth/totp/enable/"], requireAdminAuth, (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || "unknown";
+    const now = Date.now();
+    const rate = failedLoginAttempts.get(`totp-enable:${clientIp}`);
+    if (rate && rate.lockUntil > now) {
+      const waitMins = Math.ceil((rate.lockUntil - now) / 6e4);
+      res.status(429).json({ error: `Too many invalid authenticator attempts. Please wait ${waitMins} minute(s).` });
+      return;
+    }
     const { code } = req.body || {};
     if (!code) {
       res.status(400).json({ error: "Please enter the 6-digit code displayed in your Authenticator App." });
@@ -1373,11 +1558,17 @@ async function startServer() {
     }
     const check = verifyTotpToken(pendingSecret, String(code));
     if (!check.valid) {
+      const nextCount = (rate?.count || 0) + 1;
+      failedLoginAttempts.set(`totp-enable:${clientIp}`, {
+        count: nextCount,
+        lockUntil: nextCount >= 5 ? now + 15 * 60 * 1e3 : 0
+      });
       res.status(400).json({
         error: "Code did not match. Verify that your phone time is synced automatically and try the latest 6-digit code."
       });
       return;
     }
+    failedLoginAttempts.delete(`totp-enable:${clientIp}`);
     const { plainCodes, hashes } = generateBackupCodes(8);
     const enrolledAt = (/* @__PURE__ */ new Date()).toISOString();
     config.totp = {
@@ -1388,6 +1579,7 @@ async function startServer() {
       lastUsedCounter: check.counter
     };
     writeAuthConfig(config);
+    clearAllSessions(req.verifiedAdmin?.token);
     res.json({
       success: true,
       enabled: true,
@@ -1396,7 +1588,15 @@ async function startServer() {
       remainingBackupCodes: hashes.length
     });
   });
-  app.post(["/api/auth/totp/disable", "/api/auth/totp/disable/"], (req, res) => {
+  app.post(["/api/auth/totp/disable", "/api/auth/totp/disable/"], requireAdminAuth, (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || "unknown";
+    const now = Date.now();
+    const rate = failedLoginAttempts.get(`totp-disable:${clientIp}`);
+    if (rate && rate.lockUntil > now) {
+      const waitMins = Math.ceil((rate.lockUntil - now) / 6e4);
+      res.status(429).json({ error: `Too many invalid authenticator attempts. Please wait ${waitMins} minute(s).` });
+      return;
+    }
     const { code } = req.body || {};
     if (!code) {
       res.status(400).json({ error: "Enter a valid 6-digit Authenticator code or Backup Code to disable 2FA." });
@@ -1409,14 +1609,21 @@ async function startServer() {
     }
     const check = verifyTotpOrBackupCode(config, String(code));
     if (!check.valid) {
+      const nextCount = (rate?.count || 0) + 1;
+      failedLoginAttempts.set(`totp-disable:${clientIp}`, {
+        count: nextCount,
+        lockUntil: nextCount >= 5 ? now + 15 * 60 * 1e3 : 0
+      });
       res.status(401).json({
         error: check.replayed ? "Code already used. Please wait for the next 6-digit code." : "Invalid code. You must enter a valid Authenticator code or backup code to disable 2FA."
       });
       return;
     }
+    failedLoginAttempts.delete(`totp-disable:${clientIp}`);
     const freshConfig = readAuthConfig();
     freshConfig.totp = { enabled: false };
     writeAuthConfig(freshConfig);
+    clearAllSessions();
     res.json({
       success: true,
       enabled: false,
@@ -1431,7 +1638,7 @@ async function startServer() {
     }
     const token = authHeader.substring(7);
     const session = activeSessions.get(token);
-    if (!session || session.expiresAt < Date.now()) {
+    if (!session || session.expiresAt < Date.now() || session.email.toLowerCase().trim() !== MASTER_ADMIN_EMAIL) {
       if (session) activeSessions.delete(token);
       res.status(401).json({ authenticated: false });
       return;
@@ -1445,10 +1652,18 @@ async function startServer() {
       }
     });
   });
-  app.post(["/api/auth/change-password", "/api/auth/change-password/"], (req, res) => {
-    const { currentPassword, newPassword } = req.body;
-    if (!currentPassword || !newPassword || newPassword.length < 8) {
-      res.status(400).json({ error: "New password must be at least 8 characters long." });
+  app.post(["/api/auth/change-password", "/api/auth/change-password/"], requireAdminAuth, (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || "unknown";
+    const now = Date.now();
+    const rate = failedLoginAttempts.get(`chpw:${clientIp}`);
+    if (rate && rate.lockUntil > now) {
+      const waitMins = Math.ceil((rate.lockUntil - now) / 6e4);
+      res.status(429).json({ error: `Too many password attempts. Please wait ${waitMins} minute(s).` });
+      return;
+    }
+    const { currentPassword, newPassword } = req.body || {};
+    if (typeof currentPassword !== "string" || typeof newPassword !== "string" || !currentPassword || newPassword.length < MIN_PASSWORD_LENGTH) {
+      res.status(400).json({ error: `New password must be at least ${MIN_PASSWORD_LENGTH} characters long.` });
       return;
     }
     const config = readAuthConfig();
@@ -1459,14 +1674,22 @@ async function startServer() {
     const testHash = hashPassword(currentPassword, config.salt);
     let match = false;
     try {
-      match = crypto2.timingSafeEqual(Buffer.from(testHash, "hex"), Buffer.from(config.passwordHash, "hex"));
+      const a = Buffer.from(testHash, "hex");
+      const b = Buffer.from(config.passwordHash, "hex");
+      match = a.length === b.length && crypto2.timingSafeEqual(a, b);
     } catch {
       match = false;
     }
     if (!match) {
+      const count = (rate?.count || 0) + 1;
+      failedLoginAttempts.set(`chpw:${clientIp}`, {
+        count,
+        lockUntil: count >= 5 ? now + 15 * 60 * 1e3 : 0
+      });
       res.status(401).json({ error: "Current password does not match." });
       return;
     }
+    failedLoginAttempts.delete(`chpw:${clientIp}`);
     const newSalt = crypto2.randomBytes(16).toString("hex");
     const newHash = hashPassword(newPassword, newSalt);
     writeAuthConfig({
@@ -1477,7 +1700,8 @@ async function startServer() {
       updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
       totp: config.totp
     });
-    res.json({ success: true, message: "Password updated permanently." });
+    clearAllSessions();
+    res.json({ success: true, message: "Password updated permanently. Please sign in again on other devices." });
   });
   app.post(["/api/auth/logout", "/api/auth/logout/"], (req, res) => {
     const authHeader = req.headers.authorization;
@@ -1487,26 +1711,15 @@ async function startServer() {
     }
     res.json({ success: true });
   });
-  let firebaseWebApiKey = process.env.FIREBASE_WEB_API_KEY || "";
-  if (!firebaseWebApiKey) {
-    try {
-      const fbConfigPath = path2.resolve(__dirname, "firebase-applet-config.json");
-      if (fs2.existsSync(fbConfigPath)) {
-        const parsedFb = JSON.parse(fs2.readFileSync(fbConfigPath, "utf-8"));
-        firebaseWebApiKey = parsedFb?.apiKey || "";
-      }
-    } catch {
-    }
-  }
   registerTaskManagerRoutes(app, {
     dataDir: DATA_DIR,
     activeSessions,
-    firebaseApiKey: firebaseWebApiKey
+    firebaseApiKey: firebaseWebApiKey,
+    adminEmail: MASTER_ADMIN_EMAIL
   });
-  app.get(["/api/chat", "/api/chat/"], (_req, res) => {
+  app.get(["/api/chat", "/api/chat/"], requireAdminAuth, (_req, res) => {
     res.json({
       status: "ok",
-      message: "WebTechnoz Gemini Chat API is running. Submit POST requests to communicate with the assistant.",
       geminiConfigured: !!process.env.GEMINI_API_KEY
     });
   });
@@ -1519,16 +1732,26 @@ async function startServer() {
       }
     }
   }) : null;
-  app.post(["/api/chat", "/api/chat/"], async (req, res) => {
+  app.post(["/api/chat", "/api/chat/"], requireAdminAuth, async (req, res) => {
     try {
-      const { messages, crmContext } = req.body;
-      if (!messages || !Array.isArray(messages) || messages.length === 0) {
-        res.status(400).json({ error: "Messages array is required." });
+      const verified = req.verifiedAdmin;
+      const rateKey = `chat:${verified?.email || req.ip || "unknown"}`;
+      if (!checkSlidingRateLimit(chatRateLimits, rateKey, 30, 60 * 1e3)) {
+        res.status(429).json({ error: "Rate limit exceeded. Please wait a minute before sending more messages." });
+        return;
+      }
+      const { messages, crmContext } = req.body || {};
+      if (!messages || !Array.isArray(messages) || messages.length === 0 || messages.length > 40) {
+        res.status(400).json({ error: "A valid messages array (1-40 messages) is required." });
+        return;
+      }
+      if (crmContext && JSON.stringify(crmContext).length > 12e4) {
+        res.status(413).json({ error: "CRM context payload exceeds allowed size." });
         return;
       }
       if (!ai || !geminiApiKey) {
-        res.status(500).json({
-          error: "Gemini API key is not configured in the server environment."
+        res.status(503).json({
+          error: "Assistant service is currently unavailable."
         });
         return;
       }
@@ -1601,9 +1824,9 @@ ${JSON.stringify(crmContext, null, 2)}`;
       const reply = response.text || "I'm sorry, I couldn't generate a response. Please try again.";
       res.json({ reply });
     } catch (err) {
-      console.error("Error generating chat response:", err);
+      console.error("Error generating chat response:", err?.message || err);
       res.status(500).json({
-        error: err.message || "An error occurred while generating response."
+        error: "Unable to generate a response right now. Please try again shortly."
       });
     }
   });
