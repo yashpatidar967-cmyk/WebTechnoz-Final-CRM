@@ -120,7 +120,24 @@ const AuthContext = createContext<AuthContextType>({
   }),
 });
 
-const MFA_SESSION_KEY = 'wt_mfa_verified_uid';
+const LEGACY_MFA_SESSION_KEY = 'wt_mfa_verified_uid';
+
+async function verifyInMemoryServerMfaSession(): Promise<boolean> {
+  if (!inMemoryServerToken) return false;
+  try {
+    const res = await fetch('/api/auth/session', {
+      headers: { Authorization: `Bearer ${inMemoryServerToken}` },
+    });
+    if (!res.ok) {
+      inMemoryServerToken = null;
+      return false;
+    }
+    const data = await res.json();
+    return !!(data.authenticated && data.mfaVerified && data.user && isAuthorizedAdminEmail(data.user.email));
+  } catch {
+    return false;
+  }
+}
 
 async function syncFirebaseCustomToken(customToken?: string | null): Promise<User | null> {
   if (!customToken) {
@@ -257,6 +274,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         try {
           localStorage.removeItem('wt_auth_session_token');
           localStorage.removeItem('wt_demo_authenticated');
+          sessionStorage.removeItem(LEGACY_MFA_SESSION_KEY);
         } catch {
           // ignore storage errors
         }

@@ -565,6 +565,7 @@ function registerTaskManagerRoutes(app, options) {
       res.status(401).json({ error: "Invalid authentication token." });
       return;
     }
+    const totpRequired = typeof isTotpEnforced === "function" ? isTotpEnforced() : false;
     const serverSession = activeSessions2.get(token);
     if (serverSession && serverSession.expiresAt > Date.now()) {
       const sessionEmail = serverSession.email.toLowerCase().trim();
@@ -2285,10 +2286,30 @@ async function startServer() {
       const accountEmail = MASTER_ADMIN_EMAIL;
       const pendingSecret = generateTotpSecret();
       const existing = readAuthConfig();
-      const nextConfig = existing ? {
-        ...existing,
+      if (isTotpEnabled(existing)) {
+        const { currentCode } = req.body || {};
+        if (!currentCode || typeof currentCode !== "string" || !currentCode.trim()) {
+          res.status(403).json({
+            error: "Authenticator 2FA is already enabled. Provide your current 6-digit authenticator code or a backup code to rotate 2FA."
+          });
+          return;
+        }
+        const check = await verifyTotpOrBackupCode(existing, currentCode);
+        if (!check.valid) {
+          recordAuthFailure("totp-setup", clientIp, now);
+          res.status(401).json({
+            error: check.replayed ? "This 6-digit code was already used. Please wait for the next 6-digit code." : "Invalid current authenticator code or backup code."
+          });
+          return;
+        }
+        clearAuthFailures("totp-setup", clientIp);
+      }
+      const freshExisting = readAuthConfig();
+      const pendingSecret = generateTotpSecret();
+      const nextConfig = freshExisting ? {
+        ...freshExisting,
         totp: {
-          ...existing.totp || { enabled: false },
+          ...freshExisting.totp || { enabled: false },
           pendingSecret
         }
       } : {

@@ -78,6 +78,7 @@ interface RegisterTaskManagerOptions {
   activeSessions: Map<string, ServerSessionRecord>;
   firebaseApiKey?: string;
   adminEmail?: string;
+  isTotpEnforced?: () => boolean;
 }
 
 const VALID_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -260,7 +261,7 @@ function writeJsonAtomic(filePath: string, data: unknown): void {
 }
 
 export function registerTaskManagerRoutes(app: express.Application, options: RegisterTaskManagerOptions): void {
-  const { dataDir, activeSessions, firebaseApiKey, adminEmail } = options;
+  const { dataDir, activeSessions, firebaseApiKey, adminEmail, isTotpEnforced } = options;
   const authorizedAdminEmail = adminEmail ? adminEmail.toLowerCase().trim() : '';
 
   const tasksFile = path.resolve(dataDir, 'tasks.json');
@@ -296,11 +297,20 @@ export function registerTaskManagerRoutes(app: express.Application, options: Reg
       return;
     }
 
+    const totpRequired = typeof isTotpEnforced === 'function' ? isTotpEnforced() : false;
+
     // 1. Check Server Vault session store
     const serverSession = activeSessions.get(token);
     if (serverSession && serverSession.expiresAt > Date.now()) {
       const sessionEmail = serverSession.email.toLowerCase().trim();
       if (!authorizedAdminEmail || sessionEmail === authorizedAdminEmail) {
+        if (totpRequired && !serverSession.mfaVerified) {
+          res.status(403).json({
+            error: 'Two-factor authentication (TOTP) verification is required.',
+            code: 'MFA_REQUIRED',
+          });
+          return;
+        }
         req.authUser = {
           email: sessionEmail,
           uid: 'master-admin',
@@ -312,11 +322,19 @@ export function registerTaskManagerRoutes(app: express.Application, options: Reg
     }
 
     // 2. Check Firebase ID Token (JWT with 3 segments)
+    // Raw Firebase ID tokens are rejected with 403 whenever server-side TOTP 2FA is enabled
     if (firebaseApiKey && token.split('.').length === 3) {
       const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
       const cached = firebaseTokenCache.get(tokenHash);
       if (cached && cached.expiresAt > Date.now()) {
         if (!authorizedAdminEmail || cached.email === authorizedAdminEmail) {
+          if (totpRequired) {
+            res.status(403).json({
+              error: 'Two-factor authentication (TOTP) verification is required.',
+              code: 'MFA_REQUIRED',
+            });
+            return;
+          }
           req.authUser = { email: cached.email, uid: cached.uid, mode: 'firebase' };
           next();
           return;
@@ -345,6 +363,13 @@ export function registerTaskManagerRoutes(app: express.Application, options: Reg
                 uid,
                 expiresAt: Date.now() + 30 * 1000, // 30-second cache for faster revocation
               });
+              if (totpRequired) {
+                res.status(403).json({
+                  error: 'Two-factor authentication (TOTP) verification is required.',
+                  code: 'MFA_REQUIRED',
+                });
+                return;
+              }
               req.authUser = { email, uid, mode: 'firebase' };
               next();
               return;

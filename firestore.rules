@@ -49,11 +49,27 @@ service cloud.firestore {
       return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
     }
 
+    // Enforce second-factor authentication at the database layer so raw single-factor
+    // Firebase ID tokens cannot bypass 2FA for direct Firestore reads/writes.
+    // Supports either native Firebase Auth MFA (sign_in_second_factor) or a server-issued
+    // custom claim (mfa_verified == true) set via Firebase Admin SDK after TOTP verification.
+    function hasMfaClaim() {
+      return (
+        'firebase' in request.auth.token &&
+        'sign_in_second_factor' in request.auth.token.firebase &&
+        request.auth.token.firebase.sign_in_second_factor != null
+      ) || (
+        'mfa_verified' in request.auth.token &&
+        request.auth.token.mfa_verified == true
+      );
+    }
+
     function isAuthorizedAdmin() {
       return request.auth != null &&
         request.auth.token.email != null &&
         request.auth.token.email_verified == true &&
-        request.auth.token.email.lower() in ['yashpatidar967@gmail.com'];
+        request.auth.token.email.lower() in ['yashpatidar967@gmail.com'] &&
+        hasMfaClaim();
     }
 
     function isTaskEmailAuthorized(emailVal) {
