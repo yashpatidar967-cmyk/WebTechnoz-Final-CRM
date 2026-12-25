@@ -16,6 +16,63 @@ import {
 
 export type CRMDataMode = 'demo' | 'firebase';
 
+export interface RenewedServiceSummary {
+  serviceId: string;
+  serviceName: string;
+  previousRenewalDate?: string;
+  nextRenewalDate: string;
+}
+
+export type RecordedPaymentResult = Payment & {
+  renewedServices?: RenewedServiceSummary[];
+};
+
+export interface RenewClientServiceAtomicParams {
+  serviceId: string;
+  newRenewalDate?: string;
+  amount: number;
+  notes?: string;
+  todayStr?: string;
+}
+
+export interface RenewClientServiceAtomicResult {
+  nextRenewalDate: string;
+  renewalHistoryId: string;
+  invoice?: Invoice;
+  payment?: Payment;
+}
+
+export interface InvoiceStatusChangeResult {
+  newStatus: Invoice['status'];
+  addedRevenue: number;
+  revertedRevenue: number;
+  renewedServices: RenewedServiceSummary[];
+}
+
+export interface DeletePaymentRecalculateResult {
+  amountPaid: number;
+  balanceDue: number;
+  status: Invoice['status'];
+  removedAmount: number;
+}
+
+export interface BatchUpsertOperation {
+  collection: string;
+  id: string;
+  data: Record<string, any>;
+}
+
+export interface BatchUpsertFailure {
+  collection: string;
+  id: string;
+  error: string;
+}
+
+export interface BatchUpsertResult {
+  succeeded: Array<{ collection: string; id: string }>;
+  failed: BatchUpsertFailure[];
+}
+
 export interface ICRMRepository {
   readonly mode: CRMDataMode;
   isReady(): Promise<boolean>;
@@ -100,6 +157,31 @@ export interface ICRMRepository {
   deleteResource(id: string): Promise<void>;
   linkProspectResourcesToClient(prospectId: string, clientId: string, clientName?: string): Promise<void>;
   getResourceFileData?(id: string): Promise<string>;
+
+  // Atomic compound billing transactions & snapshot batch upserts
+  renewClientServiceAtomic?(
+    params: RenewClientServiceAtomicParams
+  ): Promise<RenewClientServiceAtomicResult>;
+  recordPaymentWithRenewal?(
+    payment: Omit<Payment, 'id' | 'createdAt'>,
+    options?: { targetServiceId?: string }
+  ): Promise<RecordedPaymentResult>;
+  advanceServicesForPaidInvoiceAtomic?(
+    invoiceId: string,
+    options?: { targetServiceId?: string; paidAmount?: number }
+  ): Promise<RenewedServiceSummary[]>;
+  changeInvoiceStatusAtomic?(
+    invoice: Invoice,
+    newStatus: Invoice['status']
+  ): Promise<InvoiceStatusChangeResult>;
+  deletePaymentAndRecalculateInvoiceAtomic?(
+    paymentId: string,
+    invoiceId: string
+  ): Promise<DeletePaymentRecalculateResult>;
+  upsertBatchDocuments?(
+    operations: BatchUpsertOperation[],
+    chunkSize?: number
+  ): Promise<BatchUpsertResult>;
 
   // Demo lifecycle
   resetDemoData?(): Promise<void>;

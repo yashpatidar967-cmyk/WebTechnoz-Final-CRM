@@ -8,12 +8,17 @@ const DATA_MODE_STORAGE_KEY = 'webtechnoz_crm_data_mode';
 // Singleton instances
 const demoAdapterInstance = new DemoDataAdapter();
 let firebaseAdapterInstance: FirebaseAdapter | null = null;
+let repositoryOverride: ICRMRepository | null = null;
 
 function getFirebaseAdapter(): FirebaseAdapter {
   if (!firebaseAdapterInstance) {
     firebaseAdapterInstance = new FirebaseAdapter();
   }
   return firebaseAdapterInstance;
+}
+
+export function setActiveRepositoryOverride(repo: ICRMRepository | null): void {
+  repositoryOverride = repo;
 }
 
 /**
