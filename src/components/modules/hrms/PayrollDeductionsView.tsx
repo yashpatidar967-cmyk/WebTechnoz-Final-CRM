@@ -20,6 +20,7 @@ import {
   formatMonthYearLong,
 } from '../../../modules/hrms/utils/employeeStatus';
 import { formatINR } from '../../../modules/hrms/utils/numberToWords';
+import { createPayslipHTML } from '../../../modules/hrms/utils/payslipHtml';
 import { PayslipModal } from './PayslipModal';
 import { MonthlyEmployeeStatusModal } from './MonthlyEmployeeStatusModal';
 import {
@@ -58,6 +59,8 @@ interface PayrollDeductionsViewProps {
   companySettings: CompanySettings;
   onRefresh: () => void;
 }
+
+export { createPayslipHTML };
 
 export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
   employees,
@@ -586,24 +589,30 @@ export const PayrollDeductionsView: React.FC<PayrollDeductionsViewProps> = ({
       tempContainer.style.zIndex = '-9999';
       document.body.appendChild(tempContainer);
 
-      for (let i = 0; i < activeSlips.length; i++) {
-        const slip = activeSlips[i];
-        const entry = slip.snapshot;
+      try {
+        for (let i = 0; i < activeSlips.length; i++) {
+          const slip = activeSlips[i];
+          const entry = slip.snapshot;
 
-        tempContainer.innerHTML = createPayslipHTML(entry, slip);
+          tempContainer.innerHTML = createPayslipHTML(entry, slip, companySettings);
 
-        const canvas = await toCanvas(tempContainer, {
-          backgroundColor: '#ffffff',
-          pixelRatio: 3,
-          skipFonts: true,
-          cacheBust: true,
-        });
+          const canvas = await toCanvas(tempContainer, {
+            backgroundColor: '#ffffff',
+            pixelRatio: 3,
+            skipFonts: true,
+            cacheBust: true,
+          });
 
-        const imgData = canvas.toDataURL('image/png', 1.0);
-        const printHeight = (canvas.height * printWidth) / canvas.width;
+          const imgData = canvas.toDataURL('image/png', 1.0);
+          const printHeight = (canvas.height * printWidth) / canvas.width;
 
-        if (i > 0) doc.addPage();
-        doc.addImage(imgData, 'PNG', marginX, marginTop, printWidth, printHeight, undefined, 'FAST');
+          if (i > 0) doc.addPage();
+          doc.addImage(imgData, 'PNG', marginX, marginTop, printWidth, printHeight, undefined, 'FAST');
+        }
+      } finally {
+        if (tempContainer.parentNode) {
+          tempContainer.parentNode.removeChild(tempContainer);
+        }
       }
 
       doc.save(`SalarySlips_Batch_${selectedMonthYear}.pdf`);

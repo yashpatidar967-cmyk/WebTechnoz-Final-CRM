@@ -3,6 +3,7 @@ import { toJpeg } from 'html-to-image';
 import html2canvas from 'html2canvas';
 import { Invoice, CompanySettings, Client, Payment } from '../types';
 import { formatDate } from './formatters';
+import { escapeHtml } from './htmlEscape';
 import { getActiveRepository } from '../services/repository';
 import { auth } from '../firebase';
 import { getInMemoryServerToken } from '../context/AuthContext';
@@ -250,16 +251,6 @@ async function getInterFontEmbedCSS(): Promise<string> {
     cachedInterFontEmbedCSS = result;
   }
   return result;
-}
-
-function escapeHtml(text: string | number | undefined | null): string {
-  if (text === undefined || text === null) return '';
-  return String(text)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 function formatINRDecimal(amount: number | undefined | null): string {
