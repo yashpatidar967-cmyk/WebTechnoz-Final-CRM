@@ -22,6 +22,7 @@ import {
   Download,
   ShieldOff,
 } from 'lucide-react';
+import { signInWithCustomToken } from 'firebase/auth';
 import { doc, setDoc } from 'firebase/firestore';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
@@ -328,6 +329,9 @@ export const SecurityLoginSettings: React.FC = () => {
             if (res.ok && data.success) {
               if (data.token) {
                 setInMemoryServerToken(data.token);
+              }
+              if (data.firebaseCustomToken && !auth.currentUser) {
+                await signInWithCustomToken(auth, data.firebaseCustomToken).catch(() => {});
               }
               updatedVia = updatedVia ? `${updatedVia} & Server Vault` : 'Server Auth Vault (scrypt)';
             } else if (!updatedVia) {

@@ -7,6 +7,15 @@ import dotenv from 'dotenv';
 
 import crypto from 'crypto';
 import QRCode from 'qrcode';
+import {
+  initializeApp as initializeAdminApp,
+  getApps as getAdminApps,
+  cert,
+  applicationDefault,
+  type App as FirebaseAdminApp,
+} from 'firebase-admin/app';
+import { getAuth as getAdminAuth } from 'firebase-admin/auth';
+import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { registerTaskManagerRoutes } from './serverTaskManager';
 import {
   BASE_CHAT_SYSTEM_INSTRUCTION,
@@ -39,6 +48,169 @@ const SIGNATURE_ASSET_PATH = path.resolve(__dirname, 'server-assets', 'authorize
 
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+
+// =========================================================================
+// FIREBASE ADMIN SDK (Server-Side Custom Token Minting & Security Audit)
+// Credentials are loaded ONLY from server environment variables / ADC.
+// =========================================================================
+let firebaseProjectId = process.env.FIREBASE_PROJECT_ID || 'midyear-yew-dxjsq';
+let firestoreDatabaseId = 'ai-studio-51bb41cb-9655-452f-85bd-4364ad008fc0';
+try {
+  const fbConfigPath = path.resolve(__dirname, 'firebase-applet-config.json');
+  if (fs.existsSync(fbConfigPath)) {
+    const parsedFb = JSON.parse(fs.readFileSync(fbConfigPath, 'utf-8'));
+    if (!process.env.FIREBASE_PROJECT_ID && parsedFb?.projectId) {
+      firebaseProjectId = parsedFb.projectId;
+    }
+    if (parsedFb?.firestoreDatabaseId) {
+      firestoreDatabaseId = parsedFb.firestoreDatabaseId;
+    }
+  }
+} catch {
+  // Keep permanent defaults
+}
+
+let firebaseAdminApp: FirebaseAdminApp | null = null;
+let firebaseAdminInitAttempted = false;
+
+function getFirebaseAdminApp(): FirebaseAdminApp | null {
+  if (firebaseAdminApp) return firebaseAdminApp;
+  if (firebaseAdminInitAttempted) return null;
+  firebaseAdminInitAttempted = true;
+
+  try {
+    const existingApps = getAdminApps();
+    if (existingApps.length > 0) {
+      firebaseAdminApp = existingApps[0];
+      return firebaseAdminApp;
+    }
+
+    const serviceAccountJsonEnv = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+    if (serviceAccountJsonEnv) {
+      const rawJson = serviceAccountJsonEnv.startsWith('{')
+        ? serviceAccountJsonEnv
+        : Buffer.from(serviceAccountJsonEnv, 'base64').toString('utf-8');
+      const serviceAccount = JSON.parse(rawJson);
+      firebaseAdminApp = initializeAdminApp({
+        credential: cert(serviceAccount),
+        projectId: serviceAccount.project_id || firebaseProjectId,
+      });
+      return firebaseAdminApp;
+    }
+
+    const clientEmail = process.env.FIREBASE_CLIENT_EMAIL?.trim();
+    const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
+    if (clientEmail && privateKey) {
+      firebaseAdminApp = initializeAdminApp({
+        credential: cert({
+          projectId: firebaseProjectId,
+          clientEmail,
+          privateKey,
+        }),
+        projectId: firebaseProjectId,
+      });
+      return firebaseAdminApp;
+    }
+
+    if (
+      process.env.GOOGLE_APPLICATION_CREDENTIALS ||
+      process.env.K_SERVICE ||
+      process.env.GOOGLE_CLOUD_PROJECT
+    ) {
+      firebaseAdminApp = initializeAdminApp({
+        credential: applicationDefault(),
+        projectId: firebaseProjectId,
+      });
+      return firebaseAdminApp;
+    }
+
+    console.warn(
+      '[Firebase Admin] No server credentials configured (set FIREBASE_SERVICE_ACCOUNT_JSON, FIREBASE_CLIENT_EMAIL/FIREBASE_PRIVATE_KEY, or GOOGLE_APPLICATION_CREDENTIALS). Custom token minting is unavailable.'
+    );
+  } catch (err) {
+    console.error('[Firebase Admin] Failed to initialize Firebase Admin SDK:', err);
+  }
+  return null;
+}
+
+async function mintAdminFirebaseCustomToken(email: string): Promise<string | null> {
+  const cleanEmail = (email || '').toLowerCase().trim();
+  if (cleanEmail !== MASTER_ADMIN_EMAIL) {
+    return null;
+  }
+  const adminApp = getFirebaseAdminApp();
+  if (!adminApp) {
+    return null;
+  }
+  try {
+    return await getAdminAuth(adminApp).createCustomToken(MASTER_ADMIN_UID, {
+      admin: true,
+      email: MASTER_ADMIN_EMAIL,
+      email_verified: true,
+    });
+  } catch (err) {
+    console.error('[Firebase Admin] Failed to mint Firebase Custom Token:', err);
+    return null;
+  }
+}
+
+function recordServerSecurityAudit(
+  eventType: string,
+  email: string,
+  status: 'success' | 'warning' | 'failure',
+  details: string,
+  req?: express.Request
+): void {
+  const id = `sec_srv_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+  const timestamp = new Date().toISOString();
+  const ip = req?.ip || req?.socket?.remoteAddress || 'unknown';
+  const userAgent = (req?.headers?.['user-agent'] as string) || 'Unknown Client';
+  const auditRecord = {
+    id,
+    eventType,
+    email: email || 'unknown',
+    timestamp,
+    status,
+    details,
+    ip,
+    userAgent,
+  };
+
+  console.warn(`[Server Security Audit] ${eventType} (${status}) email=${auditRecord.email} ip=${ip} details=${details}`);
+
+  try {
+    fs.appendFileSync(AUDIT_LOG_FILE, JSON.stringify(auditRecord) + '\n', 'utf-8');
+  } catch {
+    // Non-blocking file log fallback
+  }
+
+  // Persist to Cloud Firestore securityAuditLogs via Admin SDK (named database only, non-blocking)
+  if (process.env.FIREBASE_ADMIN_SKIP_FIRESTORE_AUDIT !== 'true') {
+    const adminApp = getFirebaseAdminApp();
+    if (adminApp) {
+      try {
+        const adminDb = getAdminFirestore(adminApp, firestoreDatabaseId);
+        void adminDb
+          .collection('securityAuditLogs')
+          .doc(id)
+          .set({
+            id: auditRecord.id,
+            eventType: auditRecord.eventType,
+            email: auditRecord.email,
+            timestamp: auditRecord.timestamp,
+            status: auditRecord.status,
+            details: `${auditRecord.details} (IP: ${ip})`,
+            userAgent: auditRecord.userAgent,
+          })
+          .catch(() => {
+            // Never block auth responses on Firestore audit writes
+          });
+      } catch {
+        // Non-blocking
+      }
+    }
+  }
 }
 
 interface TotpConfig {
@@ -1062,8 +1234,8 @@ export function createApp(options: CreateAppOptions = {}) {
     }
   });
 
-  // Verify active session
-  app.get(['/api/auth/session', '/api/auth/session/'], (req, res) => {
+  // Verify active session and mint a fresh Firebase Custom Token for client re-authentication
+  app.get(['/api/auth/session', '/api/auth/session/'], async (req, res) => {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       res.status(401).json({ authenticated: false });
@@ -1078,9 +1250,13 @@ export function createApp(options: CreateAppOptions = {}) {
       return;
     }
 
+    const firebaseCustomToken = await mintAdminFirebaseCustomToken(session.email);
+
     res.json({
       authenticated: true,
+      firebaseCustomToken,
       user: {
+        uid: MASTER_ADMIN_UID,
         email: session.email,
         displayName: 'Master Administrator',
         role: 'admin',

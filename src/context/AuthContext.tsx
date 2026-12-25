@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import {
   User,
   onAuthStateChanged,
+  signInWithCustomToken,
   signInWithEmailAndPassword,
   signOut,
   setPersistence,
@@ -50,7 +51,7 @@ export interface AdminUser {
   role: 'admin';
 }
 
-export type AuthMode = 'server' | 'firebase' | 'demo';
+export type AuthMode = 'server' | 'firebase';
 
 export interface PendingMfaChallenge {
   challengeToken?: string;
@@ -77,7 +78,6 @@ interface AuthContextType {
   connectionStatusText: string;
   loginEmail: (email: string, password: string) => Promise<{ requiresTotp: boolean }>;
   loginGoogle: () => Promise<{ requiresTotp: boolean }>;
-  loginDemo: () => Promise<void>;
   verifyTotpLogin: (code: string) => Promise<{ usedBackupCode?: boolean; remainingBackupCodes?: number }>;
   cancelPendingMfa: () => void;
   refreshTotpStatus: () => Promise<boolean>;
@@ -89,7 +89,7 @@ const AuthContext = createContext<AuthContextType>({
   currentUser: null,
   loading: true,
   isAdmin: false,
-  authMode: 'demo',
+  authMode: 'server',
   isFirebaseAuthed: false,
   isMfaVerified: false,
   totpEnabled: false,
@@ -103,7 +103,6 @@ const AuthContext = createContext<AuthContextType>({
   connectionStatusText: 'Connecting...',
   loginEmail: async () => ({ requiresTotp: false }),
   loginGoogle: async () => ({ requiresTotp: false }),
-  loginDemo: async () => {},
   verifyTotpLogin: async () => ({}),
   cancelPendingMfa: () => {},
   refreshTotpStatus: async () => false,
@@ -116,6 +115,18 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 const MFA_SESSION_KEY = 'wt_mfa_verified_uid';
+
+async function syncFirebaseCustomToken(customToken?: string | null): Promise<User | null> {
+  if (!customToken) {
+    return auth.currentUser;
+  }
+  await setPersistence(auth, browserLocalPersistence).catch(() => {});
+  const credential = await signInWithCustomToken(auth, customToken);
+  if (typeof window !== 'undefined' && credential.user?.uid) {
+    sessionStorage.setItem(MFA_SESSION_KEY, credential.user.uid);
+  }
+  return credential.user;
+}
 
 async function fetchServerTotpEnabled(): Promise<boolean> {
   try {
@@ -133,7 +144,7 @@ async function fetchServerTotpEnabled(): Promise<boolean> {
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<User | AdminUser | null>(null);
   const [loading, setLoading] = useState(true);
-  const [authMode, setAuthMode] = useState<AuthMode>('demo');
+  const [authMode, setAuthMode] = useState<AuthMode>('server');
   const [isMfaVerified, setIsMfaVerified] = useState(false);
   const [totpEnabled, setTotpEnabled] = useState(false);
   const [pendingMfa, setPendingMfa] = useState<PendingMfaChallenge | null>(null);
@@ -177,6 +188,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Multi-tier Authentication Initialization
   useEffect(() => {
     let isMounted = true;
+    let unsubscribeAuth: (() => void) | undefined;
 
     async function initAuth() {
       // Purge any legacy client-side tokens or demo session markers from browser storage
@@ -225,7 +237,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 2. Check Firebase Auth (Primary verified identity provider)
       try {
         setPersistence(auth, browserLocalPersistence).catch(() => {});
-        onAuthStateChanged(auth, async (fbUser) => {
+        unsubscribeAuth = onAuthStateChanged(auth, async (fbUser) => {
           if (!isMounted) return;
           if (fbUser) {
             if (!fbUser.emailVerified || !isAuthorizedAdminEmail(fbUser.email)) {
@@ -278,6 +290,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     initAuth();
     return () => {
       isMounted = false;
+      unsubscribeAuth?.();
     };
   }, [checkConnection]);
 
@@ -348,9 +361,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setInMemoryServerToken(result.token);
           localStorage.setItem('wt_last_admin_email', cleanEmail);
           setCurrentUser({
-            uid: 'master-admin',
+            uid: fbUser?.uid || result.user?.uid || 'master-admin',
             email: cleanEmail,
-            displayName: 'Administrator',
+            displayName: result.user?.displayName || 'Administrator',
             role: 'admin',
           });
           setAuthMode('server');
@@ -543,9 +556,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.setItem('wt_last_admin_email', pendingMfa.email);
 
       setCurrentUser({
-        uid: 'master-admin',
+        uid: fbUser?.uid || data.user?.uid || 'master-admin',
         email: pendingMfa.email,
-        displayName: 'Administrator',
+        displayName: data.user?.displayName || 'Administrator',
         role: 'admin',
       });
       setAuthMode('server');
@@ -647,7 +660,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLoading(true);
       const token = inMemoryServerToken;
       if (token) {
-        fetch('/api/auth/logout', {
+        await fetch('/api/auth/logout', {
           method: 'POST',
           headers: { Authorization: `Bearer ${token}` },
         }).catch(() => {});
@@ -689,7 +702,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         connectionStatusText,
         loginEmail,
         loginGoogle,
-        loginDemo,
         verifyTotpLogin,
         cancelPendingMfa,
         refreshTotpStatus,
