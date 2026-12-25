@@ -231,20 +231,80 @@ interface AdminAuthConfig {
   totp?: TotpConfig;
 }
 
-function readAuthConfig(): AdminAuthConfig | null {
-  try {
-    if (fs.existsSync(AUTH_FILE)) {
-      const raw = fs.readFileSync(AUTH_FILE, 'utf-8');
-      return JSON.parse(raw);
-    }
-  } catch (err) {
-    console.warn('Error reading admin-auth.json:', err);
-  }
-  return null;
+interface AdminAuthIdentity {
+  email: string;
+  mode: 'server' | 'firebase';
+  uid: string;
 }
 
-function writeAuthConfig(config: AdminAuthConfig): void {
-  fs.writeFileSync(AUTH_FILE, JSON.stringify(config, null, 2), 'utf-8');
+interface AdminAuthedRequest extends express.Request {
+  adminAuth?: AdminAuthIdentity;
+}
+
+export type FirebaseIdTokenVerifier = (
+  token: string
+) => Promise<{ email: string; uid: string; emailVerified?: boolean } | null>;
+
+export interface CreateServerAppOptions {
+  dataDir?: string;
+  firebaseWebApiKey?: string;
+  adminSetupToken?: string;
+  verifyFirebaseIdToken?: FirebaseIdTokenVerifier;
+}
+
+function createAuthConfigStore(dataDir: string) {
+  const authFile = path.resolve(dataDir, 'admin-auth.json');
+
+  if (!fs.existsSync(dataDir)) {
+    fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  }
+
+  function readAuthConfig(): AdminAuthConfig | null {
+    let raw: string;
+    try {
+      raw = fs.readFileSync(authFile, 'utf-8');
+    } catch (err: any) {
+      if (err && err.code === 'ENOENT') {
+        return null;
+      }
+      console.error(`CRITICAL: Failed to read ${authFile}; failing closed without overwriting:`, err);
+      throw new AuthConfigCorruptedError('Authentication configuration file is unreadable.', err);
+    }
+
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Parsed admin-auth.json is not a valid JSON object.');
+      }
+      return parsed as AdminAuthConfig;
+    } catch (err) {
+      console.error(`CRITICAL: Corrupted JSON in ${authFile}; failing closed without overwriting:`, err);
+      throw new AuthConfigCorruptedError('Authentication configuration file is corrupted.', err);
+    }
+  }
+
+  function writeAuthConfig(config: AdminAuthConfig): void {
+    if (!fs.existsSync(dataDir)) {
+      fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    }
+    const tempPath = `${authFile}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+    try {
+      fs.writeFileSync(tempPath, JSON.stringify(config, null, 2), { encoding: 'utf-8', mode: 0o600 });
+      fs.chmodSync(tempPath, 0o600);
+      fs.renameSync(tempPath, authFile);
+    } catch (err) {
+      try {
+        if (fs.existsSync(tempPath)) {
+          fs.unlinkSync(tempPath);
+        }
+      } catch {
+        // best-effort temp file cleanup
+      }
+      throw err;
+    }
+  }
+
+  return { authFile, readAuthConfig, writeAuthConfig };
 }
 
 function scryptAsync(password: string | Buffer, salt: string | Buffer, keylen: number): Promise<Buffer> {
@@ -259,6 +319,12 @@ function scryptAsync(password: string | Buffer, salt: string | Buffer, keylen: n
 async function hashPassword(password: string, salt: string): Promise<string> {
   const derived = await scryptAsync(password, salt, 64);
   return derived.toString('hex');
+}
+
+function constantTimeEquals(a: string, b: string): boolean {
+  const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
+  const hashB = crypto.createHash('sha256').update(b, 'utf8').digest();
+  return crypto.timingSafeEqual(hashA, hashB);
 }
 
 // =========================================================================
@@ -689,13 +755,120 @@ export function createApp(options: CreateAppOptions = {}) {
     ? parseInt(process.argv[portArgIndex + 1], 10)
     : null;
 
-  const hostArgIndex = process.argv.indexOf('--host');
-  const HOST = hostArgIndex !== -1 && process.argv[hostArgIndex + 1]
-    ? process.argv[hostArgIndex + 1]
-    : (process.env.HOST || '0.0.0.0');
+      try {
+        const lookupRes = await fetch(
+          `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseWebApiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ idToken: token }),
+          }
+        );
 
-  // Support CLI arguments (--port 3000), falling back to process.env.PORT (excluding container 8080 port) or 3000
-  const PORT = portFromArg || (process.env.PORT && process.env.PORT !== '8080' ? parseInt(process.env.PORT, 10) : 3000);
+        if (lookupRes.ok) {
+          const data = (await lookupRes.json()) as any;
+          const fbUser = data?.users?.[0];
+          if (fbUser?.email && fbUser?.localId && fbUser?.emailVerified !== false) {
+            const email = String(fbUser.email).toLowerCase().trim();
+            const uid = String(fbUser.localId);
+            firebaseAdminTokenCache.set(tokenHash, {
+              email,
+              uid,
+              expiresAt: Date.now() + 2 * 60 * 1000, // 2-minute cache
+            });
+            return { email, uid, emailVerified: true };
+          }
+        }
+      } catch (err) {
+        console.warn('[AdminAuth] Firebase ID token verification note:', err);
+      }
+
+      return null;
+    });
+
+  async function resolveAdminSession(
+    req: express.Request
+  ): Promise<{ identity: AdminAuthIdentity | null; forbidden?: boolean }> {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return { identity: null };
+    }
+
+    const token = authHeader.slice(7).trim();
+    if (!token || token.length > 4096) {
+      return { identity: null };
+    }
+
+    // 1. Check Server Vault session store
+    const serverSession = activeSessions.get(token);
+    if (serverSession) {
+      if (serverSession.expiresAt <= Date.now()) {
+        activeSessions.delete(token);
+      } else {
+        const email = serverSession.email.toLowerCase().trim();
+        if (email !== MASTER_ADMIN_EMAIL) {
+          return { identity: null, forbidden: true };
+        }
+        return {
+          identity: {
+            email,
+            uid: 'master-admin',
+            mode: 'server',
+          },
+        };
+      }
+    }
+
+    // 2. Check Firebase ID Token for MASTER_ADMIN_EMAIL
+    const fbUser = await verifyFirebaseToken(token);
+    if (fbUser && fbUser.email && fbUser.uid && fbUser.emailVerified !== false) {
+      const email = fbUser.email.toLowerCase().trim();
+      if (email !== MASTER_ADMIN_EMAIL) {
+        return { identity: null, forbidden: true };
+      }
+      return {
+        identity: {
+          email,
+          uid: fbUser.uid,
+          mode: 'firebase',
+        },
+      };
+    }
+
+    return { identity: null };
+  }
+
+  async function requireAdminSession(
+    req: AdminAuthedRequest,
+    res: express.Response,
+    next: express.NextFunction
+  ): Promise<void> {
+    try {
+      const { identity, forbidden } = await resolveAdminSession(req);
+      if (forbidden) {
+        res.status(403).json({ error: `Administrator access is restricted to ${MASTER_ADMIN_EMAIL}.` });
+        return;
+      }
+      if (!identity) {
+        res.status(401).json({ error: 'Administrator authentication required. Please sign in again.' });
+        return;
+      }
+      req.adminAuth = identity;
+      next();
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  function handleAuthConfigError(res: express.Response, err: unknown): boolean {
+    if (err instanceof AuthConfigCorruptedError) {
+      res.status(503).json({
+        error: 'Authentication configuration is corrupted or unreadable. Manual recovery is required.',
+      });
+      return true;
+    }
+    return false;
+  }
 
   // HTTP security headers (compatible with Firebase, Google APIs, Fonts, and AI Studio preview iframe)
   app.use((req, res, next) => {
@@ -741,7 +914,7 @@ export function createApp(options: CreateAppOptions = {}) {
       return;
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, X-Admin-Setup-Token');
     if (req.method === 'OPTIONS') {
       res.sendStatus(204);
       return;
@@ -755,6 +928,17 @@ export function createApp(options: CreateAppOptions = {}) {
 
   // Minimal public healthcheck endpoint (no internal config disclosure)
   app.get(['/api/health', '/api/health/'], (_req, res) => {
+    let authConfigured = false;
+    let authConfigError = false;
+    try {
+      authConfigured = !!readAuthConfig()?.isConfigured;
+    } catch (err) {
+      if (err instanceof AuthConfigCorruptedError) {
+        authConfigError = true;
+      } else {
+        throw err;
+      }
+    }
     res.json({
       status: 'ok',
       timestamp: new Date().toISOString(),
@@ -1115,6 +1299,7 @@ export function createApp(options: CreateAppOptions = {}) {
         accountEmail,
       });
     } catch (err: any) {
+      if (handleAuthConfigError(res, err)) return;
       console.error('TOTP setup generation failed:', err);
       res.status(500).json({ error: 'Failed to generate Authenticator QR code.' });
     }
