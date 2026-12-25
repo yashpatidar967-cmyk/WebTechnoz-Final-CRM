@@ -938,7 +938,7 @@ export function createApp(options: CreateAppOptions = {}) {
   // Strict CORS allowlist (never wildcard * on API endpoints)
   app.use((req, res, next) => {
     const origin = req.headers.origin;
-    if (origin && isOriginAllowed(origin, req)) {
+    if (origin && isOriginAllowed(origin, req, ALLOWED_ORIGINS_LIST)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
     } else if (origin && req.path.startsWith('/api')) {
