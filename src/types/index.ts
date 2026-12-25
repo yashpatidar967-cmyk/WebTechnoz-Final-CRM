@@ -25,6 +25,8 @@ export type BillingFrequency = 'one-time' | 'monthly' | 'quarterly' | 'half-year
 
 export type ServiceStatus = 'active' | 'paused' | 'cancelled' | 'completed' | 'renewed';
 
+export type OverdueRenewalLikelihood = 'likely' | 'least_likely';
+
 export interface ServiceCategory {
   id: string;
   name: string;
@@ -52,6 +54,7 @@ export interface ClientService {
   status: ServiceStatus;
   reminderDays?: string; // e.g. "30,15,7,3,1,0"
   dismissedRenewalDate?: string; // YYYY-MM-DD of renewal cycle for which reminder was dismissed
+  overdueLikelihood?: OverdueRenewalLikelihood | ''; // Bifurcates overdue renewals: 'likely' (follow up) vs 'least_likely' (unlikely to renew)
   googleCalendarEventId?: string; // Synced Google Calendar event ID
   googleCalendarSyncedRenewalDate?: string; // YYYY-MM-DD of renewal date currently synced to Google Calendar
   googleCalendarLastSyncedAt?: string; // ISO timestamp of last Google Calendar sync
@@ -177,6 +180,14 @@ export interface CompanySettings {
   googleCalendarAutoSync?: boolean; // Default true: automatically detect & prompt sync on renewal changes
   googleCalendarLinkedEmail?: string; // Non-sensitive linked Google account email (never stores tokens)
   googleCalendarLinkedAt?: string; // ISO timestamp when user linked Google Calendar
+  dailyBackupEnabled?: boolean; // Default true: take one automatic Firestore (+ Drive when connected) snapshot per day
+  dailyBackupRetentionDays?: number; // Default 30 days
+  dailyBackupIncludeBlobs?: boolean; // Default true: include crmResources & taskAttachmentBlobs
+  googleDriveBackupFolderId?: string; // Non-sensitive Drive folder ID
+  googleDriveBackupEmail?: string; // Non-sensitive linked Google account email (never stores tokens)
+  googleDriveBackupLinkedAt?: string; // ISO timestamp when Drive backup was linked
+  lastAutoBackupDateKey?: string; // YYYY-MM-DD (Asia/Kolkata) of most recent daily auto-backup
+  lastAutoBackupAt?: string; // ISO timestamp of most recent daily auto-backup
   customInstructions?: string;
   updatedAt: string;
 }
@@ -206,6 +217,7 @@ export interface ReminderItem {
   status: ReminderStatus;
   snoozedUntil?: string;
   frequency: BillingFrequency;
+  overdueLikelihood?: OverdueRenewalLikelihood;
 }
 
 export type ExpenseType = 'project' | 'other' | 'salary';
