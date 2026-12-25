@@ -263,8 +263,8 @@ describe('CORS middleware integration tests against server.js', () => {
     }
   });
 
-  it('blocks untrusted Origin, X-Forwarded-Host spoof, and HTTP-on-HTTPS scheme mismatch with 403 and no ACAO', async () => {
-    const srv = await startBuiltServer();
+  it('blocks untrusted Origin, X-Forwarded-Host spoof, and HTTP-on-HTTPS scheme mismatch with 403 and no ACAO behind a trusted proxy', async () => {
+    const srv = await startBuiltServer({ TRUST_PROXY: '1' });
     serversToStop.push(srv.stop);
 
     // 1. Control: untrusted Origin alone -> 403, no ACAO
@@ -324,6 +324,28 @@ describe('CORS middleware integration tests against server.js', () => {
     });
     assert.equal(sameOriginHttps.statusCode, 200);
     assert.equal(sameOriginHttps.headers['access-control-allow-origin'], `https://127.0.0.1:${srv.port}`);
+  });
+
+  it('ignores spoofed X-Forwarded-Proto and blocks untrusted origins when TRUST_PROXY is disabled by default', async () => {
+    const srv = await startBuiltServer();
+    serversToStop.push(srv.stop);
+
+    const spoofedProtoHttps = await httpRequest(srv.port, {
+      headers: {
+        'X-Forwarded-Proto': 'https',
+        Origin: `https://127.0.0.1:${srv.port}`,
+      },
+    });
+    assert.equal(spoofedProtoHttps.statusCode, 403);
+    assert.equal(spoofedProtoHttps.headers['access-control-allow-origin'], undefined);
+
+    const sameOriginHttp = await httpRequest(srv.port, {
+      headers: {
+        Origin: `http://127.0.0.1:${srv.port}`,
+      },
+    });
+    assert.equal(sameOriginHttp.statusCode, 200);
+    assert.equal(sameOriginHttp.headers['access-control-allow-origin'], `http://127.0.0.1:${srv.port}`);
   });
 
   it('allows explicitly configured ALLOWED_ORIGINS and PUBLIC_ORIGIN', async () => {
