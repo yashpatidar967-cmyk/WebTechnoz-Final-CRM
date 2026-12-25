@@ -200,6 +200,7 @@ export class FirebaseAdapter implements ICRMRepository {
       await updateDoc(ref, {
         nextRenewalDate: newRenewalDate,
         dismissedRenewalDate: '',
+        overdueLikelihood: '',
         status: 'active',
         updatedAt: new Date().toISOString(),
       });

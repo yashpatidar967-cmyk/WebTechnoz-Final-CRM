@@ -23,8 +23,8 @@ import {
   TaskStatus,
 } from '../types';
 import { getDaysDiffFromToday, getTodayKolkataDate, validateHttpUrl } from '../utils/taskDates';
+import { getInMemoryServerToken } from '../../../context/AuthContext';
 
-const TOKEN_KEY = 'wt_auth_session_token';
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
 const FIRESTORE_BLOB_BACKUP_MAX = 650 * 1024; // 650 KB
 
@@ -104,10 +104,7 @@ async function getBearerToken(): Promise<string | null> {
       // fall through
     }
   }
-  if (typeof window !== 'undefined') {
-    return localStorage.getItem(TOKEN_KEY);
-  }
-  return null;
+  return getInMemoryServerToken();
 }
 
 async function authedApiFetch<T = any>(path: string, init: RequestInit = {}): Promise<T> {
@@ -282,6 +279,9 @@ export function subscribeToTasks(
   onError: (message: string) => void
 ): Unsubscribe {
   if (identity.useFirestore) {
+    // Task reminders are disabled — reminders are strictly for due services only
+    onReminders([]);
+
     // Hydrate instantly from local cache while Cloud Firestore connects
     const cached = readTaskCache(identity.email);
     if (cached.length > 0) {
@@ -293,32 +293,8 @@ export function subscribeToTasks(
       where('createdBy', '==', identity.email)
     );
 
-    const remindersQuery = query(
-      collection(db, 'taskReminders'),
-      where('createdBy', '==', identity.email)
-    );
-
     let latestTasks: TaskItem[] = cached;
-    let latestAllReminders: TaskReminder[] = [];
-    let tasksLoaded = false;
-    let remindersLoaded = false;
     let serverMigrationChecked = false;
-
-    const reconcileFirestoreReminders = async () => {
-      if (!tasksLoaded || !remindersLoaded) return;
-      const { toUpsert, toDeleteIds } = computeDeterministicReminders(latestTasks, latestAllReminders);
-
-      for (const rem of toUpsert) {
-        setDoc(doc(db, 'taskReminders', rem.id), rem).catch((err) => {
-          console.warn('[TaskManager] Reminder upsert note:', err);
-        });
-      }
-      for (const delId of toDeleteIds) {
-        deleteDoc(doc(db, 'taskReminders', delId)).catch((err) => {
-          console.warn('[TaskManager] Reminder cleanup note:', err);
-        });
-      }
-    };
 
     // One-time migration: if any legacy server-stored tasks exist in .data/tasks.json, copy them to Firestore
     const migrateLegacyServerTasks = async (firestoreTasks: TaskItem[]) => {
@@ -364,10 +340,8 @@ export function subscribeToTasks(
       tasksQuery,
       (snapshot) => {
         latestTasks = snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as TaskItem));
-        tasksLoaded = true;
         writeTaskCache(identity.email, latestTasks);
         onTasks(latestTasks);
-        void reconcileFirestoreReminders();
         void migrateLegacyServerTasks(latestTasks);
       },
       (err) => {
@@ -380,37 +354,20 @@ export function subscribeToTasks(
       }
     );
 
-    const unsubReminders = onSnapshot(
-      remindersQuery,
-      (snapshot) => {
-        latestAllReminders = snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as TaskReminder));
-        remindersLoaded = true;
-        onReminders(latestAllReminders.filter((r) => !r.isDismissed));
-        void reconcileFirestoreReminders();
-      },
-      (err) => {
-        try {
-          handleFirestoreError(err, OperationType.LIST, 'taskReminders');
-        } catch {
-          // Non-fatal; local reminders still render
-        }
-      }
-    );
-
     return () => {
       unsubTasks();
-      unsubReminders();
     };
   }
 
   // Server Vault authenticated mode
   let stopped = false;
+  onReminders([]);
   const fetchFromServer = async () => {
     try {
       const data = await authedApiFetch<{ tasks: TaskItem[]; reminders: TaskReminder[] }>('/api/tasks');
       if (!stopped) {
         onTasks(Array.isArray(data.tasks) ? data.tasks : []);
-        onReminders(Array.isArray(data.reminders) ? data.reminders : []);
+        onReminders([]);
       }
     } catch (err: any) {
       if (!stopped) {
@@ -436,7 +393,7 @@ export async function fetchTasksOnce(identity: TaskAuthIdentity): Promise<{ task
     const data = await authedApiFetch<{ tasks: TaskItem[]; reminders: TaskReminder[] }>('/api/tasks');
     return {
       tasks: Array.isArray(data.tasks) ? data.tasks : [],
-      reminders: Array.isArray(data.reminders) ? data.reminders : [],
+      reminders: [],
     };
   }
   return { tasks: [], reminders: [] };
