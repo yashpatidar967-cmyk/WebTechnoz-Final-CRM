@@ -115,7 +115,24 @@ const AuthContext = createContext<AuthContextType>({
   }),
 });
 
-const MFA_SESSION_KEY = 'wt_mfa_verified_uid';
+const LEGACY_MFA_SESSION_KEY = 'wt_mfa_verified_uid';
+
+async function verifyInMemoryServerMfaSession(): Promise<boolean> {
+  if (!inMemoryServerToken) return false;
+  try {
+    const res = await fetch('/api/auth/session', {
+      headers: { Authorization: `Bearer ${inMemoryServerToken}` },
+    });
+    if (!res.ok) {
+      inMemoryServerToken = null;
+      return false;
+    }
+    const data = await res.json();
+    return !!(data.authenticated && data.mfaVerified && data.user && isAuthorizedAdminEmail(data.user.email));
+  } catch {
+    return false;
+  }
+}
 
 async function fetchServerTotpEnabled(): Promise<boolean> {
   try {
@@ -184,6 +201,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         try {
           localStorage.removeItem('wt_auth_session_token');
           localStorage.removeItem('wt_demo_authenticated');
+          sessionStorage.removeItem(LEGACY_MFA_SESSION_KEY);
         } catch {
           // ignore storage errors
         }
@@ -245,11 +263,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (!isMounted) return;
             setTotpEnabled(latestTotpActive);
 
-            const mfaVerifiedUid =
-              typeof window !== 'undefined' ? sessionStorage.getItem(MFA_SESSION_KEY) : null;
+            const hasServerMfaSession = latestTotpActive
+              ? await verifyInMemoryServerMfaSession()
+              : true;
+            if (!isMounted) return;
 
-            if (latestTotpActive && mfaVerifiedUid !== fbUser.uid) {
-              // Require Authenticator App 6-digit code before unlocking dashboard
+            if (latestTotpActive && !hasServerMfaSession) {
+              // Require Authenticator App 6-digit code to obtain an MFA-verified server session token
               setCurrentUser(null);
               setIsMfaVerified(false);
               setPendingMfa({
@@ -584,7 +604,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       body: JSON.stringify({ code: cleanCode }),
     });
     const data = await resp.json().catch(() => ({}));
-    if (!resp.ok || !data.verified) {
+    if (!resp.ok || !data.verified || !data.token) {
       await recordSecurityAudit(
         'mfa_failed',
         pendingMfa.email,
@@ -594,16 +614,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error(data.error || 'Invalid authenticator code. Please try again.');
     }
 
+    // Store the MFA-verified server session token for all subsequent backend API requests
+    setInMemoryServerToken(data.token);
+
     const verifiedUser = pendingMfa.pendingUser || {
       uid: 'firebase-admin',
       email: pendingMfa.email,
       displayName: 'Administrator',
       role: 'admin' as const,
     };
-
-    if (typeof window !== 'undefined' && verifiedUser.uid) {
-      sessionStorage.setItem(MFA_SESSION_KEY, verifiedUser.uid);
-    }
 
     setCurrentUser(verifiedUser);
     setAuthMode('firebase');

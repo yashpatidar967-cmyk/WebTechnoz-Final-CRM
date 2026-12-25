@@ -186,8 +186,8 @@ export const SecurityLoginSettings: React.FC = () => {
 
   const getAdminAuthHeaders = useCallback(async (includeJson = false): Promise<Record<string, string>> => {
     let token = getInMemoryServerToken() || '';
-    if (auth.currentUser) {
-      token = await auth.currentUser.getIdToken().catch(() => token);
+    if (!token && auth.currentUser) {
+      token = await auth.currentUser.getIdToken().catch(() => '');
     }
     const headers: Record<string, string> = {};
     if (includeJson) headers['Content-Type'] = 'application/json';
@@ -443,6 +443,10 @@ export const SecurityLoginSettings: React.FC = () => {
         throw new Error(data.error || 'Code did not match. Please try the current 6-digit code.');
       }
 
+      if (data.token) {
+        setInMemoryServerToken(data.token);
+      }
+
       setFreshBackupCodes(data.backupCodes || []);
       setTotpSetupData(null);
       setSetupVerifyCode('');
@@ -508,6 +512,9 @@ export const SecurityLoginSettings: React.FC = () => {
       if (!res.ok || !data.verified) {
         throw new Error(data.error || 'Invalid code.');
       }
+      if (data.token) {
+        setInMemoryServerToken(data.token);
+      }
       setLiveTestCode('');
       await loadTotpStatus();
       await recordSecurityAudit('mfa_verified', activeAdminEmail, 'success', 'Live TOTP code verified in Security Settings');
@@ -549,6 +556,10 @@ export const SecurityLoginSettings: React.FC = () => {
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Invalid code. Could not disable 2FA.');
+      }
+
+      if (auth.currentUser) {
+        setInMemoryServerToken(null);
       }
 
       setDisableCode('');

@@ -249,11 +249,15 @@ function verifyTotpOrBackupCode(
   return { valid: false };
 }
 
+function isTotpEnabled(config: AdminAuthConfig | null): boolean {
+  return !!(config?.totp?.enabled && config?.totp?.secret);
+}
+
 // In-memory rate limiting, pending MFA challenges, and active session store
 const failedLoginAttempts = new Map<string, { count: number; lockUntil: number }>();
 const chatRateLimits = new Map<string, { count: number; resetAt: number }>();
 const pendingMfaChallenges = new Map<string, { email: string; createdAt: number; expiresAt: number; attempts: number }>();
-const activeSessions = new Map<string, { email: string; createdAt: number; expiresAt: number }>();
+const activeSessions = new Map<string, { email: string; createdAt: number; expiresAt: number; mfaVerified: boolean }>();
 const adminFirebaseTokenCache = new Map<string, { email: string; uid: string; expiresAt: number }>();
 
 function clearAllSessions(exceptToken?: string): void {
@@ -321,7 +325,7 @@ async function startServer() {
   // Verify Bearer token against either Server Vault activeSessions OR Firebase Auth ID Token
   async function verifyAdminBearerToken(
     req: express.Request
-  ): Promise<{ email: string; uid: string; mode: 'server' | 'firebase'; token: string } | null> {
+  ): Promise<{ email: string; uid: string; mode: 'server' | 'firebase'; token: string; mfaVerified: boolean } | null> {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
     const token = authHeader.slice(7).trim();
@@ -333,16 +337,23 @@ async function startServer() {
       if (session.expiresAt < Date.now()) {
         activeSessions.delete(token);
       } else if (session.email.toLowerCase().trim() === MASTER_ADMIN_EMAIL) {
-        return { email: MASTER_ADMIN_EMAIL, uid: 'master-admin', mode: 'server', token };
+        return {
+          email: MASTER_ADMIN_EMAIL,
+          uid: 'master-admin',
+          mode: 'server',
+          token,
+          mfaVerified: !!session.mfaVerified,
+        };
       }
     }
 
     // 2. Firebase Auth ID token verification (must be verified email matching authorized admin)
+    // Raw Firebase ID tokens are single-factor until exchanged via /api/auth/verify-totp-direct
     if (firebaseWebApiKey && token.split('.').length === 3) {
       const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
       const cached = adminFirebaseTokenCache.get(tokenHash);
       if (cached && cached.expiresAt > Date.now()) {
-        return { email: cached.email, uid: cached.uid, mode: 'firebase', token };
+        return { email: cached.email, uid: cached.uid, mode: 'firebase', token, mfaVerified: false };
       }
       try {
         const lookupRes = await fetch(
@@ -364,7 +375,7 @@ async function startServer() {
               uid,
               expiresAt: Date.now() + 30 * 1000, // 30s cache for prompt revocation
             });
-            return { email, uid, mode: 'firebase', token };
+            return { email, uid, mode: 'firebase', token, mfaVerified: false };
           }
         }
       } catch {
@@ -374,6 +385,22 @@ async function startServer() {
     return null;
   }
 
+  // Verify admin identity without requiring TOTP completion (used for MFA challenge/verification endpoints)
+  async function requireAdminIdentity(
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ): Promise<void> {
+    const verified = await verifyAdminBearerToken(req);
+    if (!verified) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    (req as any).verifiedAdmin = verified;
+    next();
+  }
+
+  // Verify admin identity AND enforce server-side TOTP MFA completion whenever TOTP is enabled
   async function requireAdminAuth(
     req: express.Request,
     res: express.Response,
@@ -382,6 +409,13 @@ async function startServer() {
     const verified = await verifyAdminBearerToken(req);
     if (!verified) {
       res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    if (isTotpEnabled(readAuthConfig()) && !verified.mfaVerified) {
+      res.status(403).json({
+        error: 'Two-factor authentication (TOTP) verification is required.',
+        code: 'MFA_REQUIRED',
+      });
       return;
     }
     (req as any).verifiedAdmin = verified;
@@ -494,6 +528,13 @@ async function startServer() {
       });
       return;
     }
+    if (isTotpEnabled(existing) && !verified.mfaVerified) {
+      res.status(403).json({
+        error: 'Two-factor authentication (TOTP) verification is required.',
+        code: 'MFA_REQUIRED',
+      });
+      return;
+    }
 
     const { password } = req.body || {};
     if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
@@ -516,7 +557,12 @@ async function startServer() {
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = Date.now() + 24 * 60 * 60 * 1000; // 24 hours
     clearAllSessions();
-    activeSessions.set(token, { email: MASTER_ADMIN_EMAIL, createdAt: Date.now(), expiresAt });
+    activeSessions.set(token, {
+      email: MASTER_ADMIN_EMAIL,
+      createdAt: Date.now(),
+      expiresAt,
+      mfaVerified: verified.mfaVerified,
+    });
 
     res.json({
       success: true,
@@ -598,7 +644,7 @@ async function startServer() {
     // Create session token (only when TOTP is not enrolled yet)
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = now + 24 * 60 * 60 * 1000; // 24 hours
-    activeSessions.set(token, { email: MASTER_ADMIN_EMAIL, createdAt: now, expiresAt });
+    activeSessions.set(token, { email: MASTER_ADMIN_EMAIL, createdAt: now, expiresAt, mfaVerified: false });
 
     res.json({
       success: true,
@@ -691,7 +737,7 @@ async function startServer() {
     pendingMfaChallenges.delete(challengeToken);
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = now + 24 * 60 * 60 * 1000; // 24 hours
-    activeSessions.set(token, { email: challenge.email, createdAt: now, expiresAt });
+    activeSessions.set(token, { email: challenge.email, createdAt: now, expiresAt, mfaVerified: true });
 
     const latestConfig = readAuthConfig();
     res.json({
@@ -707,8 +753,9 @@ async function startServer() {
     });
   });
 
-  // Direct TOTP Verification (requires verified Firebase/server admin session first)
-  app.post(['/api/auth/verify-totp-direct', '/api/auth/verify-totp-direct/'], requireAdminAuth, (req, res) => {
+  // Direct TOTP Verification (accessible to authenticated Firebase/server admin identity prior to MFA completion)
+  // Exchanges verified identity + TOTP/backup code for an MFA-verified Server Vault session token
+  app.post(['/api/auth/verify-totp-direct', '/api/auth/verify-totp-direct/'], requireAdminIdentity, (req, res) => {
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     const now = Date.now();
     const rate = failedLoginAttempts.get(`totp:${clientIp}`);
@@ -746,27 +793,93 @@ async function startServer() {
     }
 
     failedLoginAttempts.delete(`totp:${clientIp}`);
+
+    const verifiedAdmin = (req as any).verifiedAdmin as {
+      email: string;
+      uid: string;
+      mode: 'server' | 'firebase';
+      token: string;
+      mfaVerified: boolean;
+    };
+
+    let sessionToken: string;
+    const expiresAt = now + 24 * 60 * 60 * 1000; // 24 hours
+    if (verifiedAdmin?.mode === 'server' && activeSessions.has(verifiedAdmin.token)) {
+      sessionToken = verifiedAdmin.token;
+      const existingSession = activeSessions.get(sessionToken)!;
+      activeSessions.set(sessionToken, {
+        ...existingSession,
+        expiresAt,
+        mfaVerified: true,
+      });
+    } else {
+      sessionToken = crypto.randomBytes(32).toString('hex');
+      activeSessions.set(sessionToken, {
+        email: verifiedAdmin?.email || MASTER_ADMIN_EMAIL,
+        createdAt: now,
+        expiresAt,
+        mfaVerified: true,
+      });
+    }
+
     const latestConfig = readAuthConfig();
     res.json({
       success: true,
       verified: true,
+      token: sessionToken,
       usedBackupCode: !!check.usedBackupCode,
       remainingBackupCodes: latestConfig?.totp?.backupCodeHashes?.length || 0,
     });
   });
 
-  // Begin TOTP Authenticator Enrollment: Requires authenticated admin session
-  app.post(['/api/auth/totp/setup', '/api/auth/totp/setup/'], requireAdminAuth, async (_req, res) => {
+  // Begin TOTP Authenticator Enrollment: Requires authenticated admin session (+ currentCode if already enabled)
+  app.post(['/api/auth/totp/setup', '/api/auth/totp/setup/'], requireAdminAuth, async (req, res) => {
     try {
+      const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+      const now = Date.now();
+      const rate = failedLoginAttempts.get(`totp-setup:${clientIp}`);
+      if (rate && rate.lockUntil > now) {
+        const waitMins = Math.ceil((rate.lockUntil - now) / 60000);
+        res.status(429).json({ error: `Too many invalid authenticator attempts. Please wait ${waitMins} minute(s).` });
+        return;
+      }
+
       const accountEmail = MASTER_ADMIN_EMAIL;
-      const pendingSecret = generateTotpSecret();
       const existing = readAuthConfig();
 
-      const nextConfig: AdminAuthConfig = existing
+      if (isTotpEnabled(existing)) {
+        const { currentCode } = req.body || {};
+        if (!currentCode || typeof currentCode !== 'string' || !currentCode.trim()) {
+          res.status(403).json({
+            error: 'Authenticator 2FA is already enabled. Provide your current 6-digit authenticator code or a backup code to rotate 2FA.',
+          });
+          return;
+        }
+        const check = verifyTotpOrBackupCode(existing!, currentCode);
+        if (!check.valid) {
+          const nextCount = (rate?.count || 0) + 1;
+          failedLoginAttempts.set(`totp-setup:${clientIp}`, {
+            count: nextCount,
+            lockUntil: nextCount >= 5 ? now + 15 * 60 * 1000 : 0,
+          });
+          res.status(401).json({
+            error: check.replayed
+              ? 'This 6-digit code was already used. Please wait for the next 6-digit code.'
+              : 'Invalid current authenticator code or backup code.',
+          });
+          return;
+        }
+        failedLoginAttempts.delete(`totp-setup:${clientIp}`);
+      }
+
+      const freshExisting = readAuthConfig();
+      const pendingSecret = generateTotpSecret();
+
+      const nextConfig: AdminAuthConfig = freshExisting
         ? {
-            ...existing,
+            ...freshExisting,
             totp: {
-              ...(existing.totp || { enabled: false }),
+              ...(freshExisting.totp || { enabled: false }),
               pendingSecret,
             },
           }
@@ -815,7 +928,7 @@ async function startServer() {
     }
   });
 
-  // Complete TOTP Enrollment: Requires authenticated admin session & live 6-digit verification
+  // Complete TOTP Enrollment: Requires authenticated admin session & live 6-digit verification (+ currentCode if already enabled)
   app.post(['/api/auth/totp/enable', '/api/auth/totp/enable/'], requireAdminAuth, (req, res) => {
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     const now = Date.now();
@@ -826,13 +939,22 @@ async function startServer() {
       return;
     }
 
-    const { code } = req.body || {};
+    const { code, currentCode } = req.body || {};
+    const config = readAuthConfig();
+    const alreadyEnabled = isTotpEnabled(config);
+
+    if (alreadyEnabled && (!currentCode || typeof currentCode !== 'string' || !currentCode.trim())) {
+      res.status(403).json({
+        error: 'Authenticator 2FA is already enabled. Provide your current 6-digit authenticator code or a backup code to replace it.',
+      });
+      return;
+    }
+
     if (!code) {
       res.status(400).json({ error: 'Please enter the 6-digit code displayed in your Authenticator App.' });
       return;
     }
 
-    const config = readAuthConfig();
     const pendingSecret = config?.totp?.pendingSecret;
     if (!config || !pendingSecret) {
       res.status(400).json({ error: 'No pending Authenticator setup found. Please generate a new QR code first.' });
@@ -851,25 +973,73 @@ async function startServer() {
       });
       return;
     }
+
+    if (alreadyEnabled) {
+      const currentCheck = verifyTotpOrBackupCode(config, String(currentCode));
+      if (!currentCheck.valid) {
+        const nextCount = (rate?.count || 0) + 1;
+        failedLoginAttempts.set(`totp-enable:${clientIp}`, {
+          count: nextCount,
+          lockUntil: nextCount >= 5 ? now + 15 * 60 * 1000 : 0,
+        });
+        res.status(401).json({
+          error: currentCheck.replayed
+            ? 'This current 6-digit code was already used. Please wait for the next 6-digit code or use a backup code.'
+            : 'Invalid current authenticator code or backup code.',
+        });
+        return;
+      }
+    }
+
     failedLoginAttempts.delete(`totp-enable:${clientIp}`);
 
+    const freshConfig = readAuthConfig() || config;
     const { plainCodes, hashes } = generateBackupCodes(8);
     const enrolledAt = new Date().toISOString();
 
-    config.totp = {
+    freshConfig.totp = {
       enabled: true,
       secret: pendingSecret,
       backupCodeHashes: hashes,
       enrolledAt,
       lastUsedCounter: check.counter,
     };
-    writeAuthConfig(config);
+    writeAuthConfig(freshConfig);
 
-    clearAllSessions((req as any).verifiedAdmin?.token);
+    const verifiedAdmin = (req as any).verifiedAdmin as {
+      email: string;
+      uid: string;
+      mode: 'server' | 'firebase';
+      token: string;
+      mfaVerified: boolean;
+    };
+
+    let sessionToken: string;
+    const expiresAt = now + 24 * 60 * 60 * 1000; // 24 hours
+    if (verifiedAdmin?.mode === 'server' && activeSessions.has(verifiedAdmin.token)) {
+      sessionToken = verifiedAdmin.token;
+      const existingSession = activeSessions.get(sessionToken)!;
+      activeSessions.set(sessionToken, {
+        ...existingSession,
+        expiresAt,
+        mfaVerified: true,
+      });
+    } else {
+      sessionToken = crypto.randomBytes(32).toString('hex');
+      activeSessions.set(sessionToken, {
+        email: verifiedAdmin?.email || MASTER_ADMIN_EMAIL,
+        createdAt: now,
+        expiresAt,
+        mfaVerified: true,
+      });
+    }
+
+    clearAllSessions(sessionToken);
 
     res.json({
       success: true,
       enabled: true,
+      token: sessionToken,
       enrolledAt,
       backupCodes: plainCodes,
       remainingBackupCodes: hashes.length,
@@ -943,8 +1113,18 @@ async function startServer() {
       return;
     }
 
+    if (isTotpEnabled(readAuthConfig()) && !session.mfaVerified) {
+      res.status(403).json({
+        authenticated: false,
+        mfaRequired: true,
+        error: 'Two-factor authentication (TOTP) verification is required.',
+      });
+      return;
+    }
+
     res.json({
       authenticated: true,
+      mfaVerified: !!session.mfaVerified,
       user: {
         email: session.email,
         displayName: 'Master Administrator',
@@ -1037,6 +1217,7 @@ async function startServer() {
     activeSessions,
     firebaseApiKey: firebaseWebApiKey,
     adminEmail: MASTER_ADMIN_EMAIL,
+    isTotpEnforced: () => isTotpEnabled(readAuthConfig()),
   });
 
   // Minimal chat route status check

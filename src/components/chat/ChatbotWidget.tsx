@@ -185,8 +185,8 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
       // Helper to post to an endpoint with safe text inspection before JSON parsing
       const sendRequest = async (endpoint: string) => {
         let token = getInMemoryServerToken() || '';
-        if (auth.currentUser) {
-          token = await auth.currentUser.getIdToken().catch(() => token);
+        if (!token && auth.currentUser) {
+          token = await auth.currentUser.getIdToken().catch(() => '');
         }
         const headers: Record<string, string> = {
           'Content-Type': 'application/json',

@@ -96,6 +96,10 @@ export function getActiveTaskIdentity(fallbackEmail?: string | null, fallbackUid
 }
 
 async function getBearerToken(): Promise<string | null> {
+  const serverToken = getInMemoryServerToken();
+  if (serverToken) {
+    return serverToken;
+  }
   const fbUser = auth.currentUser;
   if (fbUser) {
     try {
@@ -104,7 +108,7 @@ async function getBearerToken(): Promise<string | null> {
       // fall through
     }
   }
-  return getInMemoryServerToken();
+  return null;
 }
 
 async function authedApiFetch<T = any>(path: string, init: RequestInit = {}): Promise<T> {
