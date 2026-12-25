@@ -33,25 +33,12 @@ import {
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
 import { SecurityAuditLog, SecurityEventType } from './types';
+import { installConsoleErrorFilter } from './utils/consoleFilter';
 
 // Silence Firebase internal offline reachability notices from polluting console.error
 if (typeof window !== 'undefined') {
   setLogLevel('silent');
-  const originalConsoleError = console.error;
-  console.error = (...args: any[]) => {
-    const combined = args.map(a => (typeof a === 'string' ? a : a?.message || JSON.stringify(a) || '')).join(' ');
-    if (
-      combined.includes('@firebase/firestore') ||
-      combined.includes('Could not reach Cloud Firestore backend') ||
-      combined.includes('token-service') ||
-      combined.includes('securetoken.googleapis.com') ||
-      combined.includes('Failed to get document because the client is offline')
-    ) {
-      console.warn('[Firestore Offline Notice]', ...args);
-      return;
-    }
-    originalConsoleError.apply(console, args);
-  };
+  installConsoleErrorFilter();
 }
 
 // Initialize Firebase app if not already initialized
@@ -206,6 +193,12 @@ export async function recordSecurityAudit(
   details?: string
 ): Promise<void> {
   try {
+    if (!auth.currentUser) {
+      // Unauthenticated clients do not have write access to securityAuditLogs;
+      // pre-authentication failures are logged server-side on Express.
+      console.warn(`[Security Audit - Pre-Auth] ${eventType} (${status}) for ${email || 'unknown'}: ${details || ''}`);
+      return;
+    }
     const id = `sec_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const logDoc = doc(db, 'securityAuditLogs', id);
     const auditRecord: SecurityAuditLog = {

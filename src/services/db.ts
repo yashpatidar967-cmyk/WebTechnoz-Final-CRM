@@ -12,11 +12,26 @@ import {
   CRMResource,
 } from '../types';
 import { getActiveRepository, isDemoMode, switchDataMode, getStoredDataMode } from './repository';
-import { CRMDataMode } from '../types/repository';
+import {
+  CRMDataMode,
+  RenewedServiceSummary,
+  RecordedPaymentResult,
+  InvoiceStatusChangeResult,
+  DeletePaymentRecalculateResult,
+  BatchUpsertOperation,
+} from '../types/repository';
 import { computeNextRenewalDate, getTodayKolkata } from '../utils/formatters';
 import { formatInvoiceTermsLines } from '../utils/pdfGenerator';
+import { matchServicesForInvoice } from '../utils/invoiceServiceMatching';
 
-export { cleanFirestoreData } from '../adapters/firebaseAdapter';
+export { cleanFirestoreData, ValidationError } from '../adapters/firebaseAdapter';
+export { matchServicesForInvoice };
+export type {
+  RenewedServiceSummary,
+  RecordedPaymentResult,
+  InvoiceStatusChangeResult,
+  DeletePaymentRecalculateResult,
+};
 
 export const DEFAULT_CUSTOM_INSTRUCTIONS = `# WebTechnoz CRM — System, AI & Developer Instructions
 
@@ -85,10 +100,25 @@ export function isOfflineOrTokenError(error: unknown): boolean {
   );
 }
 
-export function getLocalCache<T>(key: string, defaultVal: T): T {
-  if (typeof window === 'undefined') return defaultVal;
+function resolveLocalStorage(): Storage | null {
   try {
-    const val = localStorage.getItem(`wt_cache_${key}`);
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage;
+    }
+    if (typeof globalThis !== 'undefined' && (globalThis as any).localStorage) {
+      return (globalThis as any).localStorage as Storage;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return null;
+}
+
+export function getLocalCache<T>(key: string, defaultVal: T): T {
+  const storage = resolveLocalStorage();
+  if (!storage) return defaultVal;
+  try {
+    const val = storage.getItem(`wt_cache_${key}`);
     return val ? JSON.parse(val) : defaultVal;
   } catch {
     return defaultVal;
@@ -96,9 +126,10 @@ export function getLocalCache<T>(key: string, defaultVal: T): T {
 }
 
 export function setLocalCache<T>(key: string, data: T): void {
-  if (typeof window === 'undefined') return;
+  const storage = resolveLocalStorage();
+  if (!storage) return;
   try {
-    localStorage.setItem(`wt_cache_${key}`, JSON.stringify(data));
+    storage.setItem(`wt_cache_${key}`, JSON.stringify(data));
   } catch {}
 }
 
@@ -190,7 +221,8 @@ export async function getClients(): Promise<Client[]> {
     const clients = await getActiveRepository().getClients();
     setLocalCache('clients', clients);
     return clients;
-  } catch {
+  } catch (error) {
+    console.warn('getClients failed; returning cached clients without overwriting cache:', error);
     return getLocalCache('clients', []);
   }
 }
@@ -215,7 +247,11 @@ export async function archiveClient(id: string): Promise<void> {
 }
 
 export async function deleteClient(id: string, _companyName?: string, _permanent: boolean = false): Promise<void> {
-  await getActiveRepository().deleteClient(id);
+  if (_permanent) {
+    await getActiveRepository().deleteClient(id);
+    return;
+  }
+  await archiveClient(id);
 }
 
 export async function deleteClientPermanently(id: string): Promise<void> {
@@ -237,7 +273,8 @@ export async function getClientServices(): Promise<ClientService[]> {
     const srvs = await getActiveRepository().getClientServices();
     setLocalCache('services', srvs);
     return srvs;
-  } catch {
+  } catch (error) {
+    console.warn('getClientServices failed; returning cached services without overwriting cache:', error);
     return getLocalCache('services', []);
   }
 }
@@ -387,25 +424,38 @@ export async function renewClientService(
     notes = arg4;
   }
 
-  // 1. Advance renewal date in the active repository
-  await getActiveRepository().renewClientService(serviceId, nextDate, amount, notes);
+  const repo = getActiveRepository();
+  if (repo.renewClientServiceAtomic) {
+    const res = await repo.renewClientServiceAtomic({
+      serviceId,
+      newRenewalDate: nextDate,
+      amount,
+      notes,
+      todayStr: getTodayKolkata(),
+    });
+    return {
+      nextRenewalDate: res.nextRenewalDate,
+      renewalHistoryId: res.renewalHistoryId,
+    };
+  }
 
-  // 2. Automatically generate a paid Renewal Invoice and record the payment
-  // so that the renewal amount is recognized in Total Revenue and Profit & Loss!
+  // Fallback for adapters without atomic compound renewal
+  await repo.renewClientService(serviceId, nextDate, amount, notes);
+
   if (amount > 0) {
     try {
       if (!targetService) {
-        const allServices = await getActiveRepository().getClientServices();
+        const allServices = await repo.getClientServices();
         targetService = allServices.find((s) => s.id === serviceId) || null;
       }
 
       if (targetService) {
         const todayStr = getTodayKolkata();
         const invNumber = `WT-REN-${Date.now().toString().slice(-4)}`;
-        const allClients = await getActiveRepository().getClients();
+        const allClients = await repo.getClients();
         const targetClient = allClients.find((c) => c.id === targetService!.clientId);
 
-        const newInv = await getActiveRepository().createInvoice({
+        const newInv = await repo.createInvoice({
           invoiceNumber: invNumber,
           clientId: targetService.clientId,
           clientName: targetClient?.companyName || targetService.clientName,
@@ -435,7 +485,7 @@ export async function renewClientService(
           notes: notes || `Service renewal payment received for ${targetService.serviceName}`,
         });
 
-        await getActiveRepository().recordPayment({
+        await repo.recordPayment({
           invoiceId: newInv.id,
           invoiceNumber: newInv.invoiceNumber,
           clientId: targetService.clientId,
@@ -460,7 +510,11 @@ export async function archiveService(id: string): Promise<void> {
 }
 
 export async function deleteClientService(id: string, _serviceName?: string, _permanent: boolean = false): Promise<void> {
-  await getActiveRepository().deleteClientService(id);
+  if (_permanent) {
+    await getActiveRepository().deleteClientService(id);
+    return;
+  }
+  await archiveService(id);
 }
 
 export async function deleteServicePermanently(id: string): Promise<void> {
@@ -475,7 +529,8 @@ export async function getInvoices(): Promise<Invoice[]> {
     const invs = await getActiveRepository().getInvoices();
     setLocalCache('invoices', invs);
     return invs;
-  } catch {
+  } catch (error) {
+    console.warn('getInvoices failed; returning cached invoices without overwriting cache:', error);
     return getLocalCache('invoices', []);
   }
 }
@@ -506,7 +561,17 @@ export async function deleteInvoice(
   _clientName?: string,
   _permanent: boolean = false
 ): Promise<void> {
-  await getActiveRepository().deleteInvoice(id, invoiceNumber);
+  const repo = getActiveRepository();
+  if (_permanent) {
+    await repo.deleteInvoice(id, invoiceNumber);
+    return;
+  }
+  const existing = await repo.getInvoiceById(id);
+  if (existing) {
+    await changeInvoiceStatus(existing, 'cancelled');
+  } else {
+    await repo.updateInvoice(id, { status: 'cancelled', balanceDue: 0 });
+  }
 }
 
 /* =========================================================================
@@ -517,150 +582,10 @@ export async function getPayments(): Promise<Payment[]> {
     const pays = await getActiveRepository().getPayments();
     setLocalCache('payments', pays);
     return pays;
-  } catch {
+  } catch (error) {
+    console.warn('getPayments failed; returning cached payments without overwriting cache:', error);
     return getLocalCache('payments', []);
   }
-}
-
-export interface RenewedServiceSummary {
-  serviceId: string;
-  serviceName: string;
-  previousRenewalDate?: string;
-  nextRenewalDate: string;
-}
-
-export type RecordedPaymentResult = Payment & {
-  renewedServices?: RenewedServiceSummary[];
-};
-
-export function matchServicesForInvoice(
-  invoice: Invoice,
-  clientServices: ClientService[],
-  explicitTargetServiceId?: string
-): ClientService[] {
-  if (explicitTargetServiceId === '__none__') {
-    return [];
-  }
-
-  const recurringServices = clientServices.filter(
-    (s) => s.billingFrequency !== 'one-time' && s.status !== 'cancelled'
-  );
-
-  if (explicitTargetServiceId) {
-    const exact = recurringServices.find((s) => s.id === explicitTargetServiceId);
-    if (exact) return [exact];
-  }
-
-  const matchedMap = new Map<string, ClientService>();
-
-  // 1. Direct linkage via invoice / line item service IDs
-  const explicitIds = new Set<string>();
-  if (invoice.serviceId) explicitIds.add(invoice.serviceId);
-  (invoice.serviceIds || []).forEach((id) => {
-    if (id) explicitIds.add(id);
-  });
-  (invoice.items || []).forEach((item) => {
-    if (item.serviceId) explicitIds.add(item.serviceId);
-  });
-
-  for (const id of explicitIds) {
-    const found = recurringServices.find((s) => s.id === id);
-    if (found) matchedMap.set(found.id, found);
-  }
-
-  if (matchedMap.size > 0) {
-    return Array.from(matchedMap.values());
-  }
-
-  // 2. Smart description matching (handles edited, abbreviated, or older invoice descriptions)
-  if (Array.isArray(invoice.items)) {
-    for (const item of invoice.items) {
-      const desc = (item.description || '').trim();
-      const descLower = desc.toLowerCase();
-      if (!descLower) continue;
-
-      const renewalMatch = desc.match(/Renewal:\s*(\d{4}-\d{2}-\d{2})/i);
-      const hintedRenewalDate = renewalMatch?.[1];
-
-      const coreDesc = desc
-        .replace(/^Renewal:\s*/i, '')
-        .replace(/\s*\([^)]*\)\s*/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .toLowerCase();
-
-      const candidates = recurringServices.filter((s) => {
-        const nameLower = (s.serviceName || '').toLowerCase().trim();
-        const domainLower = (s.domainName || '').toLowerCase().trim();
-        const emailProvLower = (s.emailProvider || '').toLowerCase().trim();
-
-        if (nameLower) {
-          if (
-            descLower === nameLower ||
-            descLower.startsWith(nameLower) ||
-            descLower.includes(nameLower) ||
-            (coreDesc.length >= 4 && nameLower.includes(coreDesc))
-          ) {
-            return true;
-          }
-
-          // Keyword token overlap (ignore tiny/generic words)
-          const stopWords = new Set(['and', 'for', 'the', 'with', 'service', 'services', 'plan', 'renewal', 'yearly', 'monthly', 'quarterly']);
-          const nameWords = nameLower.split(/[\s/&(),.-]+/).filter((w) => w.length >= 3 && !stopWords.has(w));
-          const descWords = new Set(descLower.split(/[\s/&(),.-]+/).filter((w) => w.length >= 3 && !stopWords.has(w)));
-          if (nameWords.some((w) => descWords.has(w))) {
-            return true;
-          }
-        }
-
-        if (domainLower && descLower.includes(domainLower)) return true;
-        if (emailProvLower && descLower.includes(emailProvLower)) return true;
-        return false;
-      });
-
-      if (candidates.length > 0) {
-        const exactDateMatch = hintedRenewalDate
-          ? candidates.find((c) => c.nextRenewalDate === hintedRenewalDate)
-          : undefined;
-        const dueDateMatch = invoice.dueDate
-          ? candidates.find((c) => c.nextRenewalDate === invoice.dueDate)
-          : undefined;
-        const priceMatch = candidates.find((c) => Number(c.price) === Number(item.total || invoice.total));
-        const bestMatch = exactDateMatch || dueDateMatch || priceMatch || candidates[0];
-        matchedMap.set(bestMatch.id, bestMatch);
-      }
-    }
-  }
-
-  if (matchedMap.size > 0) {
-    return Array.from(matchedMap.values());
-  }
-
-  // 3. Exact due date match (e.g. invoice created for service expiring on inv.dueDate)
-  if (invoice.dueDate) {
-    const dueMatches = recurringServices.filter((s) => s.nextRenewalDate === invoice.dueDate);
-    if (dueMatches.length === 1) {
-      return [dueMatches[0]];
-    }
-    if (dueMatches.length > 1) {
-      const priceMatch = dueMatches.find((s) => Number(s.price) === Number(invoice.total));
-      if (priceMatch) return [priceMatch];
-      return [dueMatches[0]];
-    }
-  }
-
-  // 4. Exact price match among client's recurring services
-  const priceMatches = recurringServices.filter((s) => Number(s.price) === Number(invoice.total));
-  if (priceMatches.length === 1) {
-    return [priceMatches[0]];
-  }
-
-  // 5. Sole active recurring service fallback for this client
-  if (recurringServices.length === 1) {
-    return [recurringServices[0]];
-  }
-
-  return [];
 }
 
 export async function advanceServicesForPaidInvoice(
@@ -668,6 +593,10 @@ export async function advanceServicesForPaidInvoice(
   options?: { targetServiceId?: string; paidAmount?: number }
 ): Promise<RenewedServiceSummary[]> {
   const repo = getActiveRepository();
+  if (repo.advanceServicesForPaidInvoiceAtomic) {
+    return await repo.advanceServicesForPaidInvoiceAtomic(invoiceId, options);
+  }
+
   const renewedServices: RenewedServiceSummary[] = [];
 
   const updatedInv = await repo.getInvoiceById(invoiceId);
@@ -736,18 +665,15 @@ export async function advanceServicesForPaidInvoice(
   return renewedServices;
 }
 
-export interface InvoiceStatusChangeResult {
-  newStatus: Invoice['status'];
-  addedRevenue: number;
-  revertedRevenue: number;
-  renewedServices: RenewedServiceSummary[];
-}
-
 export async function changeInvoiceStatus(
   invoice: Invoice,
   newStatus: Invoice['status']
 ): Promise<InvoiceStatusChangeResult> {
   const repo = getActiveRepository();
+  if (repo.changeInvoiceStatusAtomic) {
+    return await repo.changeInvoiceStatusAtomic(invoice, newStatus);
+  }
+
   const prevStatus = invoice.status;
 
   if (newStatus === 'paid') {
@@ -883,6 +809,10 @@ export async function recordPayment(
   options?: { targetServiceId?: string }
 ): Promise<RecordedPaymentResult> {
   const repo = getActiveRepository();
+  if (repo.recordPaymentWithRenewal) {
+    return await repo.recordPaymentWithRenewal(payment, options);
+  }
+
   const createdPayment = await repo.recordPayment(payment);
   let renewedServices: RenewedServiceSummary[] = [];
 
@@ -913,13 +843,12 @@ export async function deletePayment(id: string): Promise<void> {
 export async function deletePaymentAndRecalculateInvoice(
   paymentId: string,
   invoiceId: string
-): Promise<{
-  amountPaid: number;
-  balanceDue: number;
-  status: Invoice['status'];
-  removedAmount: number;
-}> {
+): Promise<DeletePaymentRecalculateResult> {
   const repo = getActiveRepository();
+  if (repo.deletePaymentAndRecalculateInvoiceAtomic) {
+    return await repo.deletePaymentAndRecalculateInvoiceAtomic(paymentId, invoiceId);
+  }
+
   const [invoice, allPayments] = await Promise.all([
     repo.getInvoiceById(invoiceId),
     repo.getPayments(),
@@ -1012,7 +941,8 @@ export async function getExpenses(): Promise<Expense[]> {
     const exps = await getActiveRepository().getExpenses();
     setLocalCache('expenses', exps);
     return exps;
-  } catch {
+  } catch (error) {
+    console.warn('getExpenses failed; returning cached expenses without overwriting cache:', error);
     return getLocalCache('expenses', []);
   }
 }
@@ -1037,7 +967,8 @@ export async function getProspects(): Promise<Prospect[]> {
     const pros = await getActiveRepository().getProspects();
     setLocalCache('prospects', pros);
     return pros;
-  } catch {
+  } catch (error) {
+    console.warn('getProspects failed; returning cached prospects without overwriting cache:', error);
     return getLocalCache('prospects', []);
   }
 }
@@ -1199,61 +1130,180 @@ export async function exportCompleteDatabaseSnapshot(): Promise<DatabaseSnapshot
   };
 }
 
+export interface SnapshotRestoreFailure {
+  collection: string;
+  documentId: string;
+  error: string;
+}
+
+export interface SnapshotRestoreResult {
+  restoredCounts: DatabaseSnapshot['counts'];
+  failedRecords: SnapshotRestoreFailure[];
+}
+
+const SNAPSHOT_ARRAY_COLLECTIONS = [
+  'clients',
+  'clientServices',
+  'invoices',
+  'payments',
+  'expenses',
+  'prospects',
+  'serviceCategories',
+] as const;
+
+function validateDatabaseSnapshot(snapshot: unknown): DatabaseSnapshot {
+  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
+    throw new Error('Invalid snapshot: expected a JSON object.');
+  }
+  const s = snapshot as Record<string, any>;
+  if (!s.collections || typeof s.collections !== 'object' || Array.isArray(s.collections)) {
+    throw new Error('Invalid snapshot: missing or invalid "collections" object.');
+  }
+
+  const colls = s.collections as Record<string, any>;
+  for (const key of SNAPSHOT_ARRAY_COLLECTIONS) {
+    if (colls[key] !== undefined && !Array.isArray(colls[key])) {
+      throw new Error(`Invalid snapshot: "collections.${key}" must be an array.`);
+    }
+  }
+
+  if (
+    colls.companySettings !== undefined &&
+    (colls.companySettings === null ||
+      typeof colls.companySettings !== 'object' ||
+      Array.isArray(colls.companySettings))
+  ) {
+    throw new Error('Invalid snapshot: "collections.companySettings" must be an object.');
+  }
+
+  return snapshot as DatabaseSnapshot;
+}
+
 export async function restoreDatabaseFromSnapshot(
   snapshot: DatabaseSnapshot
-): Promise<{ restoredCounts: DatabaseSnapshot['counts'] }> {
+): Promise<SnapshotRestoreResult> {
+  const validated = validateDatabaseSnapshot(snapshot);
   const repo = getActiveRepository();
-  const colls = snapshot.collections;
+  const colls = validated.collections;
+
+  const operations: BatchUpsertOperation[] = [];
+  const failedRecords: SnapshotRestoreFailure[] = [];
 
   if (colls.companySettings) {
-    try {
-      await repo.updateCompanySettings(colls.companySettings);
-    } catch {}
+    operations.push({
+      collection: 'companySettings',
+      id: 'default',
+      data: colls.companySettings,
+    });
   }
 
-  for (const client of colls.clients || []) {
-    try {
-      const existing = await repo.getClientById(client.id);
-      if (existing) {
-        await repo.updateClient(client.id, client);
-      } else {
-        await repo.createClient(client);
+  const collectionEntries: Array<{ name: (typeof SNAPSHOT_ARRAY_COLLECTIONS)[number]; items: any[] }> = [
+    { name: 'clients', items: colls.clients || [] },
+    { name: 'clientServices', items: colls.clientServices || [] },
+    { name: 'invoices', items: colls.invoices || [] },
+    { name: 'payments', items: colls.payments || [] },
+    { name: 'expenses', items: colls.expenses || [] },
+    { name: 'prospects', items: colls.prospects || [] },
+    { name: 'serviceCategories', items: colls.serviceCategories || [] },
+  ];
+
+  for (const entry of collectionEntries) {
+    entry.items.forEach((record, index) => {
+      if (!record || typeof record !== 'object' || Array.isArray(record)) {
+        failedRecords.push({
+          collection: entry.name,
+          documentId: `index_${index}`,
+          error: 'Invalid record: expected an object.',
+        });
+        return;
       }
-    } catch {}
+      if (typeof record.id !== 'string' || record.id.trim().length === 0) {
+        failedRecords.push({
+          collection: entry.name,
+          documentId: `index_${index}`,
+          error: 'Invalid record: missing non-empty string id.',
+        });
+        return;
+      }
+      operations.push({
+        collection: entry.name,
+        id: record.id.trim(),
+        data: { ...record, id: record.id.trim() },
+      });
+    });
   }
 
-  for (const srv of colls.clientServices || []) {
-    try {
-      await repo.createClientService(srv);
-    } catch {}
-  }
+  const restoredCounts: DatabaseSnapshot['counts'] = {
+    clients: 0,
+    clientServices: 0,
+    invoices: 0,
+    payments: 0,
+    expenses: 0,
+    prospects: 0,
+    categories: 0,
+  };
 
-  for (const inv of colls.invoices || []) {
-    try {
-      await repo.createInvoice(inv);
-    } catch {}
-  }
-
-  for (const pay of colls.payments || []) {
-    try {
-      await repo.recordPayment(pay);
-    } catch {}
-  }
-
-  for (const exp of colls.expenses || []) {
-    try {
-      await repo.createExpense(exp);
-    } catch {}
-  }
-
-  for (const p of colls.prospects || []) {
-    try {
-      await repo.createProspect(p);
-    } catch {}
+  if (repo.upsertBatchDocuments) {
+    const batchResult = await repo.upsertBatchDocuments(operations, 400);
+    for (const ok of batchResult.succeeded) {
+      if (ok.collection === 'clients') restoredCounts.clients++;
+      else if (ok.collection === 'clientServices') restoredCounts.clientServices++;
+      else if (ok.collection === 'invoices') restoredCounts.invoices++;
+      else if (ok.collection === 'payments') restoredCounts.payments++;
+      else if (ok.collection === 'expenses') restoredCounts.expenses++;
+      else if (ok.collection === 'prospects') restoredCounts.prospects++;
+      else if (ok.collection === 'serviceCategories') restoredCounts.categories++;
+    }
+    for (const fail of batchResult.failed) {
+      failedRecords.push({
+        collection: fail.collection,
+        documentId: fail.id,
+        error: fail.error,
+      });
+    }
+  } else {
+    // Fallback for repositories that do not implement chunked batch upserts
+    for (const op of operations) {
+      try {
+        if (op.collection === 'companySettings') {
+          await repo.updateCompanySettings(op.data);
+        } else if (op.collection === 'clients') {
+          const existing = await repo.getClientById(op.id);
+          if (existing) await repo.updateClient(op.id, op.data);
+          else await repo.createClient(op.data as Omit<Client, 'id' | 'createdAt' | 'updatedAt'>);
+          restoredCounts.clients++;
+        } else if (op.collection === 'clientServices') {
+          await repo.createClientService(op.data as Omit<ClientService, 'id' | 'createdAt' | 'updatedAt'>);
+          restoredCounts.clientServices++;
+        } else if (op.collection === 'invoices') {
+          await repo.createInvoice(op.data as Omit<Invoice, 'id' | 'createdAt' | 'updatedAt'>);
+          restoredCounts.invoices++;
+        } else if (op.collection === 'payments') {
+          await repo.recordPayment(op.data as Omit<Payment, 'id' | 'createdAt'>);
+          restoredCounts.payments++;
+        } else if (op.collection === 'expenses') {
+          await repo.createExpense(op.data as Omit<Expense, 'id' | 'createdAt' | 'updatedAt'>);
+          restoredCounts.expenses++;
+        } else if (op.collection === 'prospects') {
+          await repo.createProspect(op.data as Omit<Prospect, 'id' | 'createdAt' | 'updatedAt'>);
+          restoredCounts.prospects++;
+        } else if (op.collection === 'serviceCategories') {
+          await repo.createServiceCategory(op.data as Omit<ServiceCategory, 'id'>);
+          restoredCounts.categories++;
+        }
+      } catch (err) {
+        failedRecords.push({
+          collection: op.collection,
+          documentId: op.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
   }
 
   return {
-    restoredCounts: snapshot.counts,
+    restoredCounts,
+    failedRecords,
   };
 }
 
