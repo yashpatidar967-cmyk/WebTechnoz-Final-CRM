@@ -22,10 +22,19 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
-    function isVerifiedTaskUser() {
+    function isAuthorizedAdmin() {
       return request.auth != null &&
-        request.auth.token.email != null &&
-        request.auth.token.email_verified == true;
+        'email' in request.auth.token &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'yashpatidar967@gmail.com' &&
+        (
+          ('admin' in request.auth.token && request.auth.token.admin == true) ||
+          ('email_verified' in request.auth.token && request.auth.token.email_verified == true)
+        );
+    }
+
+    function isVerifiedTaskUser() {
+      return isAuthorizedAdmin();
     }
 
     function authEmail() {
@@ -136,19 +145,23 @@ service cloud.firestore {
     // DEDICATED TASK MANAGER COLLECTIONS (Persistent Cloud Firestore)
     // =========================================================================
     match /tasks/{taskId} {
-      allow get: if isValidId(taskId) &&
+      allow get: if isAuthorizedAdmin() &&
+        isValidId(taskId) &&
         isTaskEmailAuthorized(existing().createdBy);
 
-      allow list: if isTaskEmailAuthorized(resource.data.createdBy);
+      allow list: if isAuthorizedAdmin() &&
+        isTaskEmailAuthorized(resource.data.createdBy);
 
-      allow create: if isValidId(taskId) &&
+      allow create: if isAuthorizedAdmin() &&
+        isValidId(taskId) &&
         isValidTask(incoming()) &&
         incoming().id == taskId &&
         incoming().status == 'Pending' &&
         incoming().isPinned == false &&
         incoming().completedAt == null;
 
-      allow update: if isValidId(taskId) &&
+      allow update: if isAuthorizedAdmin() &&
+        isValidId(taskId) &&
         isValidTask(incoming()) &&
         isTaskEmailAuthorized(existing().createdBy) &&
         incoming().id == existing().id &&
@@ -172,21 +185,26 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['sortOrder', 'isPinned', 'updatedAt'])
         );
 
-      allow delete: if isValidId(taskId) &&
+      allow delete: if isAuthorizedAdmin() &&
+        isValidId(taskId) &&
         isTaskEmailAuthorized(existing().createdBy);
     }
 
     match /taskReminders/{reminderId} {
-      allow get: if isValidId(reminderId) &&
+      allow get: if isAuthorizedAdmin() &&
+        isValidId(reminderId) &&
         isTaskEmailAuthorized(existing().createdBy);
 
-      allow list: if isTaskEmailAuthorized(resource.data.createdBy);
+      allow list: if isAuthorizedAdmin() &&
+        isTaskEmailAuthorized(resource.data.createdBy);
 
-      allow create: if isValidId(reminderId) &&
+      allow create: if isAuthorizedAdmin() &&
+        isValidId(reminderId) &&
         isValidTaskReminder(incoming()) &&
         incoming().id == reminderId;
 
-      allow update: if isValidId(reminderId) &&
+      allow update: if isAuthorizedAdmin() &&
+        isValidId(reminderId) &&
         isValidTaskReminder(incoming()) &&
         isTaskEmailAuthorized(existing().createdBy) &&
         incoming().id == existing().id &&
@@ -198,21 +216,26 @@ service cloud.firestore {
           'taskTitle', 'dueDate', 'type', 'message', 'isRead', 'isDismissed', 'updatedAt'
         ]);
 
-      allow delete: if isValidId(reminderId) &&
+      allow delete: if isAuthorizedAdmin() &&
+        isValidId(reminderId) &&
         isTaskEmailAuthorized(existing().createdBy);
     }
 
     match /taskAttachmentBlobs/{attachmentId} {
-      allow get: if isValidId(attachmentId) &&
+      allow get: if isAuthorizedAdmin() &&
+        isValidId(attachmentId) &&
         isTaskEmailAuthorized(existing().createdBy);
 
-      allow list: if isTaskEmailAuthorized(resource.data.createdBy);
+      allow list: if isAuthorizedAdmin() &&
+        isTaskEmailAuthorized(resource.data.createdBy);
 
-      allow create: if isValidId(attachmentId) &&
+      allow create: if isAuthorizedAdmin() &&
+        isValidId(attachmentId) &&
         isValidTaskAttachmentBlob(incoming()) &&
         incoming().id == attachmentId;
 
-      allow delete: if isValidId(attachmentId) &&
+      allow delete: if isAuthorizedAdmin() &&
+        isValidId(attachmentId) &&
         isTaskEmailAuthorized(existing().createdBy);
     }
 

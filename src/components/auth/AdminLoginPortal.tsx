@@ -49,6 +49,8 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
     pendingMfa,
     verifyTotpLogin,
     cancelPendingMfa,
+    authError,
+    clearAuthError,
   } = useAuth();
   const { designStyle } = useTheme();
 
@@ -427,9 +429,11 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
     if (onUnlockSession) {
       setLoading(true);
       setErrorMessage(null);
+      clearAuthError();
       const success = await onUnlockSession(password);
       setLoading(false);
       if (success) {
+        setPassword('');
         onSuccess(currentUser || { email }, true);
       } else {
         setErrorMessage('Incorrect password or login credentials. Please try again.');
@@ -528,10 +532,10 @@ export const AdminLoginPortal: React.FC<AdminLoginPortalProps> = ({
         )}
 
         {/* Global Error Banner */}
-        {errorMessage && (
+        {(errorMessage || authError) && (
           <div className="mb-4 p-3.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-xl text-sm sm:text-xs font-medium text-[#DC2626] dark:text-red-300 flex items-start gap-2.5 shadow-xs">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
-            <span>{errorMessage}</span>
+            <span>{errorMessage || authError}</span>
           </div>
         )}
 
