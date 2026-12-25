@@ -9,8 +9,8 @@ import { ClientService, Invoice, Payment } from '../types';
  * 2. Total non-refund payments recognized for an invoice cannot exceed invoice.total.
  *    Any excess or duplicate payments (e.g. from accidental duplicate renewal clicks
  *    or double payment recording) are automatically discarded.
- * 3. Duplicate payment records with the same Payment.id are deduplicated while
- *    preserving distinct same-day equal-amount installments.
+ * 3. Exact duplicate payment records (identical invoice, amount, date, and type)
+ *    are deduplicated.
  */
 export function reconcilePaymentsWithInvoices(
   payments: Payment[],
@@ -31,7 +31,7 @@ export function reconcilePaymentsWithInvoices(
 
   const reconciled: Payment[] = [];
   const allocatedPerInvoice = new Map<string, number>();
-  const seenPaymentIds = new Set<string>();
+  const seenPaymentFingerprints = new Set<string>();
 
   for (const p of payments) {
     // Find target invoice
@@ -44,8 +44,10 @@ export function reconcilePaymentsWithInvoices(
       continue;
     }
 
-    // Deduplicate strictly by Payment.id so distinct same-day equal-amount installments remain counted
-    if (p.id && seenPaymentIds.has(p.id)) {
+    // Fingerprint deduplication (e.g. duplicate payment records for same invoice & amount)
+    const pDate = p.paymentDate || p.createdAt?.slice(0, 10) || '';
+    const fingerprint = `${inv.id}_${p.amount}_${pDate}_${p.type || 'payment'}`;
+    if (seenPaymentFingerprints.has(fingerprint)) {
       continue;
     }
 
@@ -53,7 +55,7 @@ export function reconcilePaymentsWithInvoices(
 
     if (p.type === 'refund') {
       allocatedPerInvoice.set(inv.id, currentAllocated - p.amount);
-      if (p.id) seenPaymentIds.add(p.id);
+      seenPaymentFingerprints.add(fingerprint);
       reconciled.push(p);
       continue;
     }
@@ -70,7 +72,7 @@ export function reconcilePaymentsWithInvoices(
     }
 
     allocatedPerInvoice.set(inv.id, currentAllocated + p.amount);
-    if (p.id) seenPaymentIds.add(p.id);
+    seenPaymentFingerprints.add(fingerprint);
     reconciled.push(p);
   }
 

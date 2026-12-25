@@ -557,7 +557,7 @@ export function copyRichEmailSync(
 
   let copied = false;
   const container = document.createElement('div');
-  container.textContent = plainText || ' ';
+  container.innerHTML = fullHtml;
   container.style.position = 'fixed';
   container.style.left = '-9999px';
   container.style.top = '0';
@@ -629,18 +629,16 @@ export async function copyRichEmailToClipboard(
     console.warn('ClipboardItem write failed or blocked by iframe permissions, attempting execCommand fallback', err);
   }
 
-  // 2. Fallback: execCommand('copy') with offscreen contenteditable container + copy event listener
-  // This is rock-solid inside iframes and works in all desktop browsers without mounting HTML via innerHTML
+  // 2. Fallback: execCommand('copy') with offscreen contenteditable container
+  // This is rock-solid inside iframes and works in all desktop browsers
   try {
-    let copied = false;
     const container = document.createElement('div');
-    container.textContent = fullPlain || ' ';
+    container.innerHTML = fullHtml;
     container.style.position = 'fixed';
     container.style.left = '-9999px';
     container.style.top = '-9999px';
     container.style.opacity = '0';
-    container.style.pointerEvents = 'none';
-    container.setAttribute('contenteditable', 'true');
+    container.contentEditable = 'true';
     document.body.appendChild(container);
 
     const range = document.createRange();
@@ -649,27 +647,11 @@ export async function copyRichEmailToClipboard(
     selection?.removeAllRanges();
     selection?.addRange(range);
 
-    const onCopy = (e: ClipboardEvent) => {
-      if (!e.clipboardData) return;
-      e.preventDefault();
-      e.clipboardData.setData('text/html', fullHtml);
-      e.clipboardData.setData('text/plain', fullPlain);
-      copied = true;
-    };
+    const successful = document.execCommand('copy');
+    document.body.removeChild(container);
+    selection?.removeAllRanges();
 
-    document.addEventListener('copy', onCopy, true);
-    try {
-      const successful = document.execCommand('copy');
-      copied = copied || successful;
-    } finally {
-      document.removeEventListener('copy', onCopy, true);
-      selection?.removeAllRanges();
-      if (container.parentNode) {
-        document.body.removeChild(container);
-      }
-    }
-
-    if (copied) {
+    if (successful) {
       return { success: true, isRichText: true };
     }
   } catch (fallbackErr) {

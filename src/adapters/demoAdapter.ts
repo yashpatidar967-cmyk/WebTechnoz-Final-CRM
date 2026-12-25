@@ -72,7 +72,7 @@ export class DemoDataAdapter implements ICRMRepository {
   private memoryCache: Record<string, any> = {};
 
   constructor() {
-    this.initDB().catch(() => {});
+    this.initDB();
   }
 
   private initDB(): Promise<IDBDatabase> {

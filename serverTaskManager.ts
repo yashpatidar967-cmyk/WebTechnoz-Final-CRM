@@ -1,12 +1,7 @@
-import express, { Request, Response, NextFunction, RequestHandler } from 'express';
+import express, { Request, Response, NextFunction } from 'express';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
-import {
-  AuthedRequest,
-  createAuthenticateRequest,
-  ServerSessionRecord,
-} from './serverSecurity';
 
 export type TaskPriority = 'High' | 'Medium' | 'Low';
 export type TaskStatus = 'Pending' | 'In Progress' | 'Completed';
@@ -62,6 +57,16 @@ export interface TaskReminder {
   updatedAt: string;
 }
 
+interface AuthenticatedUser {
+  email: string;
+  uid: string;
+  mode: 'server' | 'firebase';
+}
+
+interface AuthedRequest extends Request {
+  authUser?: AuthenticatedUser;
+}
+
 interface AttachmentMeta {
   id: string;
   name: string;
@@ -75,9 +80,8 @@ interface AttachmentMeta {
 
 interface RegisterTaskManagerOptions {
   dataDir: string;
-  activeSessions: Map<string, ServerSessionRecord>;
+  activeSessions: Map<string, { email: string; createdAt: number; expiresAt: number }>;
   firebaseApiKey?: string;
-  adminEmail?: string;
 }
 
 const VALID_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -128,6 +132,9 @@ const CANONICAL_MIME_BY_EXT: Record<string, string> = {
 };
 
 const PREVIEWABLE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.pdf', '.txt', '.csv']);
+
+// Short-lived cache for verified Firebase ID tokens
+const firebaseTokenCache = new Map<string, { email: string; uid: string; expiresAt: number }>();
 
 export function getTodayKolkataServer(): string {
   return new Intl.DateTimeFormat('en-CA', {
@@ -260,8 +267,7 @@ function writeJsonAtomic(filePath: string, data: unknown): void {
 }
 
 export function registerTaskManagerRoutes(app: express.Application, options: RegisterTaskManagerOptions): void {
-  const { dataDir, activeSessions, firebaseApiKey, adminEmail } = options;
-  const authorizedAdminEmail = adminEmail ? adminEmail.toLowerCase().trim() : '';
+  const { dataDir, activeSessions, firebaseApiKey } = options;
 
   const tasksFile = path.resolve(dataDir, 'tasks.json');
   const remindersFile = path.resolve(dataDir, 'task-reminders.json');
@@ -299,16 +305,13 @@ export function registerTaskManagerRoutes(app: express.Application, options: Reg
     // 1. Check Server Vault session store
     const serverSession = activeSessions.get(token);
     if (serverSession && serverSession.expiresAt > Date.now()) {
-      const sessionEmail = serverSession.email.toLowerCase().trim();
-      if (!authorizedAdminEmail || sessionEmail === authorizedAdminEmail) {
-        req.authUser = {
-          email: sessionEmail,
-          uid: 'master-admin',
-          mode: 'server',
-        };
-        next();
-        return;
-      }
+      req.authUser = {
+        email: serverSession.email.toLowerCase().trim(),
+        uid: 'master-admin',
+        mode: 'server',
+      };
+      next();
+      return;
     }
 
     // 2. Check Firebase ID Token (JWT with 3 segments)
@@ -316,11 +319,9 @@ export function registerTaskManagerRoutes(app: express.Application, options: Reg
       const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
       const cached = firebaseTokenCache.get(tokenHash);
       if (cached && cached.expiresAt > Date.now()) {
-        if (!authorizedAdminEmail || cached.email === authorizedAdminEmail) {
-          req.authUser = { email: cached.email, uid: cached.uid, mode: 'firebase' };
-          next();
-          return;
-        }
+        req.authUser = { email: cached.email, uid: cached.uid, mode: 'firebase' };
+        next();
+        return;
       }
 
       try {
@@ -339,16 +340,14 @@ export function registerTaskManagerRoutes(app: express.Application, options: Reg
           if (fbUser?.email && fbUser?.localId && fbUser?.emailVerified === true) {
             const email = String(fbUser.email).toLowerCase().trim();
             const uid = String(fbUser.localId);
-            if (!authorizedAdminEmail || email === authorizedAdminEmail) {
-              firebaseTokenCache.set(tokenHash, {
-                email,
-                uid,
-                expiresAt: Date.now() + 30 * 1000, // 30-second cache for faster revocation
-              });
-              req.authUser = { email, uid, mode: 'firebase' };
-              next();
-              return;
-            }
+            firebaseTokenCache.set(tokenHash, {
+              email,
+              uid,
+              expiresAt: Date.now() + 30 * 1000, // 30-second cache for faster revocation
+            });
+            req.authUser = { email, uid, mode: 'firebase' };
+            next();
+            return;
           }
         }
       } catch (err) {
@@ -841,8 +840,8 @@ export function registerTaskManagerRoutes(app: express.Application, options: Reg
           dueDate,
           priority: ALLOWED_PRIORITIES.includes(raw.priority) ? raw.priority : 'Medium',
           status: ALLOWED_STATUSES.includes(raw.status) ? raw.status : 'Pending',
-          resourceLinks: validateResourceLinks(raw.resourceLinks),
-          attachments: validateAttachmentsList(raw.attachments, user.email),
+          resourceLinks: Array.isArray(raw.resourceLinks) ? raw.resourceLinks.slice(0, 20) : [],
+          attachments: Array.isArray(raw.attachments) ? raw.attachments.slice(0, 15) : [],
           isPinned: Boolean(raw.isPinned),
           sortOrder: typeof raw.sortOrder === 'number' && Number.isFinite(raw.sortOrder) ? raw.sortOrder : undefined,
           createdBy: user.email,
@@ -936,8 +935,7 @@ export function registerTaskManagerRoutes(app: express.Application, options: Reg
   // =========================================================================
   // AUTHENTICATED FILE ATTACHMENT STORAGE (Strict Validation & Isolation)
   // =========================================================================
-  const attachmentJsonParser = express.json({ limit: '10mb' });
-  router.post('/attachments', attachmentJsonParser, (req: AuthedRequest, res: Response) => {
+  router.post('/attachments', (req: AuthedRequest, res: Response) => {
     try {
       const user = req.authUser!;
       const { name, mimeType, dataBase64 } = req.body || {};

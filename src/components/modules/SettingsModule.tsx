@@ -37,12 +37,6 @@ import { firebaseConfig, AUTHORIZED_ADMIN_EMAIL, DEFAULT_ADMIN_EMAIL } from '../
 import { MessageTemplatesSettings } from './MessageTemplatesSettings';
 import { SecurityLoginSettings } from './SecurityLoginSettings';
 import { BackupRestoreManager } from './BackupRestoreManager';
-import {
-  buildClientsCsv,
-  buildServicesCsv,
-  buildInvoicesCsv,
-  buildPaymentsCsv,
-} from '../../utils/csv';
 
 interface SettingsModuleProps {
   settings: CompanySettings;
@@ -236,19 +230,61 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   };
 
   const exportClientsCsv = () => {
-    downloadCsv(buildClientsCsv(clients), 'WebTechnoz_Clients.csv');
+    const headers = ['ID', 'Company Name', 'Contact Person', 'Email', 'Phone', 'Onboarding Date', 'Status'];
+    const rows = clients.map((c) => [
+      c.id,
+      `"${c.companyName}"`,
+      `"${c.contactPerson}"`,
+      c.email,
+      c.phone,
+      c.onboardingDate,
+      c.status,
+    ]);
+    downloadCsv([headers.join(','), ...rows.map((r) => r.join(','))].join('\n'), 'WebTechnoz_Clients.csv');
   };
 
   const exportServicesCsv = () => {
-    downloadCsv(buildServicesCsv(services), 'WebTechnoz_Services.csv');
+    const headers = ['ID', 'Service Name', 'Client Name', 'Frequency', 'Onboarding Date', 'Price (INR)', 'Next Renewal', 'Status'];
+    const rows = services.map((s) => [
+      s.id,
+      `"${s.serviceName}"`,
+      `"${s.clientName}"`,
+      s.billingFrequency,
+      s.startDate || s.onboardingDate || s.createdAt?.slice(0, 10) || '',
+      s.price,
+      s.nextRenewalDate || '',
+      s.status,
+    ]);
+    downloadCsv([headers.join(','), ...rows.map((r) => r.join(','))].join('\n'), 'WebTechnoz_Services.csv');
   };
 
   const exportInvoicesCsv = () => {
-    downloadCsv(buildInvoicesCsv(invoices), 'WebTechnoz_Invoices.csv');
+    const headers = ['Invoice #', 'Client Name', 'Issue Date', 'Due Date', 'Total (INR)', 'Amount Paid', 'Balance Due', 'Status'];
+    const rows = invoices.map((inv) => [
+      inv.invoiceNumber,
+      `"${inv.clientName}"`,
+      inv.issueDate,
+      inv.dueDate,
+      inv.total,
+      inv.amountPaid || 0,
+      inv.balanceDue || 0,
+      inv.status,
+    ]);
+    downloadCsv([headers.join(','), ...rows.map((r) => r.join(','))].join('\n'), 'WebTechnoz_Invoices.csv');
   };
 
   const exportPaymentsCsv = () => {
-    downloadCsv(buildPaymentsCsv(payments), 'WebTechnoz_Payments.csv');
+    const headers = ['Payment ID', 'Invoice #', 'Client Name', 'Amount (INR)', 'Date', 'Method', 'Reference'];
+    const rows = payments.map((p) => [
+      p.id,
+      p.invoiceNumber,
+      `"${p.clientName || ''}"`,
+      p.amount,
+      p.paymentDate,
+      p.paymentMethod,
+      `"${p.transactionReference || ''}"`,
+    ]);
+    downloadCsv([headers.join(','), ...rows.map((r) => r.join(','))].join('\n'), 'WebTechnoz_Payments.csv');
   };
 
   const downloadCsv = (content: string, filename: string) => {
@@ -258,12 +294,8 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     link.href = url;
     link.setAttribute('download', filename);
     document.body.appendChild(link);
-    try {
-      link.click();
-    } finally {
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-    }
+    link.click();
+    document.body.removeChild(link);
   };
 
   const [checkingConnectionType, setCheckingConnectionType] = useState<'verify' | 'test' | null>(null);
