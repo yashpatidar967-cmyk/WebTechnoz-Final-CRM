@@ -1265,6 +1265,70 @@ function registerTaskManagerRoutes(app, options) {
   app.use("/api/tasks", router);
 }
 
+// serverCors.ts
+function normalizeOrigin(raw) {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+      return null;
+    }
+    if (parsed.pathname !== "/") {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+function parseAllowedOrigins(allowedOriginsEnv, publicOriginEnv) {
+  const normalizedSet = /* @__PURE__ */ new Set();
+  const rawEntries = [
+    ...(allowedOriginsEnv || "").split(","),
+    ...publicOriginEnv ? [publicOriginEnv] : []
+  ];
+  for (const entry of rawEntries) {
+    const normalized = normalizeOrigin(entry);
+    if (normalized) {
+      normalizedSet.add(normalized);
+    }
+  }
+  return Array.from(normalizedSet);
+}
+function isOriginAllowed(origin, req, allowedOrigins = []) {
+  if (!origin) return true;
+  let parsedOrigin;
+  try {
+    parsedOrigin = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (parsedOrigin.protocol !== "http:" && parsedOrigin.protocol !== "https:") {
+    return false;
+  }
+  if (parsedOrigin.origin !== origin) {
+    return false;
+  }
+  if (allowedOrigins.includes(parsedOrigin.origin)) {
+    return true;
+  }
+  const effectiveProtocol = req.secure || req.protocol === "https" ? "https:" : "http:";
+  if (parsedOrigin.protocol !== effectiveProtocol) {
+    return false;
+  }
+  const rawHost = Array.isArray(req.headers.host) ? req.headers.host[0] : req.headers.host;
+  const requestHost = typeof rawHost === "string" ? rawHost.trim() : "";
+  if (!requestHost || /[\s/@\\?#]/.test(requestHost)) {
+    return false;
+  }
+  const expectedOrigin = normalizeOrigin(`${effectiveProtocol}//${requestHost}`);
+  return expectedOrigin !== null && parsedOrigin.origin === expectedOrigin;
+}
+
 // server.ts
 dotenv.config();
 var __filename = fileURLToPath(import.meta.url);
