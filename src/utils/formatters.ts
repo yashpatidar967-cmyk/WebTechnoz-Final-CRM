@@ -1,18 +1,86 @@
 import { BillingFrequency } from '../types';
 
 /**
+ * Safely converts an unknown numeric value to a finite number, defaulting to 0.
+ */
+export function toSafeNumber(value: unknown, fallback = 0): number {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : fallback;
+  }
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+  return fallback;
+}
+
+/**
+ * Null-safe Indian locale number formatting (e.g., 1,50,000 or 1,50,000.00).
+ */
+export function formatNumberIN(
+  value: unknown,
+  options?: Intl.NumberFormatOptions
+): string {
+  const safeValue = toSafeNumber(value, 0);
+  try {
+    return safeValue.toLocaleString('en-IN', options);
+  } catch {
+    return String(safeValue);
+  }
+}
+
+/**
+ * Null-safe INR amount string with ₹ prefix (e.g., ₹1,50,000.00).
+ */
+export function formatCurrencyAmount(
+  value: unknown,
+  options?: Intl.NumberFormatOptions
+): string {
+  return `₹${formatNumberIN(value, options)}`;
+}
+
+/**
+ * Null-safe label formatter for status strings (e.g., 'partially_paid' -> 'PARTIALLY PAID').
+ */
+export function formatStatusLabel(
+  status?: string | null,
+  fallback = 'UNKNOWN'
+): string {
+  if (typeof status !== 'string') return fallback;
+  const trimmed = status.trim();
+  if (!trimmed) return fallback;
+  return trimmed.toUpperCase().replace(/_/g, ' ');
+}
+
+/**
+ * Null-safe label formatter for payment methods (e.g., 'bank_transfer' -> 'bank transfer' or 'BANK TRANSFER').
+ */
+export function formatPaymentMethodLabel(
+  method?: string | null,
+  options?: { uppercase?: boolean; fallback?: string }
+): string {
+  const fallback = options?.fallback ?? 'N/A';
+  if (typeof method !== 'string') return fallback;
+  const trimmed = method.trim();
+  if (!trimmed) return fallback;
+  const normalized = trimmed.replace(/_/g, ' ');
+  return options?.uppercase ? normalized.toUpperCase() : normalized;
+}
+
+/**
  * Format amount into INR currency string: ₹1,50,000.00
  */
-export function formatCurrency(amount: number, currency = 'INR'): string {
-  if (isNaN(amount)) return '₹0';
+export function formatCurrency(amount: number | null | undefined, currency = 'INR'): string {
+  const safeAmount = toSafeNumber(amount, NaN);
+  if (isNaN(safeAmount)) return '₹0';
   try {
     return new Intl.NumberFormat('en-IN', {
       style: 'currency',
       currency: currency === 'INR' ? 'INR' : currency,
       maximumFractionDigits: 2,
-    }).format(amount);
+    }).format(safeAmount);
   } catch {
-    return `₹${amount.toLocaleString('en-IN')}`;
+    return `₹${safeAmount.toLocaleString('en-IN')}`;
   }
 }
 
