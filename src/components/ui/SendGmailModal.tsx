@@ -37,6 +37,7 @@ import {
   openGmailComposeSmart,
   launchNativeMailto,
   generateWhatsAppUrl,
+  detectMobilePlatform,
 } from '../../services/templateService';
 import { MessageOperationId, MessageTemplate, CompanySettings, Invoice } from '../../types';
 import { generateInvoicePdfBlob } from '../../utils/pdfGenerator';
@@ -118,6 +119,8 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
   // Formatting state & refs
   const [showBodyPreview, setShowBodyPreview] = useState(false);
   const bodyInputRef = useRef<HTMLTextAreaElement>(null);
+
+  const isMobile = useMemo(() => detectMobilePlatform() !== 'desktop', []);
 
   // Excluded templates per user preference (prospect follow-up and meeting were removed)
   const excludedTemplateIds = useMemo(() => new Set<string>(['prospect_followup', 'prospect_meeting']), []);
@@ -682,10 +685,10 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
               size="sm"
               icon={<Mail className="w-3.5 h-3.5 text-[#475569]" />}
               onClick={handleOpenInDefaultMail}
-              title="Open in default system mail client (Outlook, Apple Mail, Thunderbird)"
+              title="Open in default system mail client (Phone Gmail app, Outlook, Apple Mail)"
               className="w-full sm:w-auto"
             >
-              Default Mail App
+              {isMobile ? 'Phone Gmail App' : 'Default Mail App'}
             </Button>
           </div>
 
@@ -703,7 +706,7 @@ export const SendGmailModal: React.FC<SendGmailModalProps> = ({
               onClick={handleOpenInGmail}
               title="Open and compose in Gmail"
             >
-              Open in Gmail
+              {isMobile ? 'Open in Gmail App' : 'Open in Gmail'}
             </Button>
           </div>
         </div>
