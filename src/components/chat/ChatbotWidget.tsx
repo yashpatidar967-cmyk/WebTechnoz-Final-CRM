@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { Client, ClientService, Invoice, Prospect } from '../../types';
 import { calculateDaysRemaining, formatCurrency } from '../../utils/formatters';
+import { auth } from '../../firebase';
+import { getInMemoryServerToken } from '../../context/AuthContext';
 
 interface ChatMessage {
   id: string;
@@ -182,11 +184,19 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
 
       // Helper to post to an endpoint with safe text inspection before JSON parsing
       const sendRequest = async (endpoint: string) => {
+        let token = getInMemoryServerToken() || '';
+        if (auth.currentUser) {
+          token = await auth.currentUser.getIdToken().catch(() => token);
+        }
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+        };
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
+        }
         const response = await fetch(endpoint, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
+          headers,
           body: JSON.stringify({
             messages: payloadMessages,
             crmContext,

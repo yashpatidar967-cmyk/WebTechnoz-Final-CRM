@@ -14,9 +14,6 @@ import {
   AlertTriangle,
   RefreshCw,
   MessageSquare,
-  FileJson,
-  Upload,
-  HardDrive,
   RotateCcw,
   BookOpen,
   GripVertical,
@@ -34,14 +31,12 @@ import {
   addServiceCategory,
   updateServiceCategory,
   reorderServiceCategories,
-  exportCompleteDatabaseSnapshot,
-  restoreDatabaseFromSnapshot,
-  DatabaseSnapshot,
 } from '../../services/db';
 import { useAuth } from '../../context/AuthContext';
 import { firebaseConfig, AUTHORIZED_ADMIN_EMAIL, DEFAULT_ADMIN_EMAIL } from '../../firebase';
 import { MessageTemplatesSettings } from './MessageTemplatesSettings';
 import { SecurityLoginSettings } from './SecurityLoginSettings';
+import { BackupRestoreManager } from './BackupRestoreManager';
 
 interface SettingsModuleProps {
   settings: CompanySettings;
@@ -303,9 +298,6 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     document.body.removeChild(link);
   };
 
-  const [isExportingJson, setIsExportingJson] = useState(false);
-  const [isRestoringJson, setIsRestoringJson] = useState(false);
-  const [restoreFeedback, setRestoreFeedback] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [checkingConnectionType, setCheckingConnectionType] = useState<'verify' | 'test' | null>(null);
   const [connectionTestFeedback, setConnectionTestFeedback] = useState<{
     connected: boolean;
@@ -333,65 +325,6 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       });
     } finally {
       setCheckingConnectionType(null);
-    }
-  };
-
-  const handleExportJsonBackup = async () => {
-    try {
-      setIsExportingJson(true);
-      const snapshot = await exportCompleteDatabaseSnapshot();
-      const content = JSON.stringify(snapshot, null, 2);
-      const dateStr = new Date().toISOString().split('T')[0];
-      const blob = new Blob([content], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `WebTechnoz_CRM_Full_Backup_${dateStr}.json`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      setRestoreFeedback({
-        text: `Full backup downloaded successfully (${snapshot.counts.clients} clients, ${snapshot.counts.invoices} invoices).`,
-        type: 'success',
-      });
-      setTimeout(() => setRestoreFeedback(null), 6000);
-    } catch (err: any) {
-      console.error('Backup export failed:', err);
-      setRestoreFeedback({ text: 'Failed to create backup export: ' + (err.message || String(err)), type: 'error' });
-    } finally {
-      setIsExportingJson(false);
-    }
-  };
-
-  const handleFileRestore = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    try {
-      setIsRestoringJson(true);
-      const text = await file.text();
-      const parsed = JSON.parse(text);
-
-      if (!parsed.collections) {
-        throw new Error('Invalid backup file. Required collections missing.');
-      }
-
-      const res = await restoreDatabaseFromSnapshot(parsed);
-      await onRefresh();
-      setRestoreFeedback({
-        text: `Database restored successfully! Verified: ${res.restoredCounts.clients} clients, ${res.restoredCounts.clientServices} services, ${res.restoredCounts.invoices} invoices.`,
-        type: 'success',
-      });
-      setTimeout(() => setRestoreFeedback(null), 8000);
-    } catch (err: any) {
-      console.error('Restore error:', err);
-      setRestoreFeedback({
-        text: 'Failed to restore database: ' + (err.message || 'Invalid format'),
-        type: 'error',
-      });
-    } finally {
-      setIsRestoringJson(false);
-      e.target.value = '';
     }
   };
 
@@ -573,7 +506,6 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                 variant="full"
                 services={services}
                 clients={clients}
-                prospects={prospects}
                 companySettings={formData}
                 onRefresh={onRefresh}
               />
@@ -681,7 +613,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                         onChange={(e) => setFormData({ ...formData, googleCalendarAutoSync: e.target.checked })}
                         className="w-4 h-4 rounded border-[#CBD5E1] dark:border-slate-600 text-[#2563EB] focus:ring-[#2563EB]"
                       />
-                      <span>Auto-Sync Renewals &amp; Prospect Follow-Ups (detects new, edited, renewed &amp; scheduled follow-ups across CRM)</span>
+                      <span>Auto-Sync Due Service Renewals (automatically syncs to Google Calendar whenever a service is added, edited, renewed, or deleted)</span>
                     </label>
                     <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-6">
                       <label className="inline-flex items-center gap-2 cursor-pointer text-[#0F172A] dark:text-slate-200 font-medium">
@@ -1058,101 +990,11 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                 </div>
               </div>
 
-              {/* Complete Database JSON Snapshot Backup & Restore (Phases 7 & 8) */}
-              <div className="p-4 sm:p-5 rounded-xl border border-[#CBD5E1] bg-white dark:bg-[#1E293B] space-y-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start sm:items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-[#2563EB] text-white flex items-center justify-center shrink-0">
-                      <FileJson className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-[#0F172A] dark:text-white">
-                        Complete Database Snapshot (JSON Backup & Restore)
-                      </h3>
-                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                        Download a 100% comprehensive offline JSON export of all CRM records (clients, services, invoices, payments, expenses, prospects, settings) or safely restore records into Firestore.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {restoreFeedback && (
-                  <div
-                    className={`p-3.5 rounded-xl text-xs font-semibold flex items-center gap-2 ${
-                      restoreFeedback.type === 'success'
-                        ? 'bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46]'
-                        : 'bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B]'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>{restoreFeedback.text}</span>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                  <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#111827] flex flex-col justify-between">
-                    <div>
-                      <h4 className="text-sm sm:text-xs font-bold text-[#0F172A] dark:text-white flex items-center gap-1.5">
-                        <HardDrive className="w-3.5 h-3.5 text-[#2563EB]" />
-                        Export Full Database Snapshot
-                      </h4>
-                      <p className="text-xs sm:text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1">
-                        Creates an offline timestamped JSON backup file containing all 9 collections in your verified Firestore instance.
-                      </p>
-                    </div>
-                    <div className="mt-4">
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        loading={isExportingJson}
-                        icon={<Download className="w-3.5 h-3.5" />}
-                        onClick={handleExportJsonBackup}
-                        className="w-full sm:w-auto"
-                      >
-                        Download Full Backup (JSON)
-                      </Button>
-                    </div>
-                  </div>
-
-                  <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#111827] flex flex-col justify-between">
-                    <div>
-                      <h4 className="text-sm sm:text-xs font-bold text-[#0F172A] dark:text-white flex items-center gap-1.5">
-                        <Upload className="w-3.5 h-3.5 text-[#059669]" />
-                        Restore Database from Snapshot
-                      </h4>
-                      <p className="text-xs sm:text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1">
-                        Safely merges records from a previously exported JSON backup back into Firestore. Non-destructive merge preserves newer existing data.
-                      </p>
-                    </div>
-                    <div className="mt-4">
-                      <label className="inline-flex w-full sm:w-auto">
-                        <input
-                          type="file"
-                          accept=".json,application/json"
-                          onChange={handleFileRestore}
-                          disabled={isRestoringJson}
-                          className="hidden"
-                        />
-                        <span className="w-full sm:w-auto min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-[#1E293B] border border-[#CBD5E1] dark:border-[#475569] text-[#1E293B] dark:text-white hover:border-[#2563EB] cursor-pointer shadow-2xs">
-                          <Upload className="w-3.5 h-3.5 text-[#2563EB]" />
-                          {isRestoringJson ? 'Restoring records...' : 'Select JSON Backup File'}
-                        </span>
-                      </label>
-                    </div>
-                  </div>
-                </div>
-
-                {/* GCP Firestore Automated Backup Guide */}
-                <div className="p-3.5 bg-[#EFF6FF] dark:bg-blue-950/30 border border-[#BFDBFE] dark:border-blue-800/40 rounded-xl text-xs text-[#1E40AF] dark:text-blue-300 space-y-1.5">
-                  <p className="font-bold flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-[#2563EB]" />
-                    Google Cloud Firestore Automated Disaster Recovery Architecture
-                  </p>
-                  <p className="text-[11px] text-[#334155] dark:text-[#94A3B8] leading-relaxed">
-                    <strong>Automated Cloud Backups:</strong> For automated daily scheduled backups across all collections, you can activate Google Cloud Firestore Scheduled Backups or Point-In-Time Recovery (PITR) directly in Google Cloud Console for project <code className="bg-white px-1 py-0.5 rounded border border-blue-200">midyear-yew-dxjsq</code> (Firebase Blaze / GCP Standard pay-as-you-go billing required by Google Cloud for Cloud Storage bucket exports).
-                  </p>
-                </div>
-              </div>
+              {/* Automated Daily Backups, Google Drive Mirror, Date-Wise Download & Safe Restore */}
+              <BackupRestoreManager
+                companySettings={formData}
+                onRefresh={onRefresh}
+              />
             </div>
           )}
 
