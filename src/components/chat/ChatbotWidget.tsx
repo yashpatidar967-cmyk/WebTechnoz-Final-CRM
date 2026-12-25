@@ -176,13 +176,13 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
     try {
       const crmContext = getCrmContextSnapshot();
 
-      // Format payload for server-side /api/chat
-      const payloadMessages = newMessages.map((m) => ({
+      // Format payload for server-side /api/chat (respecting 20-message server limit)
+      const payloadMessages = newMessages.slice(-20).map((m) => ({
         role: m.role,
         text: m.text,
       }));
 
-      // Helper to post to an endpoint with safe text inspection before JSON parsing
+      // Helper to post to an endpoint with Bearer auth, 401 Firebase token refresh, and safe JSON inspection
       const sendRequest = async (endpoint: string) => {
         let token = getInMemoryServerToken() || '';
         if (auth.currentUser) {
@@ -224,7 +224,9 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
         }
 
         if (!response.ok) {
-          throw new Error(jsonData.error || `Server responded with ${response.status}`);
+          const apiErr: any = new Error(jsonData.error || `Server responded with ${response.status}`);
+          apiErr.status = response.status;
+          throw apiErr;
         }
 
         return jsonData;
@@ -273,10 +275,19 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
       console.error('Chatbot error:', err);
       const isHtmlErr = err?.message === 'API_RETURNED_HTML' || err?.message?.includes('<!doctype');
       const is404 = err?.message?.includes('404');
-      setError(isHtmlErr ? 'Web host returned HTML instead of API JSON.' : (err.message || 'Server error'));
+      const is401 = err?.status === 401;
+      setError(
+        is401
+          ? 'Session expired or not signed in. Please sign in again.'
+          : isHtmlErr
+            ? 'Web host returned HTML instead of API JSON.'
+            : (err.message || 'Server error')
+      );
 
       let errorText = `⚠️ **Unable to complete request**: ${err.message || 'Server error'}. Please verify that the Gemini API is accessible.`;
-      if (err?.message?.includes('GEMINI_API_KEY')) {
+      if (is401) {
+        errorText = `🔒 **Sign-In Required**\n\nYour authentication session has expired or is missing. Please sign in again to continue using the WebTechnoz AI Assistant.`;
+      } else if (err?.message?.includes('GEMINI_API_KEY')) {
         errorText = `⚠️ **Gemini API Key Required on Hostinger**\n\n${err.message}\n\n**Quick Fix on Hostinger:**\n1. Open Hostinger File Manager → \`public_html\`.\n2. Create a file named \`.env\` (or edit existing).\n3. Add your key: \`GEMINI_API_KEY="your_google_gemini_api_key"\`\n4. Save the file.`;
       } else if (isHtmlErr || is404) {
         errorText = `⚠️ **Backend Service Not Active on Web Host**\n\nThe web host responded with an HTML document instead of the Gemini API JSON response.\n\n**To enable the Gemini AI Chatbot on Hostinger:**\n• **Option 1 (Hostinger Web / Shared Hosting):** When uploading \`dist/\`, ensure the \`api/\` folder (containing \`chat.php\`) is present, and add a \`.env\` file in \`public_html\` with \`GEMINI_API_KEY="your_key"\`.\n• **Option 2 (Hostinger Node.js):** In Hostinger hPanel → Node.js, ensure status is Running with startup file \`server.js\` and \`GEMINI_API_KEY\` set in Environment Variables.\n\nTest your endpoint anytime by opening \`/api/health.php\` or \`/api/health\` in your browser.`;
