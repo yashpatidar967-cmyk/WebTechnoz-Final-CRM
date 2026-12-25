@@ -109,13 +109,13 @@ export const formatDateKolkata = formatDate;
 /**
  * Returns today's date in YYYY-MM-DD format in Asia/Kolkata timezone
  */
-export function getTodayKolkata(): string {
+export function getTodayKolkata(date: Date = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Kolkata',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).format(new Date());
+  }).format(date);
   return parts; // Returns YYYY-MM-DD
 }
 

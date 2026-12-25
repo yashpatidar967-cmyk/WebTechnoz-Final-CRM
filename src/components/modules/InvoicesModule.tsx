@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Receipt,
   Plus,
@@ -44,7 +44,7 @@ import {
   formatInvoiceTermsLines,
   resolveInvoiceTermsLines,
   WEBTECHNOZ_LOGO_URL,
-  WEBTECHNOZ_SIGNATURE_URL,
+  getAuthorizedSignatureDataUrl,
 } from '../../utils/pdfGenerator';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
@@ -106,6 +106,20 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isPreviewOpen) return;
+    let cancelled = false;
+    getAuthorizedSignatureDataUrl().then((dataUrl) => {
+      if (!cancelled) {
+        setSignatureDataUrl(dataUrl);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isPreviewOpen]);
   const [isRecordPaymentOpen, setIsRecordPaymentOpen] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -2854,12 +2868,16 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                     <span className="text-[11px] font-bold text-[#111111] dark:text-white">
                       For {companySettings.companyName || 'WebTechnoz'}
                     </span>
-                    <div className="bg-[#FFFFFF] px-2 py-1 rounded my-1">
-                      <img
-                        src={WEBTECHNOZ_SIGNATURE_URL}
-                        alt="Authorized Signatory"
-                        className="h-10 w-auto object-contain"
-                      />
+                    <div className="bg-[#FFFFFF] px-2 py-1 rounded my-1 min-h-[48px] flex items-center justify-end">
+                      {signatureDataUrl ? (
+                        <img
+                          src={signatureDataUrl}
+                          alt="Authorized Signatory"
+                          className="h-10 w-auto object-contain"
+                        />
+                      ) : (
+                        <div className="h-10 w-24" aria-hidden="true" />
+                      )}
                     </div>
                     <span className="text-[10.5px] font-semibold text-[#475569] dark:text-slate-400 border-t border-[#94A3B8] dark:border-slate-600 pt-1 w-32">
                       Authorized Signatory
