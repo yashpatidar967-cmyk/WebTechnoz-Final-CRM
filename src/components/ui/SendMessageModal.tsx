@@ -6,7 +6,6 @@ import {
   Check,
   ExternalLink,
   Settings,
-  Send,
   User,
   Phone,
   AlertCircle,
@@ -33,6 +32,7 @@ import {
   generateWhatsAppUrl,
   generateMailtoUrl,
   openGmailComposeSmart,
+  detectMobilePlatform,
 } from '../../services/templateService';
 import { Modal } from './Modal';
 import { Button } from './Button';
@@ -95,6 +95,7 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
 
   // Editable draft states for the active modal session
   const [draftWhatsApp, setDraftWhatsApp] = useState('');
+  const [draftRecipientEmail, setDraftRecipientEmail] = useState(recipientEmail || '');
   const [draftEmailSubject, setDraftEmailSubject] = useState('');
   const [draftEmailBody, setDraftEmailBody] = useState('');
   const [copied, setCopied] = useState(false);
@@ -105,10 +106,18 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
     actionLabel?: string;
   } | null>(null);
 
+  const isMobile = useMemo(() => detectMobilePlatform() !== 'desktop', []);
+
   // Formatting state & refs
   const [showEmailPreview, setShowEmailPreview] = useState(false);
   const emailBodyRef = useRef<HTMLTextAreaElement>(null);
   const whatsappTextRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setDraftRecipientEmail(recipientEmail || '');
+    }
+  }, [isOpen, recipientEmail]);
 
   // Excluded templates per user preference (prospect follow-up and meeting were removed)
   const excludedTemplateIds = useMemo(() => new Set<string>(['prospect_followup', 'prospect_meeting']), []);
@@ -353,6 +362,7 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
   };
 
   const handleOpenGmail = () => {
+    const targetEmail = (draftRecipientEmail || recipientEmail || '').trim();
     // 1. Synchronously copy pure native-font HTML email body (no font-family overrides, no Subject prefix)
     //    so regular & bold text paste into Gmail in Gmail's exact default font.
     const copiedSync = copyRichEmailSync(draftEmailBody);
@@ -363,7 +373,7 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
     // 2. On Mobile: synchronously launch the inbuilt Gmail / Mail app via mailto: with To, Subject & Body.
     //    On Desktop: open Gmail Web Compose without &body= so the user's default Gmail signature loads cleanly.
     const launch = openGmailComposeSmart({
-      email: recipientEmail,
+      email: targetEmail,
       subject: draftEmailSubject,
       body: draftEmailBody,
       includeBodyOnDesktop: false,
@@ -385,7 +395,8 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
   };
 
   const handleSendEmail = () => {
-    const url = generateMailtoUrl(recipientEmail, draftEmailSubject, draftEmailBody);
+    const targetEmail = (draftRecipientEmail || recipientEmail || '').trim();
+    const url = generateMailtoUrl(targetEmail, draftEmailSubject, draftEmailBody);
     window.location.href = url;
   };
 
@@ -679,22 +690,28 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
         {/* Tab 2: Email Editor */}
         {effectiveChannel === 'email' && (
           <div className="space-y-3">
-            {!recipientEmail && (
-              <div className="p-2.5 bg-[#FFFBEB] border border-[#FDE68A] rounded-lg flex items-center gap-2 text-xs text-[#92400E]">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>No email address provided for this recipient. You can still open Gmail and enter the recipient email there.</span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Recipient Email</label>
+                <input
+                  type="email"
+                  value={draftRecipientEmail}
+                  onChange={(e) => setDraftRecipientEmail(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB] shadow-2xs"
+                  placeholder="client@example.com"
+                />
               </div>
-            )}
 
-            <div>
-              <label className="block font-semibold text-[#0F172A] mb-1">Email Subject</label>
-              <input
-                type="text"
-                value={draftEmailSubject}
-                onChange={(e) => setDraftEmailSubject(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB] shadow-2xs"
-                placeholder="Email Subject..."
-              />
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Email Subject</label>
+                <input
+                  type="text"
+                  value={draftEmailSubject}
+                  onChange={(e) => setDraftEmailSubject(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB] shadow-2xs"
+                  placeholder="Email Subject..."
+                />
+              </div>
             </div>
 
             <div>
@@ -795,9 +812,13 @@ export const SendMessageModal: React.FC<SendMessageModalProps> = ({
                 className="w-full sm:w-auto bg-[#EA4335] hover:bg-[#d93025] text-white border-transparent shadow-xs font-semibold"
                 icon={<GmailIcon className="w-3.5 h-3.5" />}
                 onClick={handleOpenGmail}
-                title="Open Gmail compose with your Gmail signature loaded and formatted body copied for Ctrl+V"
+                title={
+                  isMobile
+                    ? 'Open your phone inbuilt Gmail / Mail app with message pre-filled'
+                    : 'Open Gmail compose with your Gmail signature loaded and formatted body copied for Ctrl+V'
+                }
               >
-                Open in Gmail
+                {isMobile ? 'Open in Gmail App' : 'Open in Gmail'}
               </Button>
             )}
           </div>

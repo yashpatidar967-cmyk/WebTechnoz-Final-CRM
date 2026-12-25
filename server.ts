@@ -17,6 +17,14 @@ import {
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { registerTaskManagerRoutes } from './serverTaskManager';
+import {
+  BASE_CHAT_SYSTEM_INSTRUCTION,
+  createAuthenticateRequest,
+  createCorsMiddleware,
+  createUserRateLimiter,
+  ServerSessionRecord,
+  validateAndBuildChatRequest,
+} from './serverSecurity';
 
 dotenv.config();
 
@@ -27,13 +35,16 @@ const __dirname = path.dirname(__filename);
 // PERMANENT ADMINISTRATOR AUTHENTICATION STORAGE (PHASE 6)
 // Independent of Firebase, persists across restarts, rebuilds and redeployments
 // =========================================================================
-const MASTER_ADMIN_EMAIL = 'yashpatidar967@gmail.com';
-const MASTER_ADMIN_UID = 'master-admin';
-const DATA_DIR = process.env.CRM_DATA_DIR
-  ? path.resolve(process.env.CRM_DATA_DIR)
-  : path.resolve(__dirname, '.data');
+const MASTER_ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'yashpatidar967@gmail.com').toLowerCase().trim();
+const ADMIN_BACKUP_PEPPER = process.env.ADMIN_BACKUP_PEPPER || 'wt_backup:';
+const MIN_PASSWORD_LENGTH = 12;
+const ALLOWED_ORIGINS_LIST = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.resolve(__dirname, '.data');
 const AUTH_FILE = path.resolve(DATA_DIR, 'admin-auth.json');
-const AUDIT_LOG_FILE = path.resolve(DATA_DIR, 'security-audit.log');
+const SIGNATURE_ASSET_PATH = path.resolve(__dirname, 'server-assets', 'authorized-signature.png');
 
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -236,8 +247,18 @@ function writeAuthConfig(config: AdminAuthConfig): void {
   fs.writeFileSync(AUTH_FILE, JSON.stringify(config, null, 2), 'utf-8');
 }
 
-function hashPassword(password: string, salt: string): string {
-  return crypto.scryptSync(password, salt, 64).toString('hex');
+function scryptAsync(password: string | Buffer, salt: string | Buffer, keylen: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, keylen, (err, derivedKey) => {
+      if (err) reject(err);
+      else resolve(derivedKey);
+    });
+  });
+}
+
+async function hashPassword(password: string, salt: string): Promise<string> {
+  const derived = await scryptAsync(password, salt, 64);
+  return derived.toString('hex');
 }
 
 // =========================================================================
@@ -334,12 +355,36 @@ function verifyTotpToken(
   return { valid: false };
 }
 
-function hashBackupCode(code: string): string {
+async function hashBackupCode(code: string, saltHex?: string): Promise<string> {
   const normalized = (code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  return crypto.createHash('sha256').update(`wt_backup:${normalized}`).digest('hex');
+  if (saltHex) {
+    const derived = (await scryptAsync(`${ADMIN_BACKUP_PEPPER}${normalized}`, saltHex, 32)).toString('hex');
+    return `scrypt$${saltHex}$${derived}`;
+  }
+  return crypto.createHash('sha256').update(`${ADMIN_BACKUP_PEPPER}${normalized}`).digest('hex');
 }
 
-function generateBackupCodes(count = 8): { plainCodes: string[]; hashes: string[] } {
+async function verifyStoredBackupHash(storedHash: string, candidateCode: string): Promise<boolean> {
+  try {
+    if (storedHash.startsWith('scrypt$')) {
+      const parts = storedHash.split('$');
+      if (parts.length !== 3) return false;
+      const expected = await hashBackupCode(candidateCode, parts[1]);
+      const a = Buffer.from(storedHash, 'utf8');
+      const b = Buffer.from(expected, 'utf8');
+      return a.length === b.length && crypto.timingSafeEqual(a, b);
+    }
+    // Legacy SHA-256 hash comparison
+    const legacyHash = await hashBackupCode(candidateCode);
+    const a = Buffer.from(storedHash, 'hex');
+    const b = Buffer.from(legacyHash, 'hex');
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
+}
+
+async function generateBackupCodes(count = 8): Promise<{ plainCodes: string[]; hashes: string[] }> {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const plainCodes: string[] = [];
   const hashes: string[] = [];
@@ -350,16 +395,17 @@ function generateBackupCodes(count = 8): { plainCodes: string[]; hashes: string[
       raw += chars[bytes[j] % chars.length];
     }
     const formatted = `${raw.slice(0, 4)}-${raw.slice(4, 8)}`;
+    const saltHex = crypto.randomBytes(16).toString('hex');
     plainCodes.push(formatted);
-    hashes.push(hashBackupCode(formatted));
+    hashes.push(await hashBackupCode(formatted, saltHex));
   }
   return { plainCodes, hashes };
 }
 
-function verifyTotpOrBackupCode(
+async function verifyTotpOrBackupCode(
   config: AdminAuthConfig,
   rawCode: string
-): { valid: boolean; usedBackupCode?: boolean; replayed?: boolean } {
+): Promise<{ valid: boolean; usedBackupCode?: boolean; replayed?: boolean }> {
   if (!config.totp?.enabled || !config.totp.secret) {
     return { valid: false };
   }
@@ -383,14 +429,13 @@ function verifyTotpOrBackupCode(
   // 2. Check 8-character one-time backup recovery code
   const hashes = config.totp.backupCodeHashes || [];
   if (hashes.length > 0) {
-    const candidateHash = hashBackupCode(trimmed);
-    const matchIndex = hashes.findIndex((h) => {
-      try {
-        return crypto.timingSafeEqual(Buffer.from(h, 'hex'), Buffer.from(candidateHash, 'hex'));
-      } catch {
-        return false;
+    let matchIndex = -1;
+    for (let i = 0; i < hashes.length; i++) {
+      if (await verifyStoredBackupHash(hashes[i], trimmed)) {
+        matchIndex = i;
+        break;
       }
-    });
+    }
     if (matchIndex !== -1) {
       config.totp.backupCodeHashes = hashes.filter((_, idx) => idx !== matchIndex);
       writeAuthConfig(config);
@@ -402,12 +447,242 @@ function verifyTotpOrBackupCode(
 }
 
 // In-memory rate limiting, pending MFA challenges, and active session store
-const failedLoginAttempts = new Map<string, { count: number; lockUntil: number }>();
+const AUTH_MAX_FAILED_ATTEMPTS = 5;
+const AUTH_LOCKOUT_MS = 15 * 60 * 1000;
+const AUTH_ATTEMPT_TTL_MS = 15 * 60 * 1000;
+const MAX_FAILED_LOGIN_ENTRIES = 1000;
+
+interface FailedAttemptEntry {
+  count: number;
+  lockUntil: number;
+  expiresAt: number;
+}
+
+const failedLoginAttempts = new Map<string, FailedAttemptEntry>();
+
+function parseTrustProxySetting(raw: string | undefined): boolean | number | string {
+  if (!raw) return false;
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  if (lower === 'false' || lower === '0' || lower === 'off' || lower === 'no') return false;
+  if (lower === 'true' || lower === 'on' || lower === 'yes') return true;
+  if (/^\d+$/.test(trimmed)) return parseInt(trimmed, 10);
+  return trimmed;
+}
+
+function getActiveFailedAttempt(key: string, now: number): FailedAttemptEntry | undefined {
+  const entry = failedLoginAttempts.get(key);
+  if (!entry) return undefined;
+  if (entry.expiresAt <= now) {
+    failedLoginAttempts.delete(key);
+    return undefined;
+  }
+  return entry;
+}
+
+function evictFailedLoginAttempts(now: number): void {
+  // 1. Remove expired entries first
+  for (const [k, entry] of failedLoginAttempts.entries()) {
+    if (entry.expiresAt <= now) {
+      failedLoginAttempts.delete(k);
+    }
+  }
+  if (failedLoginAttempts.size < MAX_FAILED_LOGIN_ENTRIES) return;
+
+  // 2. Evict oldest IP-scoped entries first so IP flooding cannot evict active account lockouts
+  for (const k of failedLoginAttempts.keys()) {
+    if (failedLoginAttempts.size < MAX_FAILED_LOGIN_ENTRIES) break;
+    if (!k.includes(':acct:')) {
+      failedLoginAttempts.delete(k);
+    }
+  }
+
+  // 3. Fallback cap enforcement if still at or above limit
+  for (const k of failedLoginAttempts.keys()) {
+    if (failedLoginAttempts.size < MAX_FAILED_LOGIN_ENTRIES) break;
+    failedLoginAttempts.delete(k);
+  }
+}
+
+function incrementFailedAttempt(key: string, now: number): void {
+  const existing = getActiveFailedAttempt(key, now);
+  if (!existing && failedLoginAttempts.size >= MAX_FAILED_LOGIN_ENTRIES) {
+    evictFailedLoginAttempts(now);
+  }
+  const nextCount = (existing?.count || 0) + 1;
+  const lockUntil = nextCount >= AUTH_MAX_FAILED_ATTEMPTS ? now + AUTH_LOCKOUT_MS : 0;
+  const expiresAt = lockUntil > 0 ? lockUntil : now + AUTH_ATTEMPT_TTL_MS;
+  if (failedLoginAttempts.has(key)) {
+    failedLoginAttempts.delete(key);
+  }
+  failedLoginAttempts.set(key, { count: nextCount, lockUntil, expiresAt });
+}
+
+function getAuthLockoutKeys(scope: string, clientIp: string): { ipKey: string; accountKey: string } {
+  return {
+    ipKey: `${scope}:ip:${clientIp}`,
+    accountKey: `${scope}:acct:${MASTER_ADMIN_EMAIL}`,
+  };
+}
+
+function getAuthLockoutRemainingMs(scope: string, clientIp: string, now: number): number {
+  const { ipKey, accountKey } = getAuthLockoutKeys(scope, clientIp);
+  const ipEntry = getActiveFailedAttempt(ipKey, now);
+  const accountEntry = getActiveFailedAttempt(accountKey, now);
+  const ipRemaining = ipEntry && ipEntry.lockUntil > now ? ipEntry.lockUntil - now : 0;
+  const accountRemaining = accountEntry && accountEntry.lockUntil > now ? accountEntry.lockUntil - now : 0;
+  return Math.max(ipRemaining, accountRemaining);
+}
+
+function recordAuthFailure(scope: string, clientIp: string, now: number): void {
+  const { ipKey, accountKey } = getAuthLockoutKeys(scope, clientIp);
+  incrementFailedAttempt(ipKey, now);
+  incrementFailedAttempt(accountKey, now);
+}
+
+function clearAuthFailures(scope: string, clientIp: string): void {
+  const { ipKey, accountKey } = getAuthLockoutKeys(scope, clientIp);
+  failedLoginAttempts.delete(ipKey);
+  failedLoginAttempts.delete(accountKey);
+}
+const chatRateLimits = new Map<string, { count: number; resetAt: number }>();
 const pendingMfaChallenges = new Map<string, { email: string; createdAt: number; expiresAt: number; attempts: number }>();
 const activeSessions = new Map<string, { email: string; createdAt: number; expiresAt: number }>();
+const adminFirebaseTokenCache = new Map<string, { email: string; uid: string; expiresAt: number }>();
 
-async function startServer() {
+function clearAllSessions(exceptToken?: string): void {
+  for (const token of Array.from(activeSessions.keys())) {
+    if (token !== exceptToken) {
+      activeSessions.delete(token);
+    }
+  }
+  adminFirebaseTokenCache.clear();
+}
+
+function getFirebaseWebApiKey(): string {
+  if (process.env.FIREBASE_WEB_API_KEY) return process.env.FIREBASE_WEB_API_KEY;
+  try {
+    const fbConfigPath = path.resolve(__dirname, 'firebase-applet-config.json');
+    if (fs.existsSync(fbConfigPath)) {
+      const parsedFb = JSON.parse(fs.readFileSync(fbConfigPath, 'utf-8'));
+      return parsedFb?.apiKey || '';
+    }
+  } catch {
+    // ignore
+  }
+  return '';
+}
+
+function checkSlidingRateLimit(
+  store: Map<string, { count: number; resetAt: number }>,
+  key: string,
+  maxRequests: number,
+  windowMs: number
+): boolean {
+  const now = Date.now();
+  const entry = store.get(key);
+  if (!entry || entry.resetAt <= now) {
+    store.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= maxRequests) return false;
+  entry.count += 1;
+  store.set(key, entry);
+  return true;
+}
+
+function isOriginAllowed(origin: string | undefined, req: express.Request): boolean {
+  if (!origin) return true; // same-origin or server-to-server
+  if (ALLOWED_ORIGINS_LIST.includes(origin)) return true;
+  try {
+    const parsedOrigin = new URL(origin);
+    const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
+    const requestHost = forwardedHost || String(req.headers.host || '').trim();
+    if (requestHost && parsedOrigin.host === requestHost) return true;
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+export function createApp(options: CreateAppOptions = {}) {
   const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', parseTrustProxySetting(process.env.TRUST_PROXY));
+
+  const firebaseWebApiKey = getFirebaseWebApiKey();
+
+  // Verify Bearer token against either Server Vault activeSessions OR Firebase Auth ID Token
+  async function verifyAdminBearerToken(
+    req: express.Request
+  ): Promise<{ email: string; uid: string; mode: 'server' | 'firebase'; token: string } | null> {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+    const token = authHeader.slice(7).trim();
+    if (!token || token.length > 4096) return null;
+
+    // 1. Server Vault session store
+    const session = activeSessions.get(token);
+    if (session) {
+      if (session.expiresAt < Date.now()) {
+        activeSessions.delete(token);
+      } else if (session.email.toLowerCase().trim() === MASTER_ADMIN_EMAIL) {
+        return { email: MASTER_ADMIN_EMAIL, uid: 'master-admin', mode: 'server', token };
+      }
+    }
+
+    // 2. Firebase Auth ID token verification (must be verified email matching authorized admin)
+    if (firebaseWebApiKey && token.split('.').length === 3) {
+      const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+      const cached = adminFirebaseTokenCache.get(tokenHash);
+      if (cached && cached.expiresAt > Date.now()) {
+        return { email: cached.email, uid: cached.uid, mode: 'firebase', token };
+      }
+      try {
+        const lookupRes = await fetch(
+          `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseWebApiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ idToken: token }),
+          }
+        );
+        if (lookupRes.ok) {
+          const data = (await lookupRes.json()) as any;
+          const fbUser = data?.users?.[0];
+          const email = String(fbUser?.email || '').toLowerCase().trim();
+          const uid = String(fbUser?.localId || '');
+          if (email && uid && fbUser?.emailVerified === true && email === MASTER_ADMIN_EMAIL) {
+            adminFirebaseTokenCache.set(tokenHash, {
+              email,
+              uid,
+              expiresAt: Date.now() + 30 * 1000, // 30s cache for prompt revocation
+            });
+            return { email, uid, mode: 'firebase', token };
+          }
+        }
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  async function requireAdminAuth(
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ): Promise<void> {
+    const verified = await verifyAdminBearerToken(req);
+    if (!verified) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    (req as any).verifiedAdmin = verified;
+    next();
+  }
+
   // Parse CLI args (e.g. --port 3000 --host 0.0.0.0) or environment variables (Hostinger/PaaS)
   const portArgIndex = process.argv.indexOf('--port');
   const portFromArg = portArgIndex !== -1 && process.argv[portArgIndex + 1]
@@ -422,16 +697,48 @@ async function startServer() {
   // Support CLI arguments (--port 3000), falling back to process.env.PORT (excluding container 8080 port) or 3000
   const PORT = portFromArg || (process.env.PORT && process.env.PORT !== '8080' ? parseInt(process.env.PORT, 10) : 3000);
 
-  // CORS middleware to support live production domains, custom domains, and localhost
+  // HTTP security headers (compatible with Firebase, Google APIs, Fonts, and AI Studio preview iframe)
   app.use((req, res, next) => {
-    if (req.path.startsWith('/api/tasks')) {
-      const origin = req.headers.origin;
-      if (origin) {
-        res.setHeader('Access-Control-Allow-Origin', origin);
-        res.setHeader('Vary', 'Origin');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    const isHttps = req.secure || String(req.headers['x-forwarded-proto'] || '').includes('https');
+    if (isHttps && process.env.NODE_ENV === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    if (!req.path.startsWith('/api')) {
+      res.setHeader(
+        'Content-Security-Policy',
+        [
+          "default-src 'self'",
+          "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://www.gstatic.com https://www.google.com",
+          "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+          "font-src 'self' data: https://fonts.gstatic.com",
+          "img-src 'self' data: blob: https:",
+          "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com wss://*.firebaseio.com",
+          "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
+          "frame-ancestors 'self' https://aistudio.google.com https://*.google.com https://*.run.app",
+          "object-src 'none'",
+          "base-uri 'self'",
+        ].join('; ')
+      );
+    }
+    next();
+  });
+
+  // Strict CORS allowlist (never wildcard * on API endpoints)
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && isOriginAllowed(origin, req)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    } else if (origin && req.path.startsWith('/api')) {
+      if (req.method === 'OPTIONS') {
+        res.sendStatus(403);
+        return;
       }
-    } else {
-      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.status(403).json({ error: 'Cross-origin request blocked.' });
+      return;
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
@@ -439,21 +746,17 @@ async function startServer() {
       res.sendStatus(204);
       return;
     }
-    next();
+    defaultJsonParser(req, res, next);
   });
 
-  app.use(express.json({ limit: '10mb' }));
+  // Scoped JSON payload limits (larger limit only for task attachment uploads)
+  app.use('/api/tasks', express.json({ limit: '8mb' }));
+  app.use(express.json({ limit: '256kb' }));
 
-  // Diagnostic API healthcheck endpoint
+  // Minimal public healthcheck endpoint (no internal config disclosure)
   app.get(['/api/health', '/api/health/'], (_req, res) => {
     res.json({
       status: 'ok',
-      service: 'WebTechnoz CRM Gemini & Auth Server',
-      geminiConfigured: !!process.env.GEMINI_API_KEY,
-      authConfigured: !!readAuthConfig()?.isConfigured,
-      firebaseAdminConfigured: !!getFirebaseAdminApp(),
-      environment: process.env.NODE_ENV || 'development',
-      port: PORT,
       timestamp: new Date().toISOString(),
     });
   });
@@ -465,189 +768,168 @@ async function startServer() {
     const config = readAuthConfig();
     res.json({
       configured: !!config?.isConfigured,
-      adminEmail: MASTER_ADMIN_EMAIL,
     });
   });
 
-  // Setup initial master password (one-time or recovery)
+  // One-time initial master password bootstrap (locked permanently once configured)
   app.post(['/api/auth/setup-password', '/api/auth/setup-password/'], async (req, res) => {
-    const { email, password } = req.body;
-    if (!password || password.length < 8) {
-      res.status(400).json({ error: 'Password must be at least 8 characters long.' });
-      return;
-    }
-    const cleanEmail = (email || MASTER_ADMIN_EMAIL).toLowerCase().trim();
-    if (cleanEmail !== MASTER_ADMIN_EMAIL) {
-      recordServerSecurityAudit(
-        'unauthorized_access_attempt',
-        cleanEmail,
-        'failure',
-        'Rejected password setup attempt for unauthorized email',
-        req
-      );
-      res.status(403).json({ error: `Access denied. Administrator email is locked to ${MASTER_ADMIN_EMAIL}.` });
-      return;
-    }
-
     const existing = readAuthConfig();
-    const salt = crypto.randomBytes(16).toString('hex');
-    const passwordHash = hashPassword(password, salt);
-
-    writeAuthConfig({
-      adminEmail: MASTER_ADMIN_EMAIL,
-      salt,
-      passwordHash,
-      isConfigured: true,
-      updatedAt: new Date().toISOString(),
-      totp: existing?.totp,
-    });
-
-    const token = crypto.randomBytes(32).toString('hex');
-    const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000; // 7 days
-    activeSessions.set(token, { email: MASTER_ADMIN_EMAIL, createdAt: Date.now(), expiresAt });
-    const firebaseCustomToken = await mintAdminFirebaseCustomToken(MASTER_ADMIN_EMAIL);
-
-    res.json({
-      success: true,
-      message: 'Permanent administrator password established securely.',
-      token,
-      firebaseCustomToken,
-      user: { uid: MASTER_ADMIN_UID, email: MASTER_ADMIN_EMAIL, role: 'admin' },
-    });
-  });
-
-  // Administrator login with scrypt verification & rate limiting
-  app.post(['/api/auth/login', '/api/auth/login/'], async (req, res) => {
-    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    const now = Date.now();
-
-    // Check rate limit: 5 failed attempts locks for 15 minutes
-    const rate = failedLoginAttempts.get(clientIp);
-    if (rate && rate.lockUntil > now) {
-      const waitMins = Math.ceil((rate.lockUntil - now) / 60000);
-      recordServerSecurityAudit(
-        'unauthorized_access_attempt',
-        (req.body?.email || '').toLowerCase().trim() || 'unknown',
-        'failure',
-        `Rate-limited login attempt (${waitMins}m remaining)`,
-        req
-      );
-      res.status(429).json({ error: `Too many failed login attempts. Please wait ${waitMins} minute(s).` });
+    if (existing?.isConfigured) {
+      res.status(403).json({
+        error: 'Administrator password is already configured. Please sign in and use Change Password.',
+      });
       return;
     }
 
-    const { email, password } = req.body;
-    if (!password) {
-      res.status(400).json({ error: 'Password is required.' });
+    // Require verified Firebase admin identity for initial bootstrap once Firebase Auth is live
+    const verified = await verifyAdminBearerToken(req);
+    if (!verified) {
+      res.status(401).json({
+        error: 'Please sign in with your verified administrator Google/Firebase account before setting a vault password.',
+      });
       return;
     }
 
-    const cleanEmail = (email || '').toLowerCase().trim();
-    if (cleanEmail !== MASTER_ADMIN_EMAIL) {
-      recordServerSecurityAudit(
-        'unauthorized_access_attempt',
-        cleanEmail || 'unknown',
-        'failure',
-        'Login attempted with unauthorized email address',
-        req
-      );
-      res.status(401).json({ error: 'Invalid administrator credentials.' });
+    const { password } = req.body || {};
+    if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
+      res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters long.` });
       return;
     }
 
-    const config = readAuthConfig();
-    if (!config || !config.isConfigured) {
-      // Auto-initialize first password securely (preserving any enrolled TOTP config)
+    try {
       const salt = crypto.randomBytes(16).toString('hex');
-      const passwordHash = hashPassword(password, salt);
+      const passwordHash = await hashPassword(password, salt);
+
       writeAuthConfig({
         adminEmail: MASTER_ADMIN_EMAIL,
         salt,
         passwordHash,
         isConfigured: true,
         updatedAt: new Date().toISOString(),
-        totp: config?.totp,
+        totp: existing?.totp,
       });
-    }
 
-    const currentConfig = readAuthConfig()!;
-    const testHash = hashPassword(password, currentConfig.salt);
+      const token = crypto.randomBytes(32).toString('hex');
+      const expiresAt = Date.now() + 24 * 60 * 60 * 1000; // 24 hours
+      clearAllSessions();
+      activeSessions.set(token, { email: MASTER_ADMIN_EMAIL, createdAt: Date.now(), expiresAt });
 
-    let match = false;
-    try {
-      const a = Buffer.from(testHash, 'hex');
-      const b = Buffer.from(currentConfig.passwordHash, 'hex');
-      match = a.length === b.length && crypto.timingSafeEqual(a, b);
-    } catch {
-      match = false;
-    }
-
-    if (!match) {
-      const currentAttempts = (rate?.count || 0) + 1;
-      const lockUntil = currentAttempts >= 5 ? now + 15 * 60 * 1000 : 0;
-      failedLoginAttempts.set(clientIp, { count: currentAttempts, lockUntil });
-      recordServerSecurityAudit(
-        'unauthorized_access_attempt',
-        cleanEmail,
-        'failure',
-        `Incorrect administrator password (attempt ${currentAttempts})`,
-        req
-      );
-      res.status(401).json({ error: 'Incorrect administrator password.' });
-      return;
-    }
-
-    // Reset rate limiter upon password success
-    failedLoginAttempts.delete(clientIp);
-
-    // ENFORCE TOTP 2FA: If Authenticator App 2FA is enabled, withhold session token until verified
-    if (currentConfig.totp?.enabled && currentConfig.totp.secret) {
-      const challengeToken = crypto.randomBytes(32).toString('hex');
-      pendingMfaChallenges.set(challengeToken, {
-        email: MASTER_ADMIN_EMAIL,
-        createdAt: now,
-        expiresAt: now + 5 * 60 * 1000, // 5 minute challenge window
-        attempts: 0,
-      });
       res.json({
-        success: false,
-        requiresTotp: true,
-        challengeToken,
-        email: MASTER_ADMIN_EMAIL,
-        message: 'Password verified. Enter the 6-digit code from your Authenticator App.',
+        success: true,
+        message: 'Administrator password configured securely.',
+        token,
+        user: { email: MASTER_ADMIN_EMAIL, role: 'admin' },
       });
-      return;
+    } catch (err) {
+      console.error('Setup password failed:', err);
+      res.status(500).json({ error: 'Failed to configure administrator password.' });
     }
+  });
 
-    // Create session token (only when TOTP is not enrolled yet)
-    const token = crypto.randomBytes(32).toString('hex');
-    const expiresAt = now + 7 * 24 * 60 * 60 * 1000; // 7 days
-    activeSessions.set(token, { email: MASTER_ADMIN_EMAIL, createdAt: now, expiresAt });
-    const firebaseCustomToken = await mintAdminFirebaseCustomToken(MASTER_ADMIN_EMAIL);
+  // Administrator login with scrypt verification & rate limiting (never auto-initializes password)
+  app.post(['/api/auth/login', '/api/auth/login/'], async (req, res) => {
+    try {
+      const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+      const now = Date.now();
 
-    res.json({
-      success: true,
-      requiresTotp: false,
-      token,
-      firebaseCustomToken,
-      user: {
-        uid: MASTER_ADMIN_UID,
-        email: MASTER_ADMIN_EMAIL,
-        displayName: 'Master Administrator',
-        role: 'admin',
-      },
-    });
+      // Check IP and account-level rate limit: 5 failed attempts locks for 15 minutes
+      const lockRemainingMs = getAuthLockoutRemainingMs('login', clientIp, now);
+      if (lockRemainingMs > 0) {
+        const waitMins = Math.ceil(lockRemainingMs / 60000);
+        res.status(429).json({ error: `Too many failed login attempts. Please wait ${waitMins} minute(s).` });
+        return;
+      }
+
+      const { email, password } = req.body || {};
+      if (typeof password !== 'string' || !password) {
+        res.status(400).json({ error: 'Email and password are required.' });
+        return;
+      }
+
+      const config = readAuthConfig();
+      if (!config || !config.isConfigured || !config.salt || !config.passwordHash) {
+        res.status(403).json({
+          error: 'Server vault password is not configured. Please sign in with Google or Firebase Auth.',
+        });
+        return;
+      }
+
+      const cleanEmail = (typeof email === 'string' ? email : '').toLowerCase().trim();
+      const testHash = await hashPassword(password, config.salt);
+
+      let passwordMatch = false;
+      try {
+        const a = Buffer.from(testHash, 'hex');
+        const b = Buffer.from(config.passwordHash, 'hex');
+        passwordMatch = a.length === b.length && crypto.timingSafeEqual(a, b);
+      } catch {
+        passwordMatch = false;
+      }
+
+      if (cleanEmail !== MASTER_ADMIN_EMAIL || !passwordMatch) {
+        recordAuthFailure('login', clientIp, now);
+        res.status(401).json({ error: 'Invalid credentials.' });
+        return;
+      }
+
+      // Reset IP and account rate limiters upon password success
+      clearAuthFailures('login', clientIp);
+
+      // ENFORCE TOTP 2FA: If Authenticator App 2FA is enabled, withhold session token until verified
+      if (config.totp?.enabled && config.totp.secret) {
+        const challengeToken = crypto.randomBytes(32).toString('hex');
+        pendingMfaChallenges.set(challengeToken, {
+          email: MASTER_ADMIN_EMAIL,
+          createdAt: now,
+          expiresAt: now + 5 * 60 * 1000, // 5 minute challenge window
+          attempts: 0,
+        });
+        res.json({
+          success: false,
+          requiresTotp: true,
+          challengeToken,
+          email: MASTER_ADMIN_EMAIL,
+          message: 'Password verified. Enter the 6-digit code from your Authenticator App.',
+        });
+        return;
+      }
+
+      // Create session token (only when TOTP is not enrolled yet)
+      const token = crypto.randomBytes(32).toString('hex');
+      const expiresAt = now + 24 * 60 * 60 * 1000; // 24 hours
+      activeSessions.set(token, { email: MASTER_ADMIN_EMAIL, createdAt: now, expiresAt });
+
+      res.json({
+        success: true,
+        requiresTotp: false,
+        token,
+        user: {
+          email: MASTER_ADMIN_EMAIL,
+          displayName: 'Master Administrator',
+          role: 'admin',
+        },
+      });
+    } catch (err) {
+      console.error('Login verification failed:', err);
+      res.status(500).json({ error: 'Authentication failed due to a server error.' });
+    }
   });
 
   // =========================================================================
   // TOTP AUTHENTICATOR APP 2FA ROUTES (RFC 6238)
   // =========================================================================
 
-  // Public TOTP status (never exposes secrets)
-  app.get(['/api/auth/totp/status', '/api/auth/totp/status/'], (_req, res) => {
+  // Public TOTP status (returns only enabled flag publicly; full details require admin auth)
+  app.get(['/api/auth/totp/status', '/api/auth/totp/status/'], async (req, res) => {
     const config = readAuthConfig();
+    const enabled = !!(config?.totp?.enabled && config?.totp?.secret);
+    const verified = await verifyAdminBearerToken(req);
+    if (!verified) {
+      res.json({ enabled, issuer: TOTP_ISSUER });
+      return;
+    }
     res.json({
-      enabled: !!(config?.totp?.enabled && config?.totp?.secret),
+      enabled,
       enrolledAt: config?.totp?.enrolledAt || null,
       remainingBackupCodes: config?.totp?.backupCodeHashes?.length || 0,
       issuer: TOTP_ISSUER,
@@ -657,157 +939,131 @@ async function startServer() {
 
   // Step 2 of Server Login: Verify 6-digit Authenticator App code or Backup Code
   app.post(['/api/auth/verify-totp', '/api/auth/verify-totp/'], async (req, res) => {
-    const { challengeToken, code } = req.body || {};
-    if (!challengeToken || !code) {
-      res.status(400).json({ error: 'Verification challenge and 6-digit authenticator code are required.' });
-      return;
-    }
-
-    const challenge = pendingMfaChallenges.get(challengeToken);
-    const now = Date.now();
-    if (!challenge || challenge.expiresAt < now) {
-      if (challenge) pendingMfaChallenges.delete(challengeToken);
-      recordServerSecurityAudit(
-        'mfa_failed',
-        challenge?.email || MASTER_ADMIN_EMAIL,
-        'failure',
-        'Expired or invalid MFA verification challenge token',
-        req
-      );
-      res.status(401).json({ error: 'Verification session expired. Please sign in with your password again.' });
-      return;
-    }
-
-    if (challenge.attempts >= 5) {
-      pendingMfaChallenges.delete(challengeToken);
-      recordServerSecurityAudit(
-        'mfa_failed',
-        challenge.email,
-        'failure',
-        'MFA challenge locked after 5 invalid attempts',
-        req
-      );
-      res.status(429).json({ error: 'Too many invalid authenticator attempts. Please sign in again.' });
-      return;
-    }
-
-    const config = readAuthConfig();
-    if (!config || !config.totp?.enabled || !config.totp.secret) {
-      res.status(400).json({ error: 'Authenticator 2FA is not currently enabled.' });
-      return;
-    }
-
-    const check = verifyTotpOrBackupCode(config, String(code));
-    if (!check.valid) {
-      challenge.attempts += 1;
-      pendingMfaChallenges.set(challengeToken, challenge);
-      recordServerSecurityAudit(
-        'mfa_failed',
-        challenge.email,
-        'failure',
-        check.replayed
-          ? 'Replayed TOTP code rejected during server login'
-          : `Invalid TOTP or backup code during server login (attempt ${challenge.attempts})`,
-        req
-      );
-      res.status(401).json({
-        error: check.replayed
-          ? 'This 6-digit code was already used. Please wait for the next code in your Authenticator App.'
-          : 'Invalid authenticator code. Please check your Authenticator App and try again.',
-      });
-      return;
-    }
-
-    pendingMfaChallenges.delete(challengeToken);
-    const token = crypto.randomBytes(32).toString('hex');
-    const expiresAt = now + 7 * 24 * 60 * 60 * 1000;
-    activeSessions.set(token, { email: challenge.email, createdAt: now, expiresAt });
-    const firebaseCustomToken = await mintAdminFirebaseCustomToken(challenge.email);
-
-    const latestConfig = readAuthConfig();
-    res.json({
-      success: true,
-      token,
-      firebaseCustomToken,
-      usedBackupCode: !!check.usedBackupCode,
-      remainingBackupCodes: latestConfig?.totp?.backupCodeHashes?.length || 0,
-      user: {
-        uid: MASTER_ADMIN_UID,
-        email: challenge.email,
-        displayName: 'Master Administrator',
-        role: 'admin',
-      },
-    });
-  });
-
-  // Direct TOTP Verification (for Firebase/Google Sign-In 2FA gate & Settings live code test)
-  app.post(['/api/auth/verify-totp-direct', '/api/auth/verify-totp-direct/'], (req, res) => {
-    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    const now = Date.now();
-    const rate = failedLoginAttempts.get(`totp:${clientIp}`);
-    if (rate && rate.lockUntil > now) {
-      const waitMins = Math.ceil((rate.lockUntil - now) / 60000);
-      recordServerSecurityAudit(
-        'mfa_failed',
-        MASTER_ADMIN_EMAIL,
-        'failure',
-        `Rate-limited direct TOTP verification (${waitMins}m remaining)`,
-        req
-      );
-      res.status(429).json({ error: `Too many invalid authenticator attempts. Please wait ${waitMins} minute(s).` });
-      return;
-    }
-
-    const { code } = req.body || {};
-    if (!code) {
-      res.status(400).json({ error: 'Please enter the 6-digit code from your Authenticator App.' });
-      return;
-    }
-
-    const config = readAuthConfig();
-    if (!config || !config.totp?.enabled || !config.totp.secret) {
-      res.status(400).json({ error: 'Authenticator 2FA is not currently enabled.' });
-      return;
-    }
-
-    const check = verifyTotpOrBackupCode(config, String(code));
-    if (!check.valid) {
-      const nextCount = (rate?.count || 0) + 1;
-      failedLoginAttempts.set(`totp:${clientIp}`, {
-        count: nextCount,
-        lockUntil: nextCount >= 5 ? now + 15 * 60 * 1000 : 0,
-      });
-      recordServerSecurityAudit(
-        'mfa_failed',
-        MASTER_ADMIN_EMAIL,
-        'failure',
-        check.replayed
-          ? 'Replayed TOTP code rejected during direct verification'
-          : `Invalid direct TOTP verification code (attempt ${nextCount})`,
-        req
-      );
-      res.status(401).json({
-        error: check.replayed
-          ? 'This 6-digit code was already used. Please wait for the next 30-second code.'
-          : 'Invalid 6-digit code or backup code. Please check your Authenticator App.',
-      });
-      return;
-    }
-
-    failedLoginAttempts.delete(`totp:${clientIp}`);
-    const latestConfig = readAuthConfig();
-    res.json({
-      success: true,
-      verified: true,
-      usedBackupCode: !!check.usedBackupCode,
-      remainingBackupCodes: latestConfig?.totp?.backupCodeHashes?.length || 0,
-    });
-  });
-
-  // Begin TOTP Authenticator Enrollment: Generates 160-bit secret + local PNG QR Code Data URL
-  app.post(['/api/auth/totp/setup', '/api/auth/totp/setup/'], async (req, res) => {
     try {
-      const accountEmail = (req.body?.email || MASTER_ADMIN_EMAIL).toLowerCase().trim();
+      const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+      const now = Date.now();
+      const lockRemainingMs = getAuthLockoutRemainingMs('totp-login', clientIp, now);
+      if (lockRemainingMs > 0) {
+        const waitMins = Math.ceil(lockRemainingMs / 60000);
+        res.status(429).json({ error: `Too many invalid authenticator attempts. Please wait ${waitMins} minute(s).` });
+        return;
+      }
+
+      const { challengeToken, code } = req.body || {};
+      if (!challengeToken || !code) {
+        res.status(400).json({ error: 'Verification challenge and 6-digit authenticator code are required.' });
+        return;
+      }
+
+      const challenge = pendingMfaChallenges.get(challengeToken);
+      if (!challenge || challenge.expiresAt < now) {
+        if (challenge) pendingMfaChallenges.delete(challengeToken);
+        res.status(401).json({ error: 'Verification session expired. Please sign in with your password again.' });
+        return;
+      }
+
+      if (challenge.attempts >= 5) {
+        pendingMfaChallenges.delete(challengeToken);
+        res.status(429).json({ error: 'Too many invalid authenticator attempts. Please sign in again.' });
+        return;
+      }
+
+      const config = readAuthConfig();
+      if (!config || !config.totp?.enabled || !config.totp.secret) {
+        res.status(400).json({ error: 'Authenticator 2FA is not currently enabled.' });
+        return;
+      }
+
+      const check = await verifyTotpOrBackupCode(config, String(code));
+      if (!check.valid) {
+        challenge.attempts += 1;
+        pendingMfaChallenges.set(challengeToken, challenge);
+        recordAuthFailure('totp-login', clientIp, now);
+        res.status(401).json({
+          error: check.replayed
+            ? 'This 6-digit code was already used. Please wait for the next code in your Authenticator App.'
+            : 'Invalid authenticator code. Please check your Authenticator App and try again.',
+        });
+        return;
+      }
+
+      clearAuthFailures('totp-login', clientIp);
+      pendingMfaChallenges.delete(challengeToken);
+      const token = crypto.randomBytes(32).toString('hex');
+      const expiresAt = now + 24 * 60 * 60 * 1000; // 24 hours
+      activeSessions.set(token, { email: challenge.email, createdAt: now, expiresAt });
+
+      const latestConfig = readAuthConfig();
+      res.json({
+        success: true,
+        token,
+        usedBackupCode: !!check.usedBackupCode,
+        remainingBackupCodes: latestConfig?.totp?.backupCodeHashes?.length || 0,
+        user: {
+          email: challenge.email,
+          displayName: 'Master Administrator',
+          role: 'admin',
+        },
+      });
+    } catch (err) {
+      console.error('TOTP verification failed:', err);
+      res.status(500).json({ error: 'Authenticator verification failed due to a server error.' });
+    }
+  });
+
+  // Direct TOTP Verification (requires verified Firebase/server admin session first)
+  app.post(['/api/auth/verify-totp-direct', '/api/auth/verify-totp-direct/'], requireAdminAuth, async (req, res) => {
+    try {
+      const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+      const now = Date.now();
+      const lockRemainingMs = getAuthLockoutRemainingMs('totp', clientIp, now);
+      if (lockRemainingMs > 0) {
+        const waitMins = Math.ceil(lockRemainingMs / 60000);
+        res.status(429).json({ error: `Too many invalid authenticator attempts. Please wait ${waitMins} minute(s).` });
+        return;
+      }
+
+      const { code } = req.body || {};
+      if (!code) {
+        res.status(400).json({ error: 'Please enter the 6-digit code from your Authenticator App.' });
+        return;
+      }
+
+      const config = readAuthConfig();
+      if (!config || !config.totp?.enabled || !config.totp.secret) {
+        res.status(400).json({ error: 'Authenticator 2FA is not currently enabled.' });
+        return;
+      }
+
+      const check = await verifyTotpOrBackupCode(config, String(code));
+      if (!check.valid) {
+        recordAuthFailure('totp', clientIp, now);
+        res.status(401).json({
+          error: check.replayed
+            ? 'This 6-digit code was already used. Please wait for the next 30-second code.'
+            : 'Invalid 6-digit code or backup code. Please check your Authenticator App.',
+        });
+        return;
+      }
+
+      clearAuthFailures('totp', clientIp);
+      const latestConfig = readAuthConfig();
+      res.json({
+        success: true,
+        verified: true,
+        usedBackupCode: !!check.usedBackupCode,
+        remainingBackupCodes: latestConfig?.totp?.backupCodeHashes?.length || 0,
+      });
+    } catch (err) {
+      console.error('Direct TOTP verification failed:', err);
+      res.status(500).json({ error: 'Authenticator verification failed due to a server error.' });
+    }
+  });
+
+  // Begin TOTP Authenticator Enrollment: Requires authenticated admin session
+  app.post(['/api/auth/totp/setup', '/api/auth/totp/setup/'], requireAdminAuth, async (_req, res) => {
+    try {
+      const accountEmail = MASTER_ADMIN_EMAIL;
       const pendingSecret = generateTotpSecret();
       const existing = readAuthConfig();
 
@@ -864,92 +1120,118 @@ async function startServer() {
     }
   });
 
-  // Complete TOTP Enrollment: Verifies first live 6-digit code & issues 8 one-time Backup Codes
-  app.post(['/api/auth/totp/enable', '/api/auth/totp/enable/'], (req, res) => {
-    const { code } = req.body || {};
-    if (!code) {
-      res.status(400).json({ error: 'Please enter the 6-digit code displayed in your Authenticator App.' });
-      return;
-    }
+  // Complete TOTP Enrollment: Requires authenticated admin session & live 6-digit verification
+  app.post(['/api/auth/totp/enable', '/api/auth/totp/enable/'], requireAdminAuth, async (req, res) => {
+    try {
+      const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+      const now = Date.now();
+      const lockRemainingMs = getAuthLockoutRemainingMs('totp-enable', clientIp, now);
+      if (lockRemainingMs > 0) {
+        const waitMins = Math.ceil(lockRemainingMs / 60000);
+        res.status(429).json({ error: `Too many invalid authenticator attempts. Please wait ${waitMins} minute(s).` });
+        return;
+      }
 
-    const config = readAuthConfig();
-    const pendingSecret = config?.totp?.pendingSecret;
-    if (!config || !pendingSecret) {
-      res.status(400).json({ error: 'No pending Authenticator setup found. Please generate a new QR code first.' });
-      return;
-    }
+      const { code } = req.body || {};
+      if (!code) {
+        res.status(400).json({ error: 'Please enter the 6-digit code displayed in your Authenticator App.' });
+        return;
+      }
 
-    const check = verifyTotpToken(pendingSecret, String(code));
-    if (!check.valid) {
-      res.status(400).json({
-        error: 'Code did not match. Verify that your phone time is synced automatically and try the latest 6-digit code.',
+      const config = readAuthConfig();
+      const pendingSecret = config?.totp?.pendingSecret;
+      if (!config || !pendingSecret) {
+        res.status(400).json({ error: 'No pending Authenticator setup found. Please generate a new QR code first.' });
+        return;
+      }
+
+      const check = verifyTotpToken(pendingSecret, String(code));
+      if (!check.valid) {
+        recordAuthFailure('totp-enable', clientIp, now);
+        res.status(400).json({
+          error: 'Code did not match. Verify that your phone time is synced automatically and try the latest 6-digit code.',
+        });
+        return;
+      }
+      clearAuthFailures('totp-enable', clientIp);
+
+      const { plainCodes, hashes } = await generateBackupCodes(8);
+      const enrolledAt = new Date().toISOString();
+
+      config.totp = {
+        enabled: true,
+        secret: pendingSecret,
+        backupCodeHashes: hashes,
+        enrolledAt,
+        lastUsedCounter: check.counter,
+      };
+      writeAuthConfig(config);
+
+      clearAllSessions((req as any).verifiedAdmin?.token);
+
+      res.json({
+        success: true,
+        enabled: true,
+        enrolledAt,
+        backupCodes: plainCodes,
+        remainingBackupCodes: hashes.length,
       });
-      return;
+    } catch (err) {
+      console.error('TOTP enable failed:', err);
+      res.status(500).json({ error: 'Failed to enable Authenticator App 2FA.' });
     }
-
-    const { plainCodes, hashes } = generateBackupCodes(8);
-    const enrolledAt = new Date().toISOString();
-
-    config.totp = {
-      enabled: true,
-      secret: pendingSecret,
-      backupCodeHashes: hashes,
-      enrolledAt,
-      lastUsedCounter: check.counter,
-    };
-    writeAuthConfig(config);
-
-    res.json({
-      success: true,
-      enabled: true,
-      enrolledAt,
-      backupCodes: plainCodes,
-      remainingBackupCodes: hashes.length,
-    });
   });
 
-  // Disable TOTP 2FA: Strictly requires a valid current 6-digit TOTP code or Backup Code
-  app.post(['/api/auth/totp/disable', '/api/auth/totp/disable/'], (req, res) => {
-    const { code } = req.body || {};
-    if (!code) {
-      res.status(400).json({ error: 'Enter a valid 6-digit Authenticator code or Backup Code to disable 2FA.' });
-      return;
-    }
+  // Disable TOTP 2FA: Requires authenticated admin session + valid current 6-digit TOTP or Backup Code
+  app.post(['/api/auth/totp/disable', '/api/auth/totp/disable/'], requireAdminAuth, async (req, res) => {
+    try {
+      const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+      const now = Date.now();
+      const lockRemainingMs = getAuthLockoutRemainingMs('totp-disable', clientIp, now);
+      if (lockRemainingMs > 0) {
+        const waitMins = Math.ceil(lockRemainingMs / 60000);
+        res.status(429).json({ error: `Too many invalid authenticator attempts. Please wait ${waitMins} minute(s).` });
+        return;
+      }
 
-    const config = readAuthConfig();
-    if (!config || !config.totp?.enabled || !config.totp.secret) {
-      res.status(400).json({ error: 'Authenticator 2FA is already disabled.' });
-      return;
-    }
+      const { code } = req.body || {};
+      if (!code) {
+        res.status(400).json({ error: 'Enter a valid 6-digit Authenticator code or Backup Code to disable 2FA.' });
+        return;
+      }
 
-    const check = verifyTotpOrBackupCode(config, String(code));
-    if (!check.valid) {
-      recordServerSecurityAudit(
-        'mfa_failed',
-        MASTER_ADMIN_EMAIL,
-        'failure',
-        check.replayed
-          ? 'Replayed TOTP code rejected while attempting to disable 2FA'
-          : 'Invalid code rejected while attempting to disable 2FA',
-        req
-      );
-      res.status(401).json({
-        error: check.replayed
-          ? 'Code already used. Please wait for the next 6-digit code.'
-          : 'Invalid code. You must enter a valid Authenticator code or backup code to disable 2FA.',
+      const config = readAuthConfig();
+      if (!config || !config.totp?.enabled || !config.totp.secret) {
+        res.status(400).json({ error: 'Authenticator 2FA is already disabled.' });
+        return;
+      }
+
+      const check = await verifyTotpOrBackupCode(config, String(code));
+      if (!check.valid) {
+        recordAuthFailure('totp-disable', clientIp, now);
+        res.status(401).json({
+          error: check.replayed
+            ? 'Code already used. Please wait for the next 6-digit code.'
+            : 'Invalid code. You must enter a valid Authenticator code or backup code to disable 2FA.',
+        });
+        return;
+      }
+      clearAuthFailures('totp-disable', clientIp);
+
+      const freshConfig = readAuthConfig()!;
+      freshConfig.totp = { enabled: false };
+      writeAuthConfig(freshConfig);
+      clearAllSessions();
+
+      res.json({
+        success: true,
+        enabled: false,
+        message: 'Authenticator App 2FA has been disabled.',
       });
-      return;
+    } catch (err) {
+      console.error('TOTP disable failed:', err);
+      res.status(500).json({ error: 'Failed to disable Authenticator App 2FA.' });
     }
-
-    const freshConfig = readAuthConfig()!;
-    freshConfig.totp = { enabled: false };
-    writeAuthConfig(freshConfig);
-
-    res.json({
-      success: true,
-      enabled: false,
-      message: 'Authenticator App 2FA has been disabled.',
-    });
   });
 
   // Verify active session and mint a fresh Firebase Custom Token for client re-authentication
@@ -962,7 +1244,7 @@ async function startServer() {
 
     const token = authHeader.substring(7);
     const session = activeSessions.get(token);
-    if (!session || session.expiresAt < Date.now()) {
+    if (!session || session.expiresAt < Date.now() || session.email.toLowerCase().trim() !== MASTER_ADMIN_EMAIL) {
       if (session) activeSessions.delete(token);
       res.status(401).json({ authenticated: false });
       return;
@@ -982,53 +1264,71 @@ async function startServer() {
     });
   });
 
-  // Change administrator password
-  app.post(['/api/auth/change-password', '/api/auth/change-password/'], (req, res) => {
-    const { currentPassword, newPassword } = req.body;
-    if (!currentPassword || !newPassword || newPassword.length < 8) {
-      res.status(400).json({ error: 'New password must be at least 8 characters long.' });
-      return;
-    }
-
-    const config = readAuthConfig();
-    if (!config || !config.isConfigured) {
-      res.status(400).json({ error: 'No administrator password has been configured yet.' });
-      return;
-    }
-
-    const testHash = hashPassword(currentPassword, config.salt);
-    let match = false;
+  // Change administrator password (requires authenticated admin session + rate limiting + revokes old sessions)
+  app.post(['/api/auth/change-password', '/api/auth/change-password/'], requireAdminAuth, async (req, res) => {
     try {
-      match = crypto.timingSafeEqual(Buffer.from(testHash, 'hex'), Buffer.from(config.passwordHash, 'hex'));
-    } catch {
-      match = false;
+      const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+      const now = Date.now();
+      const lockRemainingMs = getAuthLockoutRemainingMs('chpw', clientIp, now);
+      if (lockRemainingMs > 0) {
+        const waitMins = Math.ceil(lockRemainingMs / 60000);
+        res.status(429).json({ error: `Too many password attempts. Please wait ${waitMins} minute(s).` });
+        return;
+      }
+
+      const { currentPassword, newPassword } = req.body || {};
+      if (
+        typeof currentPassword !== 'string' ||
+        typeof newPassword !== 'string' ||
+        !currentPassword ||
+        newPassword.length < MIN_PASSWORD_LENGTH
+      ) {
+        res.status(400).json({ error: `New password must be at least ${MIN_PASSWORD_LENGTH} characters long.` });
+        return;
+      }
+
+      const config = readAuthConfig();
+      if (!config || !config.isConfigured) {
+        res.status(400).json({ error: 'No administrator password has been configured yet.' });
+        return;
+      }
+
+      const testHash = await hashPassword(currentPassword, config.salt);
+      let match = false;
+      try {
+        const a = Buffer.from(testHash, 'hex');
+        const b = Buffer.from(config.passwordHash, 'hex');
+        match = a.length === b.length && crypto.timingSafeEqual(a, b);
+      } catch {
+        match = false;
+      }
+
+      if (!match) {
+        recordAuthFailure('chpw', clientIp, now);
+        res.status(401).json({ error: 'Current password does not match.' });
+        return;
+      }
+
+      clearAuthFailures('chpw', clientIp);
+      const newSalt = crypto.randomBytes(16).toString('hex');
+      const newHash = await hashPassword(newPassword, newSalt);
+
+      writeAuthConfig({
+        adminEmail: MASTER_ADMIN_EMAIL,
+        salt: newSalt,
+        passwordHash: newHash,
+        isConfigured: true,
+        updatedAt: new Date().toISOString(),
+        totp: config.totp,
+      });
+
+      clearAllSessions();
+
+      res.json({ success: true, message: 'Password updated permanently. Please sign in again on other devices.' });
+    } catch (err) {
+      console.error('Change password failed:', err);
+      res.status(500).json({ error: 'Failed to update password due to a server error.' });
     }
-
-    if (!match) {
-      recordServerSecurityAudit(
-        'unauthorized_access_attempt',
-        MASTER_ADMIN_EMAIL,
-        'failure',
-        'Incorrect current password during password change attempt',
-        req
-      );
-      res.status(401).json({ error: 'Current password does not match.' });
-      return;
-    }
-
-    const newSalt = crypto.randomBytes(16).toString('hex');
-    const newHash = hashPassword(newPassword, newSalt);
-
-    writeAuthConfig({
-      adminEmail: MASTER_ADMIN_EMAIL,
-      salt: newSalt,
-      passwordHash: newHash,
-      isConfigured: true,
-      updatedAt: new Date().toISOString(),
-      totp: config.totp,
-    });
-
-    res.json({ success: true, message: 'Password updated permanently.' });
   });
 
   // Logout session
@@ -1044,90 +1344,68 @@ async function startServer() {
   // =========================================================================
   // STANDALONE TASK MANAGER API & SCHEDULED REMINDER ENGINE
   // =========================================================================
-  let firebaseWebApiKey = process.env.FIREBASE_WEB_API_KEY || '';
-  if (!firebaseWebApiKey) {
-    try {
-      const fbConfigPath = path.resolve(__dirname, 'firebase-applet-config.json');
-      if (fs.existsSync(fbConfigPath)) {
-        const parsedFb = JSON.parse(fs.readFileSync(fbConfigPath, 'utf-8'));
-        firebaseWebApiKey = parsedFb?.apiKey || '';
-      }
-    } catch {
-      // ignore
-    }
-  }
   registerTaskManagerRoutes(app, {
-    dataDir: DATA_DIR,
-    activeSessions,
+    dataDir,
+    activeSessions: sessions,
     firebaseApiKey: firebaseWebApiKey,
+    adminEmail: MASTER_ADMIN_EMAIL,
   });
 
-  // Diagnostic GET for chat endpoint
-  app.get(['/api/chat', '/api/chat/'], (_req, res) => {
+  // Minimal chat route status check
+  app.get(['/api/chat', '/api/chat/'], requireAdminAuth, (_req, res) => {
     res.json({
       status: 'ok',
-      message: 'WebTechnoz Gemini Chat API is running. Submit POST requests to communicate with the assistant.',
       geminiConfigured: !!process.env.GEMINI_API_KEY,
     });
   });
 
-
   // Initialize Gemini client with User-Agent header for aistudio-build telemetry
-  const geminiApiKey = process.env.GEMINI_API_KEY || '';
-  const ai = geminiApiKey
-    ? new GoogleGenAI({
-        apiKey: geminiApiKey,
-        httpOptions: {
-          headers: {
-            'User-Agent': 'aistudio-build',
-          },
-        },
-      })
-    : null;
+  const geminiApiKey = options.geminiApiKey !== undefined ? options.geminiApiKey : (process.env.GEMINI_API_KEY || '');
+  const ai =
+    options.geminiClient !== undefined
+      ? options.geminiClient
+      : geminiApiKey
+        ? new GoogleGenAI({
+            apiKey: geminiApiKey,
+            httpOptions: {
+              headers: {
+                'User-Agent': 'aistudio-build',
+              },
+            },
+          })
+        : null;
 
-  // Chat endpoint proxying Gemini 3.8 Flash (with 3.1 Flash Lite fallback)
-  app.post(['/api/chat', '/api/chat/'], async (req, res) => {
+  // Chat endpoint proxying Gemini (strictly authenticated & rate limited)
+  app.post(['/api/chat', '/api/chat/'], requireAdminAuth, async (req, res) => {
     try {
-      const { messages, crmContext } = req.body;
+      const verified = (req as any).verifiedAdmin as { email: string };
+      const rateKey = `chat:${verified?.email || req.ip || 'unknown'}`;
+      if (!checkSlidingRateLimit(chatRateLimits, rateKey, 30, 60 * 1000)) {
+        res.status(429).json({ error: 'Rate limit exceeded. Please wait a minute before sending more messages.' });
+        return;
+      }
 
-      if (!messages || !Array.isArray(messages) || messages.length === 0) {
-        res.status(400).json({ error: 'Messages array is required.' });
+      const { messages, crmContext } = req.body || {};
+
+      if (!messages || !Array.isArray(messages) || messages.length === 0 || messages.length > 40) {
+        res.status(400).json({ error: 'A valid messages array (1-40 messages) is required.' });
+        return;
+      }
+
+      if (crmContext && JSON.stringify(crmContext).length > 120_000) {
+        res.status(413).json({ error: 'CRM context payload exceeds allowed size.' });
         return;
       }
 
       if (!ai || !geminiApiKey) {
-        res.status(500).json({
-          error: 'Gemini API key is not configured in the server environment.',
+        res.status(503).json({
+          error: 'Assistant service is currently unavailable.',
         });
         return;
       }
 
-      // Detailed system instruction tailored to WebTechnoz CRM
-      let systemInstruction = `You are the intelligent AI CRM Assistant for "WebTechnoz" (founded by Yash Patidar).
-WebTechnoz is a premier digital agency specializing in Web Development, High-Performance Cloud Hosting (AWS, DigitalOcean, Hostinger), Domain Registration & DNS Management, SEO & Digital Marketing, UI/UX Design, and Annual Maintenance Contracts (AMC).
-Invoicing & Billing: WebTechnoz operates under Section 2(47) of CGST Act (tax-exempt turnover threshold), issuing clean, compliant tax-free invoices with INR (₹) or USD ($) currency. Payments are accepted via UPI, IMPS/NEFT Bank Transfer, and Cheque.
-
-Your capabilities:
-1. Answer questions regarding CRM data: clients, renewal schedules, overdue services, invoices, payments, and prospect pipeline.
-2. Draft professional, polite client communications: renewal reminders, WhatsApp messages, invoice follow-ups, proposal intros, and onboarding emails.
-3. Provide strategic agency advice: client retention, recurring revenue expansion (hosting/AMC upselling), proposal pricing, and client onboarding best practices.
-4. Help users navigate the CRM features (e.g., Invoices, Reminders calendar, Prospects Kanban, Profit & Loss).
-
-Formatting instructions:
-- Be concise, professional, friendly, and actionable.
-- Format currency amounts with ₹ (Indian Rupee) or appropriate symbols.
-- Use clean Markdown with clear headings and bullet points.
-- If drafting a WhatsApp or email message, provide ready-to-copy text with placeholders if needed.`;
-
-      if (crmContext) {
-        systemInstruction += `\n\n### Current Live CRM Context & Snapshot:\n${JSON.stringify(crmContext, null, 2)}`;
-      }
-
-      // Convert messages to @google/genai format
-      const contents = messages.map((m: { role: 'user' | 'model' | 'assistant'; text: string }) => ({
-        role: m.role === 'assistant' ? 'model' : m.role,
-        parts: [{ text: m.text }],
-      }));
+      const systemInstruction = BASE_CHAT_SYSTEM_INSTRUCTION;
+      const { contents } = validation;
 
       const callWithTimeout = (promise: Promise<any>, ms: number) => {
         return Promise.race([
@@ -1176,19 +1454,44 @@ Formatting instructions:
       const reply = response.text || "I'm sorry, I couldn't generate a response. Please try again.";
       res.json({ reply });
     } catch (err: any) {
-      console.error('Error generating chat response:', err);
+      console.error('Error generating chat response:', err?.message || err);
       res.status(500).json({
-        error: err.message || 'An error occurred while generating response.',
+        error: 'Unable to generate a response right now. Please try again shortly.',
       });
     }
+  });
+
+  // Authenticated private signature asset (never served via public static directory)
+  app.get(['/api/assets/signature', '/api/assets/signature/'], requireAdminAuth, (_req, res) => {
+    if (!fs.existsSync(SIGNATURE_ASSET_PATH)) {
+      res.status(404).json({ error: 'Authorized signature asset not found.' });
+      return;
+    }
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Pragma', 'no-cache');
+    res.type('image/png');
+    res.sendFile(SIGNATURE_ASSET_PATH);
   });
 
   const distPath = path.resolve(__dirname, 'dist');
   const hasDist = fs.existsSync(path.resolve(distPath, 'index.html'));
   const isProduction = process.env.NODE_ENV === 'production';
 
+  const BLOCKED_STATIC_PATH_PATTERNS = [
+    /^\/assets\/aistudio(\/|$)/i,
+    /^\/server-assets(\/|$)/i,
+    /\.(?:tsx?|map)$/i,
+  ];
+
   // In production (when dist exists and NODE_ENV is production), serve dist static files; in development, mount Vite middleware
   if (isProduction && hasDist) {
+    app.use((req, res, next) => {
+      if (BLOCKED_STATIC_PATH_PATTERNS.some((pattern) => pattern.test(req.path))) {
+        res.status(404).end();
+        return;
+      }
+      next();
+    });
     app.use(express.static(distPath));
     app.get('*', (req, res, next) => {
       // Do not rewrite unmatched /api routes to HTML
@@ -1219,7 +1522,12 @@ Formatting instructions:
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+const isDirectExecution =
+  Boolean(process.argv[1]) && path.resolve(process.argv[1]) === path.resolve(__filename);
+
+if (isDirectExecution) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}

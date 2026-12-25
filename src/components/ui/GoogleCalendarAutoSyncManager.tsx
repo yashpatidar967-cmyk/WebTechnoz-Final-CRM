@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarCheck, CheckCircle2, Clock, RefreshCw, AlertTriangle } from 'lucide-react';
-import { Client, ClientService, CompanySettings, Prospect } from '../../types';
+import { Client, ClientService, CompanySettings } from '../../types';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { Button } from './Button';
 import { Badge } from './Badge';
@@ -12,9 +12,6 @@ import {
   isServiceEligibleForCalendar,
   isServiceCalendarSynced,
   computeServiceSyncHash,
-  isProspectEligibleForCalendar,
-  isProspectCalendarSynced,
-  computeProspectSyncHash,
   previewBulkRenewalSync,
   executeBulkRenewalSync,
   hasPendingCalendarChanges,
@@ -25,25 +22,21 @@ import {
 interface GoogleCalendarAutoSyncManagerProps {
   services: ClientService[];
   clients: Client[];
-  prospects?: Prospect[];
   companySettings?: CompanySettings;
   dataLoaded: boolean;
   onRefresh: () => Promise<void>;
 }
 
 /**
- * Global CRM-wide Automatic Google Calendar Sync Manager.
+ * Global CRM-wide Automatic Google Calendar Service Renewal Sync Manager.
  *
- * Watches CRM renewals & calendar settings across every module (Dashboard, Services,
- * Clients, Reminders, Invoices, Settings). Whenever Google Calendar is connected and
- * any renewal is added, renewed, edited, dismissed, cancelled, or deleted, it
- * automatically computes the exact differential changes (read-only) and opens an
- * explicit confirmation modal so the user never has to hunt for "Sync All".
+ * Strictly monitors due service renewals ONLY (never prospects or tasks).
+ * Inline service add/edit/renew/delete actions sync immediately on save; this
+ * manager catches any remaining out-of-sync services or legacy events.
  */
 export const GoogleCalendarAutoSyncManager: React.FC<GoogleCalendarAutoSyncManagerProps> = ({
   services,
   clients,
-  prospects = [],
   companySettings,
   dataLoaded,
   onRefresh,
@@ -58,42 +51,27 @@ export const GoogleCalendarAutoSyncManager: React.FC<GoogleCalendarAutoSyncManag
   const timeLabel = formatReminderTimeLabel(cfg.reminderTime);
   const scheduleSummary =
     cfg.syncMode === 'daily_countdown'
-      ? `Daily at ${timeLabel} IST (${cfg.countdownDays}-day countdown for yearly · Same-day for monthly & prospect follow-ups)`
-      : `At ${timeLabel} IST (Milestones: ${cfg.milestoneOffsets.join(', ')}d for yearly · Same-day for monthly & prospect follow-ups)`;
+      ? `Daily at ${timeLabel} IST (${cfg.countdownDays}-day countdown for yearly · Same-day for monthly services)`
+      : `At ${timeLabel} IST (Milestones: ${cfg.milestoneOffsets.join(', ')}d for yearly · Same-day for monthly services)`;
 
   const eligibleServices = useMemo(
     () => services.filter(isServiceEligibleForCalendar),
     [services]
   );
 
-  const eligibleProspects = useMemo(
-    () => prospects.filter(isProspectEligibleForCalendar),
-    [prospects]
-  );
-
-  const unsyncedServicesCount = useMemo(
+  const unsyncedCount = useMemo(
     () => eligibleServices.filter((s) => !isServiceCalendarSynced(s)).length,
     [eligibleServices]
   );
 
-  const unsyncedProspectsCount = useMemo(
-    () => eligibleProspects.filter((p) => !isProspectCalendarSynced(p)).length,
-    [eligibleProspects]
-  );
-
-  const unsyncedCount = unsyncedServicesCount + unsyncedProspectsCount;
-
-  // Deterministic fingerprint of all eligible renewals + prospect follow-ups + schedule config
+  // Deterministic fingerprint of all eligible service renewals + schedule config
   const crmSyncFingerprint = useMemo(() => {
     const clientMap = new Map(clients.map((c) => [c.id, c]));
     const serviceRows = eligibleServices
       .map((s) => `s:${s.id}:${computeServiceSyncHash(s, clientMap.get(s.clientId), companySettings)}`)
       .sort();
-    const prospectRows = eligibleProspects
-      .map((p) => `p:${p.id}:${computeProspectSyncHash(p, companySettings)}`)
-      .sort();
-    return `${serviceRows.length}|${prospectRows.length}|${serviceRows.join(';')}|${prospectRows.join(';')}`;
-  }, [eligibleServices, eligibleProspects, clients, companySettings]);
+    return `${serviceRows.length}|${serviceRows.join(';')}`;
+  }, [eligibleServices, clients, companySettings]);
 
   const [autoPlan, setAutoPlan] = useState<BulkSyncPlan | null>(null);
   const [planFingerprint, setPlanFingerprint] = useState<string>('');
@@ -106,7 +84,7 @@ export const GoogleCalendarAutoSyncManager: React.FC<GoogleCalendarAutoSyncManag
   const dismissedFingerprintRef = useRef<string>('');
   const checkInFlightRef = useRef<boolean>(false);
 
-  // Automatically detect changes whenever Google Calendar is connected and CRM data changes
+  // Automatically detect changes whenever Google Calendar is connected and service renewals change
   useEffect(() => {
     if (!dataLoaded || !autoSyncEnabled || !isConnected) return;
     if (checkInFlightRef.current || executing || autoPlan) return;
@@ -121,7 +99,7 @@ export const GoogleCalendarAutoSyncManager: React.FC<GoogleCalendarAutoSyncManag
       if (checkInFlightRef.current || isInlineCalendarSyncActive()) return;
       checkInFlightRef.current = true;
       try {
-        const plan = await previewBulkRenewalSync(services, clients, companySettings, undefined, prospects);
+        const plan = await previewBulkRenewalSync(services, clients, companySettings);
         if (isInlineCalendarSyncActive()) return;
         lastCheckedFingerprintRef.current = crmSyncFingerprint;
         if (hasPendingCalendarChanges(plan)) {
@@ -143,7 +121,6 @@ export const GoogleCalendarAutoSyncManager: React.FC<GoogleCalendarAutoSyncManag
     crmSyncFingerprint,
     services,
     clients,
-    prospects,
     companySettings,
     executing,
     autoPlan,
@@ -168,7 +145,7 @@ export const GoogleCalendarAutoSyncManager: React.FC<GoogleCalendarAutoSyncManag
       const errDetail = summary.errors.length > 0 ? ` (${summary.errors[0]})` : '';
       setToast({
         type: summary.failed > 0 ? 'error' : 'success',
-        text: `Google Calendar synced (${summaryText}) — daily ${timeLabel} IST offline alerts active.${errDetail}`,
+        text: `Google Calendar synced (${summaryText}) — due service reminders active at ${timeLabel} IST.${errDetail}`,
       });
       setTimeout(() => setToast(null), 6500);
     } catch (err: any) {
@@ -193,7 +170,7 @@ export const GoogleCalendarAutoSyncManager: React.FC<GoogleCalendarAutoSyncManag
       setCheckingPending(true);
       const ok = await connect(linkedEmail || undefined);
       if (!ok) return;
-      const plan = await previewBulkRenewalSync(services, clients, companySettings, undefined, prospects);
+      const plan = await previewBulkRenewalSync(services, clients, companySettings);
       lastCheckedFingerprintRef.current = crmSyncFingerprint;
       if (hasPendingCalendarChanges(plan)) {
         setPlanFingerprint(crmSyncFingerprint);
@@ -201,7 +178,7 @@ export const GoogleCalendarAutoSyncManager: React.FC<GoogleCalendarAutoSyncManag
       } else {
         setToast({
           type: 'success',
-          text: `All ${eligibleServices.length} renewals and ${eligibleProspects.length} prospect follow-ups are already synced to Google Calendar.`,
+          text: `All ${eligibleServices.length} due services are already synced to Google Calendar.`,
         });
         setTimeout(() => setToast(null), 5000);
       }
@@ -224,26 +201,11 @@ export const GoogleCalendarAutoSyncManager: React.FC<GoogleCalendarAutoSyncManag
     unsyncedCount > 0 &&
     bannerDismissedForFingerprint !== crmSyncFingerprint;
 
-  const totalToCreate = autoPlan
-    ? autoPlan.toCreate.length + (autoPlan.prospectsToCreate?.length || 0)
-    : 0;
-  const totalToUpdate = autoPlan
-    ? autoPlan.toUpdate.length + (autoPlan.prospectsToUpdate?.length || 0)
-    : 0;
+  const totalToCreate = autoPlan ? autoPlan.toCreate.length : 0;
+  const totalToUpdate = autoPlan ? autoPlan.toUpdate.length : 0;
   const totalPendingChanges = autoPlan
     ? totalToCreate + totalToUpdate + autoPlan.toDelete.length
     : 0;
-
-  const pendingSummaryLabel = (() => {
-    const parts: string[] = [];
-    if (unsyncedServicesCount > 0) {
-      parts.push(`${unsyncedServicesCount} renewal${unsyncedServicesCount === 1 ? '' : 's'}`);
-    }
-    if (unsyncedProspectsCount > 0) {
-      parts.push(`${unsyncedProspectsCount} prospect follow-up${unsyncedProspectsCount === 1 ? '' : 's'}`);
-    }
-    return parts.join(' & ') || `${unsyncedCount} reminder${unsyncedCount === 1 ? '' : 's'}`;
-  })();
 
   return (
     <>
@@ -274,13 +236,14 @@ export const GoogleCalendarAutoSyncManager: React.FC<GoogleCalendarAutoSyncManag
         </div>
       )}
 
-      {/* Non-intrusive top bar when user is Linked, reopened CRM later, and has new/changed renewals waiting */}
+      {/* Non-intrusive top bar only if there are previously unsynced service renewals waiting */}
       {showPendingReconnectBar && (
         <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-[#EFF6FF] dark:bg-blue-950/40 border border-[#BFDBFE] dark:border-blue-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs shadow-2xs">
           <div className="flex items-center gap-2 text-[#1E40AF] dark:text-blue-200">
             <CalendarCheck className="w-4 h-4 text-[#2563EB] dark:text-blue-400 shrink-0" />
             <span>
-              <strong>Google Calendar Auto-Sync:</strong> {pendingSummaryLabel} ready to sync to{' '}
+              <strong>Google Calendar Auto-Sync:</strong> {unsyncedCount} service renewal
+              {unsyncedCount === 1 ? '' : 's'} ready to sync to{' '}
               <strong className="font-mono">{linkedEmail}</strong>.
             </span>
           </div>
@@ -307,13 +270,13 @@ export const GoogleCalendarAutoSyncManager: React.FC<GoogleCalendarAutoSyncManag
         </div>
       )}
 
-      {/* MANDATORY CONFIRMATION MODAL: Automatic Differential Google Calendar Sync */}
+      {/* MANDATORY CONFIRMATION MODAL: Automatic Differential Google Calendar Sync (Services Only) */}
       {autoPlan && totalPendingChanges > 0 && (
         <Modal
           isOpen={!!autoPlan}
           onClose={handleSkipAutoSync}
-          title="Auto-Sync Reminders to Google Calendar"
-          description={`Detected ${totalPendingChanges} reminder update${totalPendingChanges === 1 ? '' : 's'} for ${linkedEmail || 'your primary Google Calendar'}.`}
+          title="Auto-Sync Service Renewals to Google Calendar"
+          description={`Detected ${totalPendingChanges} calendar update${totalPendingChanges === 1 ? '' : 's'} for ${linkedEmail || 'your primary Google Calendar'}.`}
           maxWidth="lg"
         >
           <div className="space-y-4 text-sm sm:text-xs">
@@ -345,39 +308,13 @@ export const GoogleCalendarAutoSyncManager: React.FC<GoogleCalendarAutoSyncManag
               </p>
               <p className="text-[#64748B] dark:text-slate-400 text-[11px]">
                 {autoPlan.unchangedCount > 0
-                  ? `${autoPlan.unchangedCount} already synced event${autoPlan.unchangedCount === 1 ? '' : 's'} unchanged and skipped. `
+                  ? `${autoPlan.unchangedCount} already synced service${autoPlan.unchangedCount === 1 ? '' : 's'} unchanged and skipped. `
                   : ''}
-                Only WebTechnoz CRM renewal &amp; prospect follow-up events are touched; your personal calendar events stay untouched.
+                Only due service renewals are synced to Google Calendar; prospects and tasks are excluded.
               </p>
             </div>
 
             <div className="max-h-56 overflow-y-auto rounded-lg border border-[#E2E8F0] dark:border-[#334155] divide-y divide-[#F1F5F9] dark:divide-[#334155]">
-              {(autoPlan.prospectsToCreate || []).map(({ prospect }) => (
-                <div key={`acp_${prospect.id}`} className="px-3 py-2 flex items-center justify-between gap-2 bg-white dark:bg-[#1E293B]">
-                  <div className="min-w-0">
-                    <p className="font-semibold text-[#0F172A] dark:text-slate-100 truncate">
-                      [Follow-Up] {prospect.name}{prospect.companyName ? ` (${prospect.companyName})` : ''}
-                    </p>
-                    <p className="text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
-                      Follow-Up Date: {formatDate(prospect.nextFollowupDate)} · {prospect.requirement}
-                    </p>
-                  </div>
-                  <Badge variant="success" size="sm">Create</Badge>
-                </div>
-              ))}
-              {(autoPlan.prospectsToUpdate || []).map(({ prospect }) => (
-                <div key={`aup_${prospect.id}`} className="px-3 py-2 flex items-center justify-between gap-2 bg-white dark:bg-[#1E293B]">
-                  <div className="min-w-0">
-                    <p className="font-semibold text-[#0F172A] dark:text-slate-100 truncate">
-                      [Follow-Up] {prospect.name}{prospect.companyName ? ` (${prospect.companyName})` : ''}
-                    </p>
-                    <p className="text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
-                      Follow-Up Date: {formatDate(prospect.nextFollowupDate)} · {prospect.requirement}
-                    </p>
-                  </div>
-                  <Badge variant="info" size="sm">Update</Badge>
-                </div>
-              ))}
               {autoPlan.toCreate.map(({ service, client }) => (
                 <div key={`ac_${service.id}`} className="px-3 py-2 flex items-center justify-between gap-2 bg-white dark:bg-[#1E293B]">
                   <div className="min-w-0">
@@ -410,7 +347,7 @@ export const GoogleCalendarAutoSyncManager: React.FC<GoogleCalendarAutoSyncManag
                     <p className="font-semibold text-[#0F172A] dark:text-slate-100 truncate">{item.summary}</p>
                     <p className="text-[11px] text-[#64748B] dark:text-slate-400">
                       {item.entityType === 'prospect'
-                        ? 'Converted, closed, follow-up cleared, or deleted in CRM'
+                        ? 'Prospect reminders disabled — removing legacy event'
                         : 'Cancelled, dismissed, or deleted in CRM'}
                     </p>
                   </div>

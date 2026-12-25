@@ -49,10 +49,17 @@ service cloud.firestore {
       return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
     }
 
+    function isAuthorizedAdmin() {
+      return request.auth != null &&
+        request.auth.token.email != null &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email.lower() in ['yashpatidar967@gmail.com'];
+    }
+
     function isTaskEmailAuthorized(emailVal) {
-      return isAuthorizedAdmin() &&
-        emailVal is string &&
-        emailVal.lower() == authEmail();
+      return isVerifiedTaskUser() &&
+        emailVal == authEmail() &&
+        isAuthorizedAdmin();
     }
 
     // =========================================================================
@@ -233,11 +240,14 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // EXISTING WEBTECHNOZ CRM COLLECTIONS (Strict Authorized Admin Access)
+    // EXISTING WEBTECHNOZ CRM COLLECTIONS (Verified Admin Only)
     // =========================================================================
-    match /test/{docId} { allow read, write: if isAuthorizedAdmin(); }
-    match /users/{docId} { allow read, write: if isAuthorizedAdmin(); }
-    match /admins/{docId} { allow read, write: if isAuthorizedAdmin(); }
+    match /test/{docId} {
+      allow read: if isAuthorizedAdmin();
+      allow write: if false;
+    }
+    match /users/{docId} { allow read, write: if false; }
+    match /admins/{docId} { allow read, write: if false; }
     match /clients/{docId} { allow read, write: if isAuthorizedAdmin(); }
     match /serviceCategories/{docId} { allow read, write: if isAuthorizedAdmin(); }
     match /clientServices/{docId} { allow read, write: if isAuthorizedAdmin(); }
@@ -251,7 +261,10 @@ service cloud.firestore {
     match /activityLogs/{docId} { allow read, write: if isAuthorizedAdmin(); }
     match /reminders/{docId} { allow read, write: if isAuthorizedAdmin(); }
     match /messageTemplates/{docId} { allow read, write: if isAuthorizedAdmin(); }
-    match /securityAuditLogs/{docId} { allow read, write: if isAuthorizedAdmin(); }
+    match /securityAuditLogs/{docId} {
+      allow read, create: if isAuthorizedAdmin();
+      allow update, delete: if false;
+    }
     match /crmResources/{docId} { allow read, write: if isAuthorizedAdmin(); }
     match /crmResources/{docId}/chunks/{chunkId} { allow read, write: if isAuthorizedAdmin(); }
 
@@ -650,6 +663,60 @@ service cloud.firestore {
       allow read: if isAuthorizedAdmin();
       allow create, update: if isAuthorizedAdmin() && isValidHRMSPolicy(incoming(), policyId);
       allow delete: if isAuthorizedAdmin() && isValidId(policyId);
+    }
+
+    // =========================================================================
+    // AUTOMATED DAILY DATABASE BACKUPS (Chunked Metadata + Subcollection)
+    // =========================================================================
+    function isValidDatabaseBackup(data, backupId) {
+      return data.keys().hasAll([
+          'id', 'dateKey', 'backupType', 'version', 'createdAt',
+          'totalDocuments', 'totalSizeBytes', 'chunkCount', 'collectionCounts'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'dateKey', 'backupType', 'label', 'version', 'createdAt',
+          'createdBy', 'retentionDays', 'includesBlobs', 'totalDocuments',
+          'totalSizeBytes', 'chunkCount', 'collectionCounts',
+          'driveFileId', 'driveFileName', 'driveUploadedAt', 'driveWebViewLink'
+        ]) &&
+        isValidId(backupId) &&
+        data.id == backupId &&
+        isValidDateString(data.dateKey) &&
+        data.backupType in ['auto', 'manual', 'pre_restore'] &&
+        (!('label' in data) || (data.label is string && data.label.size() <= 200)) &&
+        data.version is string && data.version.size() >= 1 && data.version.size() <= 20 &&
+        isValidIsoTimestamp(data.createdAt) &&
+        (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 200)) &&
+        (!('retentionDays' in data) || (data.retentionDays is number && data.retentionDays >= 1 && data.retentionDays <= 365)) &&
+        (!('includesBlobs' in data) || data.includesBlobs is bool) &&
+        data.totalDocuments is number && data.totalDocuments >= 0 &&
+        data.totalSizeBytes is number && data.totalSizeBytes >= 0 &&
+        data.chunkCount is number && data.chunkCount >= 1 && data.chunkCount <= 500 &&
+        data.collectionCounts is map &&
+        (!('driveFileId' in data) || (data.driveFileId is string && data.driveFileId.size() <= 200)) &&
+        (!('driveFileName' in data) || (data.driveFileName is string && data.driveFileName.size() <= 255)) &&
+        (!('driveUploadedAt' in data) || data.driveUploadedAt == '' || isValidIsoTimestamp(data.driveUploadedAt)) &&
+        (!('driveWebViewLink' in data) || (data.driveWebViewLink is string && data.driveWebViewLink.size() <= 500));
+    }
+
+    function isValidBackupChunk(data, chunkId) {
+      return data.keys().hasAll(['index', 'data']) &&
+        data.keys().hasOnly(['index', 'data']) &&
+        isValidId(chunkId) &&
+        data.index is number && data.index >= 0 && data.index < 500 &&
+        data.data is string && data.data.size() <= 900000;
+    }
+
+    match /databaseBackups/{backupId} {
+      allow read: if isAuthorizedAdmin();
+      allow create, update: if isAuthorizedAdmin() && isValidDatabaseBackup(incoming(), backupId);
+      allow delete: if isAuthorizedAdmin() && isValidId(backupId);
+
+      match /chunks/{chunkId} {
+        allow read: if isAuthorizedAdmin();
+        allow create, update: if isAuthorizedAdmin() && isValidBackupChunk(incoming(), chunkId);
+        allow delete: if isAuthorizedAdmin() && isValidId(chunkId);
+      }
     }
   }
 }

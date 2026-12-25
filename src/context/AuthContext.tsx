@@ -23,6 +23,26 @@ import {
   setInMemoryCalendarToken,
   disconnectGoogleCalendar,
 } from '../services/googleCalendarService';
+import {
+  GOOGLE_DRIVE_FILE_SCOPE,
+  setInMemoryDriveToken,
+  disconnectGoogleDriveMemory,
+} from '../services/googleDriveBackupService';
+import { clearCrmClientCaches } from '../utils/security';
+
+let inMemoryServerToken: string | null = null;
+
+export function getInMemoryServerToken(): string | null {
+  return inMemoryServerToken;
+}
+
+export function setInMemoryServerToken(token: string | null): void {
+  inMemoryServerToken = token || null;
+}
+
+function isAuthorizedAdminEmail(email?: string | null): boolean {
+  return !!email && email.toLowerCase().trim() === DEFAULT_ADMIN_EMAIL.toLowerCase().trim();
+}
 
 export interface AdminUser {
   uid: string;
@@ -94,7 +114,6 @@ const AuthContext = createContext<AuthContextType>({
   }),
 });
 
-const TOKEN_KEY = 'wt_auth_session_token';
 const MFA_SESSION_KEY = 'wt_mfa_verified_uid';
 
 async function syncFirebaseCustomToken(customToken?: string | null): Promise<User | null> {
@@ -172,38 +191,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let unsubscribeAuth: (() => void) | undefined;
 
     async function initAuth() {
+      // Purge any legacy client-side tokens or demo session markers from browser storage
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.removeItem('wt_auth_session_token');
+          localStorage.removeItem('wt_demo_authenticated');
+        } catch {
+          // ignore storage errors
+        }
+      }
+
       const serverTotpActive = await fetchServerTotpEnabled();
       if (isMounted) setTotpEnabled(serverTotpActive);
 
-      // 1. First Priority: Check Server-Side Session (Server tokens are ONLY issued after TOTP verification passes)
-      const token = typeof window !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
-      if (token) {
+      // 1. Check in-memory server session token (never persisted in localStorage)
+      if (inMemoryServerToken) {
         try {
           const res = await fetch('/api/auth/session', {
-            headers: { Authorization: `Bearer ${token}` },
+            headers: { Authorization: `Bearer ${inMemoryServerToken}` },
           });
           if (res.ok) {
             const data = await res.json();
-            if (data.authenticated && data.user && isMounted) {
-              const email =
-                data.user.email ||
-                (typeof window !== 'undefined' ? localStorage.getItem('wt_last_admin_email') : null) ||
-                DEFAULT_ADMIN_EMAIL;
-
-              // Bridge Server Vault session to Firebase Auth via Custom Token before checkConnection()
-              let fbUser: User | null = auth.currentUser;
-              if (data.firebaseCustomToken) {
-                try {
-                  fbUser = await syncFirebaseCustomToken(data.firebaseCustomToken);
-                } catch (tokenErr) {
-                  console.warn('[AuthContext] Firebase Custom Token refresh note:', tokenErr);
-                }
-              }
-
-              if (!isMounted) return;
+            if (data.authenticated && data.user && isAuthorizedAdminEmail(data.user.email) && isMounted) {
               setCurrentUser({
-                uid: fbUser?.uid || data.user.uid || 'master-admin',
-                email,
+                uid: data.user.uid || 'master-admin',
+                email: data.user.email,
                 displayName: data.user.displayName || 'Administrator',
                 role: 'admin',
               });
@@ -215,25 +227,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               return;
             }
           } else {
-            // Expired or invalid server token
-            localStorage.removeItem(TOKEN_KEY);
+            inMemoryServerToken = null;
           }
         } catch {
-          // Server endpoint not reachable or network offline, proceed to Firebase Auth check
+          // Server endpoint not reachable
         }
       }
 
-      // 2. Check Firebase Auth if available
+      // 2. Check Firebase Auth (Primary verified identity provider)
       try {
         setPersistence(auth, browserLocalPersistence).catch(() => {});
         unsubscribeAuth = onAuthStateChanged(auth, async (fbUser) => {
           if (!isMounted) return;
           if (fbUser) {
-            // If an active Server Vault session owns this Firebase Custom Token sign-in,
-            // do not overwrite authMode or re-trigger a duplicate TOTP challenge.
-            const activeServerToken =
-              typeof window !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
-            if (activeServerToken) {
+            if (!fbUser.emailVerified || !isAuthorizedAdminEmail(fbUser.email)) {
+              await signOut(auth).catch(() => {});
+              clearCrmClientCaches();
+              setCurrentUser(null);
+              setIsMfaVerified(false);
+              setPendingMfa(null);
+              setLoading(false);
               return;
             }
 
@@ -345,19 +358,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         if (result.success && result.token) {
-          localStorage.setItem(TOKEN_KEY, result.token);
+          setInMemoryServerToken(result.token);
           localStorage.setItem('wt_last_admin_email', cleanEmail);
-
-          // Establish live Firebase Auth session via Custom Token before marking session ready
-          let fbUser: User | null = auth.currentUser;
-          if (result.firebaseCustomToken) {
-            try {
-              fbUser = await syncFirebaseCustomToken(result.firebaseCustomToken);
-            } catch (tokenErr) {
-              console.warn('[AuthContext] Firebase Custom Token sign-in note:', tokenErr);
-            }
-          }
-
           setCurrentUser({
             uid: fbUser?.uid || result.user?.uid || 'master-admin',
             email: cleanEmail,
@@ -374,7 +376,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       } else if (resp.status === 401 || resp.status === 429 || resp.status === 400) {
         const errJson = await resp.json().catch(() => ({}));
-        throw new Error(errJson.error || 'Incorrect administrator password.');
+        throw new Error(errJson.error || 'Invalid credentials.');
       }
     } catch (serverErr: any) {
       if (serverErr.message && !serverErr.message.includes('fetch') && !serverErr.message.includes('network')) {
@@ -388,6 +390,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await setPersistence(auth, browserLocalPersistence);
       const userCredential = await signInWithEmailAndPassword(auth, cleanEmail, password);
       const user = userCredential.user;
+
+      if (!user.emailVerified || !isAuthorizedAdminEmail(user.email)) {
+        await signOut(auth).catch(() => {});
+        clearCrmClientCaches();
+        setLoading(false);
+        throw new Error('Unauthorized account or unverified email. Please sign in with the verified administrator account.');
+      }
 
       if (typeof window !== 'undefined') {
         localStorage.setItem('wt_last_admin_email', cleanEmail);
@@ -425,7 +434,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         code === 'auth/user-not-found'
       ) {
         setLoading(false);
-        throw new Error('Incorrect credentials. Please verify your email and password in your Firebase Console.');
+        throw new Error('Invalid credentials. Please verify your email and password.');
       }
       if (code === 'auth/operation-not-allowed') {
         setLoading(false);
@@ -433,12 +442,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           'Email/Password provider is disabled in Firebase. Enable it in Firebase Console under Authentication > Sign-in method.'
         );
       }
+      if (fbErr?.message) {
+        setLoading(false);
+        throw fbErr;
+      }
     }
 
+    // Demo login fallback is disabled for security
     setLoading(false);
-    throw new Error(
-      'Unable to authenticate. Please verify your administrator credentials and ensure the authentication server or Firebase Auth is reachable.'
-    );
+    throw new Error('Unable to sign in. Please use your verified administrator Google or Firebase account.');
   };
 
   // Google Sign-In (Firebase Auth popup with GoogleAuthProvider) + TOTP 2FA Gate
@@ -448,12 +460,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await setPersistence(auth, browserLocalPersistence).catch(() => {});
       const provider = new GoogleAuthProvider();
       provider.addScope(GOOGLE_CALENDAR_SCOPE);
+      provider.addScope(GOOGLE_DRIVE_FILE_SCOPE);
       provider.setCustomParameters({ prompt: 'select_account' });
       const userCredential = await signInWithPopup(auth, provider);
       const user = userCredential.user;
+      if (!user.emailVerified || !isAuthorizedAdminEmail(user.email)) {
+        disconnectGoogleCalendar();
+        disconnectGoogleDriveMemory();
+        await signOut(auth).catch(() => {});
+        clearCrmClientCaches();
+        throw new Error(
+          `Access denied. Only the verified administrator account (${DEFAULT_ADMIN_EMAIL}) is authorized.`
+        );
+      }
+
       const googleCredential = GoogleAuthProvider.credentialFromResult(userCredential);
       if (googleCredential?.accessToken) {
         setInMemoryCalendarToken(googleCredential.accessToken, user?.email || null);
+        setInMemoryDriveToken(googleCredential.accessToken, user?.email || null);
       }
 
       if (user && user.email) {
@@ -528,18 +552,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw new Error(data.error || 'Invalid authenticator code. Please try again.');
       }
 
-      localStorage.setItem(TOKEN_KEY, data.token);
+      setInMemoryServerToken(data.token);
       localStorage.setItem('wt_last_admin_email', pendingMfa.email);
-
-      // Establish live Firebase Auth session via Custom Token before marking session ready
-      let fbUser: User | null = auth.currentUser;
-      if (data.firebaseCustomToken) {
-        try {
-          fbUser = await syncFirebaseCustomToken(data.firebaseCustomToken);
-        } catch (tokenErr) {
-          console.warn('[AuthContext] Firebase Custom Token sign-in note (TOTP):', tokenErr);
-        }
-      }
 
       setCurrentUser({
         uid: fbUser?.uid || data.user?.uid || 'master-admin',
@@ -566,10 +580,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
     }
 
-    // Firebase / Google login 2FA verification
+    // Firebase / Google login 2FA verification (requires verified bearer token)
+    let idToken = inMemoryServerToken || '';
+    const pendingFbUser = pendingMfa.pendingUser as User | undefined;
+    if (pendingFbUser && typeof pendingFbUser.getIdToken === 'function') {
+      idToken = await pendingFbUser.getIdToken().catch(() => idToken);
+    } else if (auth.currentUser) {
+      idToken = await auth.currentUser.getIdToken().catch(() => idToken);
+    }
     const resp = await fetch('/api/auth/verify-totp-direct', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+      },
       body: JSON.stringify({ code: cleanCode }),
     });
     const data = await resp.json().catch(() => ({}));
@@ -618,29 +642,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setPendingMfa(null);
     setIsMfaVerified(false);
     setCurrentUser(null);
-    if (typeof window !== 'undefined') {
-      sessionStorage.removeItem(MFA_SESSION_KEY);
-    }
+    setInMemoryServerToken(null);
+    clearCrmClientCaches();
     disconnectGoogleCalendar();
+    disconnectGoogleDriveMemory();
     void signOut(auth).catch(() => {});
+  };
+
+  // Demo Login disabled for security
+  const loginDemo = async () => {
+    throw new Error('Demo login is disabled for security. Please sign in with your verified administrator account.');
   };
 
   // Sign Out
   const logout = async () => {
     try {
       setLoading(true);
-      const token = localStorage.getItem(TOKEN_KEY);
+      const token = inMemoryServerToken;
       if (token) {
         await fetch('/api/auth/logout', {
           method: 'POST',
           headers: { Authorization: `Bearer ${token}` },
         }).catch(() => {});
-        localStorage.removeItem(TOKEN_KEY);
       }
-      if (typeof window !== 'undefined') {
-        sessionStorage.removeItem(MFA_SESSION_KEY);
-      }
+      setInMemoryServerToken(null);
+      clearCrmClientCaches();
       disconnectGoogleCalendar();
+      disconnectGoogleDriveMemory();
       await signOut(auth).catch(() => {});
       setCurrentUser(null);
       setIsMfaVerified(false);

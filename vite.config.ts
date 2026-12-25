@@ -7,9 +7,7 @@ export default defineConfig(() => {
   return {
     plugins: [react(), tailwindcss()],
     define: {
-      'import.meta.env.VITE_APP_URL': JSON.stringify(
-        process.env.APP_URL || 'https://ais-pre-elehi2hw4otxqqcatyhxqm-879353314200.asia-southeast1.run.app'
-      ),
+      'import.meta.env.VITE_APP_URL': JSON.stringify(process.env.APP_URL || ''),
     },
     resolve: {
       alias: {
