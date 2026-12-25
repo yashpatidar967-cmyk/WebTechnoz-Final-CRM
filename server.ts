@@ -8,6 +8,7 @@ import dotenv from 'dotenv';
 import crypto from 'crypto';
 import QRCode from 'qrcode';
 import { registerTaskManagerRoutes } from './serverTaskManager';
+import { isOriginAllowed, parseAllowedOrigins } from './serverCors';
 
 dotenv.config();
 
@@ -21,10 +22,10 @@ const __dirname = path.dirname(__filename);
 const MASTER_ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'yashpatidar967@gmail.com').toLowerCase().trim();
 const ADMIN_BACKUP_PEPPER = process.env.ADMIN_BACKUP_PEPPER || 'wt_backup:';
 const MIN_PASSWORD_LENGTH = 12;
-const ALLOWED_ORIGINS_LIST = (process.env.ALLOWED_ORIGINS || '')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
+const ALLOWED_ORIGINS_LIST = parseAllowedOrigins(
+  process.env.ALLOWED_ORIGINS,
+  process.env.PUBLIC_ORIGIN
+);
 const DATA_DIR = path.resolve(__dirname, '.data');
 const AUTH_FILE = path.resolve(DATA_DIR, 'admin-auth.json');
 
@@ -297,20 +298,6 @@ function checkSlidingRateLimit(
   return true;
 }
 
-function isOriginAllowed(origin: string | undefined, req: express.Request): boolean {
-  if (!origin) return true; // same-origin or server-to-server
-  if (ALLOWED_ORIGINS_LIST.includes(origin)) return true;
-  try {
-    const parsedOrigin = new URL(origin);
-    const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
-    const requestHost = forwardedHost || String(req.headers.host || '').trim();
-    if (requestHost && parsedOrigin.host === requestHost) return true;
-  } catch {
-    return false;
-  }
-  return false;
-}
-
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
@@ -434,7 +421,7 @@ async function startServer() {
   // Strict CORS allowlist (never wildcard * on API endpoints)
   app.use((req, res, next) => {
     const origin = req.headers.origin;
-    if (origin && isOriginAllowed(origin, req)) {
+    if (origin && isOriginAllowed(origin, req, ALLOWED_ORIGINS_LIST)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
     } else if (origin && req.path.startsWith('/api')) {
