@@ -1680,10 +1680,11 @@ async function startServer() {
     next();
   }
   const portArgIndex = process.argv.indexOf("--port");
-  const portFromArg = portArgIndex !== -1 && process.argv[portArgIndex + 1] ? parseInt(process.argv[portArgIndex + 1], 10) : null;
+  const rawPortArg = portArgIndex !== -1 ? process.argv[portArgIndex + 1] : process.argv.find((arg) => arg.startsWith("--port="))?.slice("--port=".length);
+  const portFromArg = parseValidPort(rawPortArg);
   const hostArgIndex = process.argv.indexOf("--host");
   const HOST = hostArgIndex !== -1 && process.argv[hostArgIndex + 1] ? process.argv[hostArgIndex + 1] : process.env.HOST || "0.0.0.0";
-  const PORT = portFromArg || (process.env.PORT && process.env.PORT !== "8080" ? parseInt(process.env.PORT, 10) : 3e3);
+  const PORT = portFromArg ?? parseValidPort(process.env.PORT) ?? 3e3;
   app.use((req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");

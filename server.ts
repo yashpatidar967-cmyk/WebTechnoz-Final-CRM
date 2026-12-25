@@ -751,9 +751,11 @@ export function createApp(options: CreateAppOptions = {}) {
 
   // Parse CLI args (e.g. --port 3000 --host 0.0.0.0) or environment variables (Hostinger/PaaS)
   const portArgIndex = process.argv.indexOf('--port');
-  const portFromArg = portArgIndex !== -1 && process.argv[portArgIndex + 1]
-    ? parseInt(process.argv[portArgIndex + 1], 10)
-    : null;
+  const rawPortArg =
+    portArgIndex !== -1
+      ? process.argv[portArgIndex + 1]
+      : process.argv.find((arg) => arg.startsWith('--port='))?.slice('--port='.length);
+  const portFromArg = parseValidPort(rawPortArg);
 
       try {
         const lookupRes = await fetch(
