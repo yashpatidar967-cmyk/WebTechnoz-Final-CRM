@@ -18,37 +18,36 @@ function getFirebaseAdapter(): FirebaseAdapter {
 
 /**
  * Data Repository Layer
- * Exclusively connected to Google Firebase (Firestore) for persistent cloud data.
- * All dummy and demo modes have been completely decommissioned.
+ * Routes demo sessions strictly to DemoDataAdapter and authenticated sessions to FirebaseAdapter.
  */
+let currentMode: CRMDataMode = 'firebase';
+
 export function getStoredDataMode(): CRMDataMode {
-  return 'firebase';
+  return currentMode;
 }
 
-export function setStoredDataMode(_mode: CRMDataMode): void {
+export function setStoredDataMode(mode: CRMDataMode): void {
+  currentMode = mode === 'demo' ? 'demo' : 'firebase';
   if (typeof window !== 'undefined' && window.localStorage) {
-    window.localStorage.setItem(DATA_MODE_STORAGE_KEY, 'firebase');
+    window.localStorage.setItem(DATA_MODE_STORAGE_KEY, currentMode);
   }
 }
 
-let currentMode: CRMDataMode = 'firebase';
-
 export function getActiveRepository(): ICRMRepository {
-  return getFirebaseAdapter();
+  return currentMode === 'demo' ? demoAdapterInstance : getFirebaseAdapter();
 }
 
-export function switchDataMode(_mode: CRMDataMode): ICRMRepository {
-  currentMode = 'firebase';
-  setStoredDataMode('firebase');
-  return getFirebaseAdapter();
+export function switchDataMode(mode: CRMDataMode): ICRMRepository {
+  setStoredDataMode(mode);
+  return getActiveRepository();
 }
 
 export function isDemoMode(): boolean {
-  return false;
+  return currentMode === 'demo';
 }
 
 export function isFirebaseMode(): boolean {
-  return true;
+  return currentMode === 'firebase';
 }
 
 export function isFirebaseConfigured(): boolean {

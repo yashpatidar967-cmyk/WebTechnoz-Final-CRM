@@ -1982,9 +1982,39 @@ async function startServer() {
       res.status(429).json({ error: `Too many invalid authenticator attempts. Please wait ${waitMins} minute(s).` });
       return;
     }
-    const { code } = req.body || {};
+    const { code, idToken } = req.body || {};
     if (!code) {
       res.status(400).json({ error: "Please enter the 6-digit code from your Authenticator App." });
+      return;
+    }
+    let verifiedFirebaseIdentity = null;
+    let hasValidServerSession = false;
+    if (typeof idToken === "string" && idToken.trim()) {
+      const fbCheck = await verifyFirebaseAdminIdToken(idToken.trim(), firebaseWebApiKey);
+      if (!fbCheck.ok) {
+        res.status(fbCheck.status).json({ error: fbCheck.error });
+        return;
+      }
+      verifiedFirebaseIdentity = { email: fbCheck.email, uid: fbCheck.uid };
+    } else {
+      const authHeader = req.headers.authorization;
+      if (authHeader && authHeader.startsWith("Bearer ")) {
+        const bearerToken = authHeader.substring(7).trim();
+        const session = activeSessions.get(bearerToken);
+        if (session && session.expiresAt > now && session.email.toLowerCase().trim() === MASTER_ADMIN_EMAIL) {
+          hasValidServerSession = true;
+        } else if (bearerToken.split(".").length === 3) {
+          const fbCheck = await verifyFirebaseAdminIdToken(bearerToken, firebaseWebApiKey);
+          if (!fbCheck.ok) {
+            res.status(fbCheck.status).json({ error: fbCheck.error });
+            return;
+          }
+          verifiedFirebaseIdentity = { email: fbCheck.email, uid: fbCheck.uid };
+        }
+      }
+    }
+    if (!verifiedFirebaseIdentity && !hasValidServerSession) {
+      res.status(401).json({ error: "Authentication required before verifying two-factor code." });
       return;
     }
     const config = readAuthConfig();
@@ -2013,6 +2043,30 @@ async function startServer() {
     }
     failedLoginAttempts.delete(`totp:${clientIp}`);
     const latestConfig = readAuthConfig();
+    if (verifiedFirebaseIdentity) {
+      const token = crypto2.randomBytes(32).toString("hex");
+      const expiresAt = now + 7 * 24 * 60 * 60 * 1e3;
+      activeSessions.set(token, {
+        email: verifiedFirebaseIdentity.email,
+        uid: verifiedFirebaseIdentity.uid,
+        createdAt: now,
+        expiresAt
+      });
+      res.json({
+        success: true,
+        verified: true,
+        token,
+        usedBackupCode: !!check.usedBackupCode,
+        remainingBackupCodes: latestConfig?.totp?.backupCodeHashes?.length || 0,
+        user: {
+          uid: verifiedFirebaseIdentity.uid,
+          email: verifiedFirebaseIdentity.email,
+          displayName: "Master Administrator",
+          role: "admin"
+        }
+      });
+      return;
+    }
     res.json({
       success: true,
       verified: true,
