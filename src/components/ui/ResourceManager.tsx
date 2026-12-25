@@ -170,10 +170,40 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
     }
   }, [ownerId, ownerType, defaultService]);
 
+  const ALLOWED_RESOURCE_EXTENSIONS = new Set([
+    'png', 'jpg', 'jpeg', 'webp', 'gif', 'pdf', 'doc', 'docx', 'txt', 'rtf', 'xls', 'xlsx', 'csv',
+  ]);
+  const ALLOWED_RESOURCE_MIMES = new Set([
+    'image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf',
+    'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'text/plain', 'application/rtf', 'text/rtf',
+    'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'text/csv',
+  ]);
+  const ALLOWED_ACCEPT_ATTR = '.png,.jpg,.jpeg,.webp,.gif,.pdf,.doc,.docx,.txt,.rtf,.xls,.xlsx,.csv';
+  const SAFE_DOWNLOAD_DATA_PREFIXES = [
+    'data:image/png;', 'data:image/jpeg;', 'data:image/webp;', 'data:image/gif;',
+    'data:application/pdf;', 'data:application/msword;',
+    'data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;',
+    'data:text/plain;', 'data:application/rtf;', 'data:text/rtf;',
+    'data:application/vnd.ms-excel;',
+    'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;',
+    'data:text/csv;',
+  ];
+
   const handleFileSelect = (file: File) => {
     const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB max upload size
     if (file.size > MAX_FILE_SIZE) {
       setUploadError(`File is too large (${(file.size / (1024 * 1024)).toFixed(1)} MB). Maximum allowed upload size is 10 MB.`);
+      setUploadFile(null);
+      return;
+    }
+    const ext = file.name.includes('.') ? file.name.split('.').pop()?.toLowerCase() || '' : '';
+    const mime = (file.type || '').toLowerCase();
+    if (!ALLOWED_RESOURCE_EXTENSIONS.has(ext) || (mime && !ALLOWED_RESOURCE_MIMES.has(mime))) {
+      setUploadError(
+        'Unsupported or unsafe file type. Allowed formats: PNG, JPG, WEBP, GIF, PDF, DOC, DOCX, TXT, RTF, XLS, XLSX, CSV.'
+      );
       setUploadFile(null);
       return;
     }
@@ -283,9 +313,18 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
 
   const handleDownload = (resource: CRMResource) => {
     if (!resource.fileData) return;
+    const raw = resource.fileData.trim();
+    const lower = raw.toLowerCase();
+    const isSafeHttp = /^https?:\/\//i.test(raw);
+    const isSafeData = SAFE_DOWNLOAD_DATA_PREFIXES.some((prefix) => lower.startsWith(prefix));
+    if (!isSafeHttp && !isSafeData) {
+      setUploadError('Blocked download of potentially unsafe file data.');
+      return;
+    }
     const link = document.createElement('a');
-    link.href = resource.fileData;
-    link.download = resource.name || `${resource.title}.pdf`;
+    link.href = raw;
+    link.rel = 'noopener noreferrer';
+    link.download = (resource.name || `${resource.title}.pdf`).replace(/[\/\\:*?"<>|]/g, '_');
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -569,6 +608,7 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
                   <input
                     ref={fileInputRef}
                     type="file"
+                    accept={ALLOWED_ACCEPT_ATTR}
                     className="hidden"
                     onChange={(e) => {
                       if (e.target.files && e.target.files[0]) {
@@ -592,7 +632,7 @@ export const ResourceManager: React.FC<ResourceManagerProps> = ({
                         Click or drag file here to upload
                       </p>
                       <p className="text-xs sm:text-[10px] text-slate-400 mt-0.5">
-                        PDF, DOCX, XLSX, Images, ZIP, Scans, etc. (Up to 10 MB)
+                        PDF, DOC/DOCX, XLS/XLSX, CSV, TXT, PNG, JPG, WEBP, GIF (Up to 10 MB)
                       </p>
                     </div>
                   )}

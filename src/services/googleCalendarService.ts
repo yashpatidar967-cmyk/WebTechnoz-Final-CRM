@@ -9,6 +9,7 @@ import {
   getTodayKolkata,
 } from '../utils/formatters';
 import { updateClientService, updateCompanySettings, updateProspect } from './db';
+import { GOOGLE_DRIVE_FILE_SCOPE, setInMemoryDriveToken } from './googleDriveBackupService';
 
 export const GOOGLE_CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 const CALENDAR_API_BASE = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
@@ -101,6 +102,7 @@ export async function connectGoogleCalendar(options?: {
 }): Promise<{ accessToken: string; email: string | null }> {
   const provider = new GoogleAuthProvider();
   provider.addScope(GOOGLE_CALENDAR_SCOPE);
+  provider.addScope(GOOGLE_DRIVE_FILE_SCOPE);
 
   const customParams: Record<string, string> = {};
   if (options?.loginHint && !options?.forceAccountPicker) {
@@ -121,6 +123,7 @@ export async function connectGoogleCalendar(options?: {
 
   const email = result.user?.email || options?.loginHint || null;
   setInMemoryCalendarToken(accessToken, email);
+  setInMemoryDriveToken(accessToken, email);
 
   // Persist ONLY non-sensitive linked account metadata (never the access token)
   if (email) {

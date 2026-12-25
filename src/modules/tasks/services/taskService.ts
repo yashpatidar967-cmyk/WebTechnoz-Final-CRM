@@ -23,8 +23,8 @@ import {
   TaskStatus,
 } from '../types';
 import { getDaysDiffFromToday, getTodayKolkataDate, validateHttpUrl } from '../utils/taskDates';
+import { getInMemoryServerToken } from '../../../context/AuthContext';
 
-const TOKEN_KEY = 'wt_auth_session_token';
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
 const FIRESTORE_BLOB_BACKUP_MAX = 650 * 1024; // 650 KB
 
@@ -104,10 +104,7 @@ async function getBearerToken(): Promise<string | null> {
       // fall through
     }
   }
-  if (typeof window !== 'undefined') {
-    return localStorage.getItem(TOKEN_KEY);
-  }
-  return null;
+  return getInMemoryServerToken();
 }
 
 async function authedApiFetch<T = any>(path: string, init: RequestInit = {}): Promise<T> {

@@ -58,6 +58,7 @@ import { Button } from './components/ui/Button';
 import { AdminLoginPortal } from './components/auth/AdminLoginPortal';
 import { ChatbotWidget } from './components/chat/ChatbotWidget';
 import { GoogleCalendarAutoSyncManager } from './components/ui/GoogleCalendarAutoSyncManager';
+import { DailyBackupAutoManager } from './components/ui/DailyBackupAutoManager';
 
 function CRMContent() {
   const {
@@ -455,6 +456,12 @@ function CRMContent() {
             companySettings={companySettings}
             dataLoaded={!loading}
             onRefresh={loadAllData}
+          />
+
+          {/* Global Automatic Daily Firestore + Google Drive Backup Manager */}
+          <DailyBackupAutoManager
+            companySettings={companySettings}
+            dataLoaded={!loading}
           />
 
           {/* Active Module Renderer */}

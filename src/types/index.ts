@@ -180,6 +180,14 @@ export interface CompanySettings {
   googleCalendarAutoSync?: boolean; // Default true: automatically detect & prompt sync on renewal changes
   googleCalendarLinkedEmail?: string; // Non-sensitive linked Google account email (never stores tokens)
   googleCalendarLinkedAt?: string; // ISO timestamp when user linked Google Calendar
+  dailyBackupEnabled?: boolean; // Default true: take one automatic Firestore (+ Drive when connected) snapshot per day
+  dailyBackupRetentionDays?: number; // Default 30 days
+  dailyBackupIncludeBlobs?: boolean; // Default true: include crmResources & taskAttachmentBlobs
+  googleDriveBackupFolderId?: string; // Non-sensitive Drive folder ID
+  googleDriveBackupEmail?: string; // Non-sensitive linked Google account email (never stores tokens)
+  googleDriveBackupLinkedAt?: string; // ISO timestamp when Drive backup was linked
+  lastAutoBackupDateKey?: string; // YYYY-MM-DD (Asia/Kolkata) of most recent daily auto-backup
+  lastAutoBackupAt?: string; // ISO timestamp of most recent daily auto-backup
   customInstructions?: string;
   updatedAt: string;
 }
