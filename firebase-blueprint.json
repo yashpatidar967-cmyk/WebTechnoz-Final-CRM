@@ -75,6 +75,7 @@
         "status": { "type": "string", "enum": ["active", "paused", "cancelled", "completed", "renewed"] },
         "reminderDays": { "type": "string", "description": "Comma-separated days before renewal e.g. 30,15,7,3,1,0" },
         "dismissedRenewalDate": { "type": "string", "description": "Renewal date YYYY-MM-DD for which the reminder was dismissed" },
+        "overdueLikelihood": { "type": "string", "enum": ["likely", "least_likely", ""], "description": "Bifurcation category for overdue renewals: likely (follow up) or least_likely (unlikely to renew)" },
         "domainName": { "type": "string", "description": "Conditional: Domain name" },
         "hostingProvider": { "type": "string", "description": "Conditional: Hosting provider" },
         "emailProvider": { "type": "string", "description": "Conditional: Email provider" },
@@ -187,6 +188,14 @@
         "invoiceTerms": { "type": "string", "description": "Standard terms and conditions" },
         "reminderDaysOffsets": { "type": "string", "description": "Default reminder offsets e.g. 30,15,7,3,1,0" },
         "emailSignature": { "type": "string", "description": "Plain-text email signature auto-appended when opening Gmail compose" },
+        "dailyBackupEnabled": { "type": "boolean", "description": "Whether automatic daily database backup snapshots are enabled" },
+        "dailyBackupRetentionDays": { "type": "number", "description": "Retention period in days for daily backups (default 30)" },
+        "dailyBackupIncludeBlobs": { "type": "boolean", "description": "Whether large file attachment collections are included in backups" },
+        "googleDriveBackupFolderId": { "type": "string", "description": "Dedicated Google Drive backup folder ID" },
+        "googleDriveBackupEmail": { "type": "string", "description": "Linked Google account email for Drive backups (no tokens stored)" },
+        "googleDriveBackupLinkedAt": { "type": "string", "description": "ISO timestamp when Drive backup was linked" },
+        "lastAutoBackupDateKey": { "type": "string", "description": "YYYY-MM-DD (Asia/Kolkata) of last automatic daily backup" },
+        "lastAutoBackupAt": { "type": "string", "description": "ISO timestamp of last automatic daily backup" },
         "updatedAt": { "type": "string", "description": "Last update timestamp" }
       },
       "required": ["companyName", "defaultCurrency"]
@@ -573,6 +582,31 @@
         "updatedAt": { "type": "string" }
       },
       "required": ["id", "annualPaidLeaves", "weeklyOffDays", "standardDailyHours", "standardMonthlyWorkingDays", "updatedAt"]
+    },
+    "DatabaseBackup": {
+      "title": "DatabaseBackup",
+      "description": "Metadata record for a daily, manual, or pre-restore full CRM database snapshot stored in chunked subcollections and optionally mirrored to Google Drive",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "dateKey": { "type": "string", "description": "YYYY-MM-DD date in Asia/Kolkata", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "backupType": { "type": "string", "enum": ["auto", "manual", "pre_restore"] },
+        "label": { "type": "string", "maxLength": 200 },
+        "version": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "createdBy": { "type": "string", "maxLength": 200 },
+        "retentionDays": { "type": "number" },
+        "includesBlobs": { "type": "boolean" },
+        "totalDocuments": { "type": "number" },
+        "totalSizeBytes": { "type": "number" },
+        "chunkCount": { "type": "number" },
+        "collectionCounts": { "type": "object" },
+        "driveFileId": { "type": "string", "maxLength": 200 },
+        "driveFileName": { "type": "string", "maxLength": 255 },
+        "driveUploadedAt": { "type": "string", "maxLength": 64 },
+        "driveWebViewLink": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["id", "dateKey", "backupType", "version", "createdAt", "totalDocuments", "totalSizeBytes", "chunkCount", "collectionCounts"]
     }
   },
   "firestore": {
@@ -699,6 +733,14 @@
     "/hrmsPolicies/{policyId}": {
       "schema": { "$ref": "#/entities/HRMSPolicy" },
       "description": "Global HR and payroll configuration policies"
+    },
+    "/databaseBackups/{backupId}": {
+      "schema": { "$ref": "#/entities/DatabaseBackup" },
+      "description": "Daily, manual, and pre-restore CRM database backup metadata (30-day rolling retention)"
+    },
+    "/databaseBackups/{backupId}/chunks/{chunkId}": {
+      "schema": { "type": "object" },
+      "description": "Ordered 600KB JSON string chunks forming a complete database backup snapshot"
     }
   }
 }

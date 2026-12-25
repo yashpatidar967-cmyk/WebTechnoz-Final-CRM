@@ -26,7 +26,7 @@ import { doc, setDoc } from 'firebase/firestore';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth, getInMemoryServerToken, setInMemoryServerToken } from '../../context/AuthContext';
 import {
   auth,
   db,
@@ -184,10 +184,22 @@ export const SecurityLoginSettings: React.FC = () => {
     }
   }, []);
 
+  const getAdminAuthHeaders = useCallback(async (includeJson = false): Promise<Record<string, string>> => {
+    let token = getInMemoryServerToken() || '';
+    if (auth.currentUser) {
+      token = await auth.currentUser.getIdToken().catch(() => token);
+    }
+    const headers: Record<string, string> = {};
+    if (includeJson) headers['Content-Type'] = 'application/json';
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return headers;
+  }, []);
+
   const loadTotpStatus = useCallback(async () => {
     try {
       setLoadingTotpStatus(true);
-      const res = await fetch('/api/auth/totp/status');
+      const headers = await getAdminAuthHeaders(false);
+      const res = await fetch('/api/auth/totp/status', { headers });
       if (res.ok) {
         const data = await res.json();
         setTotpStatus({
@@ -204,7 +216,7 @@ export const SecurityLoginSettings: React.FC = () => {
     } finally {
       setLoadingTotpStatus(false);
     }
-  }, [activeAdminEmail, refreshTotpStatus]);
+  }, [activeAdminEmail, refreshTotpStatus, getAdminAuthHeaders]);
 
   useEffect(() => {
     loadLogs();
@@ -252,7 +264,7 @@ export const SecurityLoginSettings: React.FC = () => {
     e.preventDefault();
     setPasswordFeedback(null);
 
-    const minLen = authMode === 'firebase' ? 10 : 8;
+    const minLen = 12;
     if (newPassword.length < minLen) {
       setPasswordFeedback({
         type: 'error',
@@ -290,9 +302,10 @@ export const SecurityLoginSettings: React.FC = () => {
             if (!currentPassword) {
               throw new Error('Please enter your current password.');
             }
+            const headers = await getAdminAuthHeaders(true);
             const res = await fetch('/api/auth/change-password', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers,
               body: JSON.stringify({ currentPassword, newPassword }),
             });
             const data = await res.json().catch(() => ({}));
@@ -305,15 +318,16 @@ export const SecurityLoginSettings: React.FC = () => {
             }
           } else {
             // Initialize permanent server password for the first time
+            const headers = await getAdminAuthHeaders(true);
             const res = await fetch('/api/auth/setup-password', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers,
               body: JSON.stringify({ email: activeAdminEmail, password: newPassword }),
             });
             const data = await res.json().catch(() => ({}));
             if (res.ok && data.success) {
-              if (data.token && typeof window !== 'undefined') {
-                localStorage.setItem('wt_auth_session_token', data.token);
+              if (data.token) {
+                setInMemoryServerToken(data.token);
               }
               updatedVia = updatedVia ? `${updatedVia} & Server Vault` : 'Server Auth Vault (scrypt)';
             } else if (!updatedVia) {
@@ -368,9 +382,10 @@ export const SecurityLoginSettings: React.FC = () => {
     setSetupVerifyCode('');
     setFreshBackupCodes(null);
     try {
+      const headers = await getAdminAuthHeaders(true);
       const res = await fetch('/api/auth/totp/setup', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ email: activeAdminEmail }),
       });
       const data = await res.json().catch(() => ({}));
@@ -417,9 +432,10 @@ export const SecurityLoginSettings: React.FC = () => {
 
     setActivatingTotp(true);
     try {
+      const headers = await getAdminAuthHeaders(true);
       const res = await fetch('/api/auth/totp/enable', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ code: clean }),
       });
       const data = await res.json().catch(() => ({}));
@@ -482,9 +498,10 @@ export const SecurityLoginSettings: React.FC = () => {
     }
     setTestingLiveCode(true);
     try {
+      const headers = await getAdminAuthHeaders(true);
       const res = await fetch('/api/auth/verify-totp-direct', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ code: clean }),
       });
       const data = await res.json().catch(() => ({}));
@@ -523,9 +540,10 @@ export const SecurityLoginSettings: React.FC = () => {
 
     setDisablingTotp(true);
     try {
+      const headers = await getAdminAuthHeaders(true);
       const res = await fetch('/api/auth/totp/disable', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ code: clean }),
       });
       const data = await res.json().catch(() => ({}));

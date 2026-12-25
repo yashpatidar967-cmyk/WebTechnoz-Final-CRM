@@ -19,26 +19,7 @@ import {
 import { Client, ClientService, Invoice, Prospect } from '../../types';
 import { calculateDaysRemaining, formatCurrency } from '../../utils/formatters';
 import { auth } from '../../firebase';
-
-const TOKEN_KEY = 'wt_auth_session_token';
-
-async function getChatBearerToken(forceRefresh = false): Promise<string | null> {
-  const fbUser = auth.currentUser;
-  if (fbUser) {
-    try {
-      return await fbUser.getIdToken(forceRefresh);
-    } catch {
-      // fall through to local session token if not forcing Firebase refresh
-      if (forceRefresh) {
-        return null;
-      }
-    }
-  }
-  if (!forceRefresh && typeof window !== 'undefined') {
-    return localStorage.getItem(TOKEN_KEY);
-  }
-  return null;
-}
+import { getInMemoryServerToken } from '../../context/AuthContext';
 
 interface ChatMessage {
   id: string;
@@ -203,36 +184,24 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
 
       // Helper to post to an endpoint with Bearer auth, 401 Firebase token refresh, and safe JSON inspection
       const sendRequest = async (endpoint: string) => {
-        const executeFetch = async (bearerToken: string) => {
-          return fetch(endpoint, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${bearerToken}`,
-            },
-            body: JSON.stringify({
-              messages: payloadMessages,
-              crmContext,
-            }),
-          });
+        let token = getInMemoryServerToken() || '';
+        if (auth.currentUser) {
+          token = await auth.currentUser.getIdToken().catch(() => token);
+        }
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
         };
-
-        const initialToken = await getChatBearerToken(false);
-        if (!initialToken) {
-          const authErr: any = new Error('Please sign in to use the AI CRM Assistant.');
-          authErr.status = 401;
-          throw authErr;
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
         }
-
-        let response = await executeFetch(initialToken);
-
-        // If a Firebase ID token expired during the session, force-refresh once and retry
-        if (response.status === 401 && auth.currentUser) {
-          const refreshedToken = await getChatBearerToken(true);
-          if (refreshedToken) {
-            response = await executeFetch(refreshedToken);
-          }
-        }
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            messages: payloadMessages,
+            crmContext,
+          }),
+        });
 
         const contentType = response.headers.get('content-type') || '';
         const rawText = await response.text();

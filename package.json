@@ -5,12 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=server.js",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=server.js && node scripts/verify-static-assets.mjs",
     "start": "node server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test tests/serverSecurity.test.ts"
+    "verify:assets": "node scripts/verify-static-assets.mjs",
+    "test": "node --test tests/static-assets-security.test.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",
@@ -46,6 +47,8 @@
   },
   "overrides": {
     "@grpc/grpc-js": "^1.14.6",
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "dompurify": "^3.5.0",
+    "websocket-driver": "^0.8.3"
   }
 }

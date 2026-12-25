@@ -119,11 +119,9 @@ export const GoogleCalendarSyncPanel: React.FC<GoogleCalendarSyncPanelProps> = (
 
   const eligibleServices = services.filter(isServiceEligibleForCalendar);
   const syncedServicesCount = eligibleServices.filter(isServiceCalendarSynced).length;
-  const eligibleProspects = prospects.filter(isProspectEligibleForCalendar);
-  const syncedProspectsCount = eligibleProspects.filter(isProspectCalendarSynced).length;
 
-  const totalEligible = eligibleServices.length + eligibleProspects.length;
-  const syncedCount = syncedServicesCount + syncedProspectsCount;
+  const totalEligible = eligibleServices.length;
+  const syncedCount = syncedServicesCount;
   const unsyncedCount = Math.max(0, totalEligible - syncedCount);
 
   // Persisted non-sensitive link status: stays linked across reloads until user explicitly clicks Unlink
@@ -164,7 +162,7 @@ export const GoogleCalendarSyncPanel: React.FC<GoogleCalendarSyncPanelProps> = (
       setPreparingPlan(true);
       const ready = await ensureActiveSession();
       if (!ready) return;
-      const plan = await previewBulkRenewalSync(services, clients, companySettings, undefined, prospects);
+      const plan = await previewBulkRenewalSync(services, clients, companySettings);
       setConfirmPlan(plan);
     } catch (err: any) {
       reportFeedback(err?.message || 'Unable to check existing Google Calendar events.', 'error');
@@ -254,8 +252,8 @@ export const GoogleCalendarSyncPanel: React.FC<GoogleCalendarSyncPanelProps> = (
 
   const scheduleSummary =
     cfg.syncMode === 'daily_countdown'
-      ? `Daily at ${timeLabel} IST (${cfg.countdownDays}-day countdown for yearly · Same-day for monthly & prospect follow-ups)`
-      : `At ${timeLabel} IST (Milestones: ${cfg.milestoneOffsets.join(', ')}d for yearly · Same-day for monthly & prospect follow-ups)`;
+      ? `Daily at ${timeLabel} IST (${cfg.countdownDays}-day countdown for yearly · Same-day for monthly services only)`
+      : `At ${timeLabel} IST (Milestones: ${cfg.milestoneOffsets.join(', ')}d for yearly · Same-day for monthly services only)`;
 
   return (
     <>
@@ -368,11 +366,9 @@ export const GoogleCalendarSyncPanel: React.FC<GoogleCalendarSyncPanelProps> = (
                       </span>
                     )}
                   </p>
-                  {eligibleProspects.length > 0 && (
-                    <p className="text-[10px] text-[#64748B] dark:text-slate-400 mt-0.5 tabular-nums">
-                      {syncedServicesCount}/{eligibleServices.length} renewals · {syncedProspectsCount}/{eligibleProspects.length} follow-ups
-                    </p>
-                  )}
+                  <p className="text-[10px] text-[#64748B] dark:text-slate-400 mt-0.5">
+                    Due service renewals only
+                  </p>
                 </div>
 
                 <div className="px-3 py-2.5 rounded-lg bg-slate-50/90 dark:bg-[#0F172A]/65 border border-[#E2E8F0] dark:border-[#334155]">
@@ -498,8 +494,7 @@ export const GoogleCalendarSyncPanel: React.FC<GoogleCalendarSyncPanelProps> = (
                     </span>
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#EFF6FF] dark:bg-blue-500/15 text-[#1E40AF] dark:text-blue-300 border border-[#BFDBFE] dark:border-blue-500/30 font-medium tabular-nums whitespace-nowrap">
                       <CalendarCheck className="w-3 h-3 shrink-0" />
-                      {syncedServicesCount}/{eligibleServices.length} Renewals
-                      {eligibleProspects.length > 0 ? ` · ${syncedProspectsCount}/${eligibleProspects.length} Follow-Ups` : ''}
+                      {syncedServicesCount}/{eligibleServices.length} Due Services
                       {unsyncedCount > 0 ? ` (${unsyncedCount} pending)` : ''}
                     </span>
                     {companySettings?.googleCalendarAutoSync !== false && (
@@ -639,44 +634,14 @@ export const GoogleCalendarSyncPanel: React.FC<GoogleCalendarSyncPanelProps> = (
                 </p>
               </div>
 
-              {/* Preview list of affected services & prospect follow-ups */}
+              {/* Preview list of affected service renewals */}
               <div className="max-h-56 overflow-y-auto rounded-lg border border-[#E2E8F0] dark:border-[#334155] divide-y divide-[#F1F5F9] dark:divide-[#334155]">
                 {bulkTotalChanges === 0 ? (
                   <div className="p-4 text-center text-[#059669] dark:text-emerald-400 font-medium">
-                    All {confirmPlan.totalEligibleServices} active renewals
-                    {confirmPlan.totalEligibleProspects > 0
-                      ? ` and ${confirmPlan.totalEligibleProspects} prospect follow-ups`
-                      : ''}{' '}
-                    are already up to date in Google Calendar!
+                    All {confirmPlan.totalEligibleServices} active service renewals are already up to date in Google Calendar!
                   </div>
                 ) : (
                   <>
-                    {(confirmPlan.prospectsToCreate || []).map(({ prospect }) => (
-                      <div key={`create_p_${prospect.id}`} className="px-3 py-2 flex items-center justify-between gap-2 bg-white dark:bg-[#1E293B]">
-                        <div className="min-w-0">
-                          <p className="font-semibold text-[#0F172A] dark:text-slate-100 truncate">
-                            [Follow-Up] {prospect.name}{prospect.companyName ? ` (${prospect.companyName})` : ''}
-                          </p>
-                          <p className="text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
-                            Follow-Up: {formatDate(prospect.nextFollowupDate)} · {prospect.requirement}
-                          </p>
-                        </div>
-                        <Badge variant="success" size="sm">Create</Badge>
-                      </div>
-                    ))}
-                    {(confirmPlan.prospectsToUpdate || []).map(({ prospect }) => (
-                      <div key={`update_p_${prospect.id}`} className="px-3 py-2 flex items-center justify-between gap-2 bg-white dark:bg-[#1E293B]">
-                        <div className="min-w-0">
-                          <p className="font-semibold text-[#0F172A] dark:text-slate-100 truncate">
-                            [Follow-Up] {prospect.name}{prospect.companyName ? ` (${prospect.companyName})` : ''}
-                          </p>
-                          <p className="text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
-                            Follow-Up: {formatDate(prospect.nextFollowupDate)} · {prospect.requirement}
-                          </p>
-                        </div>
-                        <Badge variant="info" size="sm">Update</Badge>
-                      </div>
-                    ))}
                     {confirmPlan.toCreate.map(({ service, client }) => (
                       <div key={`create_${service.id}`} className="px-3 py-2 flex items-center justify-between gap-2 bg-white dark:bg-[#1E293B]">
                         <div className="min-w-0">
@@ -709,7 +674,7 @@ export const GoogleCalendarSyncPanel: React.FC<GoogleCalendarSyncPanelProps> = (
                           <p className="font-semibold text-[#0F172A] dark:text-slate-100 truncate">{item.summary}</p>
                           <p className="text-[11px] text-[#64748B] dark:text-slate-400">
                             {item.entityType === 'prospect'
-                              ? 'Converted, closed, follow-up cleared, or deleted in CRM'
+                              ? 'Prospect reminders disabled — removing legacy event'
                               : 'Cancelled, dismissed, or deleted in CRM'}
                           </p>
                         </div>
@@ -1245,33 +1210,11 @@ export const InlineCalendarSyncNotice: React.FC<InlineCalendarSyncNoticeProps> =
   description,
   companySettings,
 }) => {
-  const { isConnected, accountEmail, connecting, connect } = useGoogleCalendarAuth();
+  const { isConnected, accountEmail } = useGoogleCalendarAuth();
   const linkedEmail = accountEmail || companySettings?.googleCalendarLinkedEmail || '';
 
-  if (!isConnected) {
-    if (!linkedEmail) return null;
-    return (
-      <div className="p-2.5 rounded-lg bg-[#EFF6FF] dark:bg-blue-950/35 border border-[#BFDBFE] dark:border-blue-800/55 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-[11px]">
-        <div className="flex items-start gap-2 text-[#1E40AF] dark:text-blue-200">
-          <CalendarClock className="w-4 h-4 text-[#2563EB] dark:text-blue-400 shrink-0 mt-0.5" />
-          <div>
-            <span className="font-semibold block">Google Calendar session paused ({linkedEmail})</span>
-            <span className="text-[#1E40AF]/80 dark:text-blue-300/80">
-              Reconnect once to sync this reminder automatically on Save.
-            </span>
-          </div>
-        </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          loading={connecting}
-          onClick={() => void connect(linkedEmail)}
-        >
-          Reconnect
-        </Button>
-      </div>
-    );
+  if (!isConnected && !linkedEmail) {
+    return null;
   }
 
   const isRemove = mode === 'remove';
@@ -1309,7 +1252,8 @@ export const InlineCalendarSyncNotice: React.FC<InlineCalendarSyncNoticeProps> =
               : 'text-[#1E40AF]/85 dark:text-blue-300/85'
           }`}
         >
-          {description} ({accountEmail || 'primary calendar'})
+          {description} ({linkedEmail || 'primary calendar'})
+          {!isConnected && linkedEmail ? ' · Auto-connects once for this session on save' : ''}
         </span>
       </div>
     </label>

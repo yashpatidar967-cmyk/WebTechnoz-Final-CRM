@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
-  Bell,
   CheckCircle2,
   CheckSquare,
   GripVertical,
@@ -33,7 +32,6 @@ import { TaskSummaryCards } from '../../modules/tasks/components/TaskSummaryCard
 import { TaskRow } from '../../modules/tasks/components/TaskRow';
 import { TaskFormModal } from '../../modules/tasks/components/TaskFormModal';
 import { TaskDetailModal } from '../../modules/tasks/components/TaskDetailModal';
-import { TaskRemindersPanel } from '../../modules/tasks/components/TaskRemindersPanel';
 import { AttachmentPreviewModal } from '../../modules/tasks/components/AttachmentPreviewModal';
 
 const DEADLINE_LABELS: Record<TaskDeadlineBucket, string> = {
@@ -53,8 +51,6 @@ interface ToastState {
 export const TaskManagerModule: React.FC = () => {
   const {
     tasks,
-    reminders,
-    unreadRemindersCount,
     summaryCounts,
     todayStr,
     loading,
@@ -71,9 +67,6 @@ export const TaskManagerModule: React.FC = () => {
     reorderTasks,
     duplicateTask,
     deleteTask,
-    markReminderRead,
-    dismissReminder,
-    markAllRemindersRead,
   } = useTaskManager();
 
   // Filters
@@ -92,7 +85,6 @@ export const TaskManagerModule: React.FC = () => {
   const [deletingTask, setDeletingTask] = useState<TaskItem | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [previewAttachment, setPreviewAttachment] = useState<TaskAttachment | null>(null);
-  const [isRemindersOpen, setIsRemindersOpen] = useState(false);
 
   // Subtle toast notification (with optional Undo for completion)
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -459,35 +451,6 @@ export const TaskManagerModule: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
-          {/* Independent In-App Task Reminders Trigger */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setIsRemindersOpen((prev) => !prev)}
-              className="relative inline-flex items-center justify-center w-10 h-10 sm:w-9 sm:h-9 rounded-lg border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#1E293B] text-[#475569] dark:text-[#CBD5E1] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#F8FAFC] dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              title="Task Reminders"
-              aria-label="Task Reminders"
-            >
-              <Bell className="w-4 h-4" />
-              {unreadRemindersCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow-xs">
-                  {unreadRemindersCount > 9 ? '9+' : unreadRemindersCount}
-                </span>
-              )}
-            </button>
-
-            <TaskRemindersPanel
-              isOpen={isRemindersOpen}
-              reminders={reminders}
-              unreadCount={unreadRemindersCount}
-              onClose={() => setIsRemindersOpen(false)}
-              onSelectTask={(taskId) => setViewingTaskId(taskId)}
-              onMarkRead={(id) => void markReminderRead(id)}
-              onDismiss={(id) => void dismissReminder(id)}
-              onMarkAllRead={() => void markAllRemindersRead()}
-            />
-          </div>
-
           <Button
             type="button"
             variant="primary"

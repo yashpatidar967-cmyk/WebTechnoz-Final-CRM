@@ -77,7 +77,7 @@ interface RegisterTaskManagerOptions {
   dataDir: string;
   activeSessions: Map<string, ServerSessionRecord>;
   firebaseApiKey?: string;
-  authenticateRequest?: RequestHandler;
+  adminEmail?: string;
 }
 
 const VALID_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -260,7 +260,8 @@ function writeJsonAtomic(filePath: string, data: unknown): void {
 }
 
 export function registerTaskManagerRoutes(app: express.Application, options: RegisterTaskManagerOptions): void {
-  const { dataDir, activeSessions, firebaseApiKey } = options;
+  const { dataDir, activeSessions, firebaseApiKey, adminEmail } = options;
+  const authorizedAdminEmail = adminEmail ? adminEmail.toLowerCase().trim() : '';
 
   const tasksFile = path.resolve(dataDir, 'tasks.json');
   const remindersFile = path.resolve(dataDir, 'task-reminders.json');
@@ -281,14 +282,82 @@ export function registerTaskManagerRoutes(app: express.Application, options: Reg
     return resolved;
   }
 
-  // Shared Bearer token verification (Server Vault activeSessions OR Firebase Auth ID Token)
-  const authenticateRequest =
-    options.authenticateRequest ||
-    createAuthenticateRequest({
-      activeSessions,
-      firebaseApiKey,
-      unauthorizedMessage: 'Authentication required to access Task Manager.',
-    });
+  // Verify Bearer token against either Server Vault activeSessions OR Firebase Auth ID Token
+  async function authenticateRequest(req: AuthedRequest, res: Response, next: NextFunction): Promise<void> {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      res.status(401).json({ error: 'Authentication required to access Task Manager.' });
+      return;
+    }
+
+    const token = authHeader.slice(7).trim();
+    if (!token || token.length > 4096) {
+      res.status(401).json({ error: 'Invalid authentication token.' });
+      return;
+    }
+
+    // 1. Check Server Vault session store
+    const serverSession = activeSessions.get(token);
+    if (serverSession && serverSession.expiresAt > Date.now()) {
+      const sessionEmail = serverSession.email.toLowerCase().trim();
+      if (!authorizedAdminEmail || sessionEmail === authorizedAdminEmail) {
+        req.authUser = {
+          email: sessionEmail,
+          uid: 'master-admin',
+          mode: 'server',
+        };
+        next();
+        return;
+      }
+    }
+
+    // 2. Check Firebase ID Token (JWT with 3 segments)
+    if (firebaseApiKey && token.split('.').length === 3) {
+      const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+      const cached = firebaseTokenCache.get(tokenHash);
+      if (cached && cached.expiresAt > Date.now()) {
+        if (!authorizedAdminEmail || cached.email === authorizedAdminEmail) {
+          req.authUser = { email: cached.email, uid: cached.uid, mode: 'firebase' };
+          next();
+          return;
+        }
+      }
+
+      try {
+        const lookupRes = await fetch(
+          `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseApiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ idToken: token }),
+          }
+        );
+
+        if (lookupRes.ok) {
+          const data = (await lookupRes.json()) as any;
+          const fbUser = data?.users?.[0];
+          if (fbUser?.email && fbUser?.localId && fbUser?.emailVerified === true) {
+            const email = String(fbUser.email).toLowerCase().trim();
+            const uid = String(fbUser.localId);
+            if (!authorizedAdminEmail || email === authorizedAdminEmail) {
+              firebaseTokenCache.set(tokenHash, {
+                email,
+                uid,
+                expiresAt: Date.now() + 30 * 1000, // 30-second cache for faster revocation
+              });
+              req.authUser = { email, uid, mode: 'firebase' };
+              next();
+              return;
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('[TaskManager] Firebase ID token verification note:', err);
+      }
+    }
+
+    res.status(401).json({ error: 'Session expired or unauthorized. Please sign in again.' });
+  }
 
   // =========================================================================
   // INDEPENDENT SCHEDULED REMINDER ENGINE (Asia/Kolkata)
