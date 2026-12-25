@@ -6,7 +6,18 @@ export type TemplateImageMap = Record<string, EmailTemplateImage>;
 function normalizeLinkUrl(rawUrl: string): string {
   const trimmed = (rawUrl || '').trim();
   if (!trimmed) return '';
+  // Reject control characters and dangerous URI schemes strictly
+  const stripped = trimmed.replace(/[\u0000-\u001F\u007F\s]+/g, '').toLowerCase();
+  if (
+    stripped.startsWith('javascript:') ||
+    stripped.startsWith('vbscript:') ||
+    stripped.startsWith('data:') ||
+    stripped.startsWith('file:')
+  ) {
+    return '';
+  }
   if (/^(https?:\/\/|mailto:|tel:)/i.test(trimmed)) return trimmed;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return '';
   return `https://${trimmed}`;
 }
 
@@ -20,9 +31,13 @@ function resolveImageSource(
     const id = trimmed.slice('image:'.length).trim();
     const img = images?.[id];
     if (!img?.dataUrl) return null;
+    const lowerUrl = img.dataUrl.trim().toLowerCase();
+    if (!/^data:image\/(png|jpeg|jpg|webp|gif);/i.test(lowerUrl) && !/^https?:\/\//i.test(lowerUrl)) {
+      return null;
+    }
     return { src: img.dataUrl, fallbackWidth: img.width, fallbackAlt: img.alt };
   }
-  if (/^(https?:\/\/|data:image\/)/i.test(trimmed)) {
+  if (/^https?:\/\//i.test(trimmed) || /^data:image\/(png|jpeg|jpg|webp|gif);/i.test(trimmed)) {
     return { src: trimmed };
   }
   return null;
@@ -279,7 +294,12 @@ export function formatEmailHtml(
   if (!text) return '';
 
   const escapeHtml = (val: string) =>
-    val.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    val
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
 
   const renderLinesToHtml = (rawText: string) => {
     const normalized = rawText
@@ -325,10 +345,7 @@ export function formatEmailHtml(
       working = working.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, rawLabel: string, rawUrl: string) => {
         const href = normalizeLinkUrl(rawUrl);
         if (!href) return rawLabel;
-        const safeLabel = rawLabel
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
+        const safeLabel = escapeHtml(rawLabel)
           .replace(/\*\*([^*\n]+?)\*\*/g, '<b>$1</b>')
           .replace(/(^|[^\w*])\*([^\s*\n].*?[^\s*\n]|[^\s*\n])\*([^\w*]|$)/g, '$1<b>$2</b>$3');
         return makePlaceholder(
@@ -336,10 +353,7 @@ export function formatEmailHtml(
         );
       });
 
-      let processed = working
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+      let processed = escapeHtml(working);
 
       // Re-enable basic bold/italic HTML tags if present
       processed = processed
@@ -358,10 +372,10 @@ export function formatEmailHtml(
       processed = processed.replace(/(^|[^\w_])_([^\s_\n].*?[^\s_\n]|[^\s_\n])_([^\w_]|$)/g, '$1<i>$2</i>$3');
 
       // Auto-linkify remaining bare http(s) URLs with typical clickable blue
-      processed = processed.replace(
-        /(https?:\/\/[^\s<]+)/g,
-        '<a href="$1" style="color: #1155cc; text-decoration: underline;" target="_blank" rel="noopener noreferrer">$1</a>'
-      );
+      processed = processed.replace(/(https?:\/\/[^\s<"&']+)/g, (_m, rawHref: string) => {
+        const safeHref = escapeHtml(rawHref.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'"));
+        return `<a href="${safeHref}" style="color: #1155cc; text-decoration: underline;" target="_blank" rel="noopener noreferrer">${safeHref}</a>`;
+      });
 
       // Restore image and markdown link tokens
       processed = processed.replace(/@@WT_HTML_TOKEN_(\d+)@@/g, (_m, idxStr: string) => tokens[Number(idxStr)] || '');
@@ -543,7 +557,7 @@ export function copyRichEmailSync(
 
   let copied = false;
   const container = document.createElement('div');
-  container.innerHTML = fullHtml;
+  container.textContent = plainText || ' ';
   container.style.position = 'fixed';
   container.style.left = '-9999px';
   container.style.top = '0';
@@ -615,16 +629,18 @@ export async function copyRichEmailToClipboard(
     console.warn('ClipboardItem write failed or blocked by iframe permissions, attempting execCommand fallback', err);
   }
 
-  // 2. Fallback: execCommand('copy') with offscreen contenteditable container
-  // This is rock-solid inside iframes and works in all desktop browsers
+  // 2. Fallback: execCommand('copy') with offscreen contenteditable container + copy event listener
+  // This is rock-solid inside iframes and works in all desktop browsers without mounting HTML via innerHTML
   try {
+    let copied = false;
     const container = document.createElement('div');
-    container.innerHTML = fullHtml;
+    container.textContent = fullPlain || ' ';
     container.style.position = 'fixed';
     container.style.left = '-9999px';
     container.style.top = '-9999px';
     container.style.opacity = '0';
-    container.contentEditable = 'true';
+    container.style.pointerEvents = 'none';
+    container.setAttribute('contenteditable', 'true');
     document.body.appendChild(container);
 
     const range = document.createRange();
@@ -633,11 +649,27 @@ export async function copyRichEmailToClipboard(
     selection?.removeAllRanges();
     selection?.addRange(range);
 
-    const successful = document.execCommand('copy');
-    document.body.removeChild(container);
-    selection?.removeAllRanges();
+    const onCopy = (e: ClipboardEvent) => {
+      if (!e.clipboardData) return;
+      e.preventDefault();
+      e.clipboardData.setData('text/html', fullHtml);
+      e.clipboardData.setData('text/plain', fullPlain);
+      copied = true;
+    };
 
-    if (successful) {
+    document.addEventListener('copy', onCopy, true);
+    try {
+      const successful = document.execCommand('copy');
+      copied = copied || successful;
+    } finally {
+      document.removeEventListener('copy', onCopy, true);
+      selection?.removeAllRanges();
+      if (container.parentNode) {
+        document.body.removeChild(container);
+      }
+    }
+
+    if (copied) {
       return { success: true, isRichText: true };
     }
   } catch (fallbackErr) {
