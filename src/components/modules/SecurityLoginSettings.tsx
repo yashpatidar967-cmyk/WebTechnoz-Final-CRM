@@ -22,6 +22,7 @@ import {
   Download,
   ShieldOff,
 } from 'lucide-react';
+import { signInWithCustomToken } from 'firebase/auth';
 import { doc, setDoc } from 'firebase/firestore';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
@@ -130,6 +131,34 @@ export const SecurityLoginSettings: React.FC = () => {
 
   // Global action toast for the 3 cards
   const [cardNotice, setCardNotice] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+
+  const getAdminBearerToken = useCallback(async (): Promise<string | null> => {
+    if (authMode === 'server' && typeof window !== 'undefined') {
+      const serverToken = localStorage.getItem('wt_auth_session_token');
+      if (serverToken) return serverToken;
+    }
+    const fbUser = auth.currentUser;
+    if (fbUser) {
+      try {
+        return await fbUser.getIdToken();
+      } catch {
+        // fall through to stored server session token
+      }
+    }
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('wt_auth_session_token');
+    }
+    return null;
+  }, [authMode]);
+
+  const buildAuthHeaders = useCallback(async (): Promise<Record<string, string>> => {
+    const token = await getAdminBearerToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    return headers;
+  }, [getAdminBearerToken]);
 
   const loadLogs = useCallback(async () => {
     try {
@@ -314,6 +343,9 @@ export const SecurityLoginSettings: React.FC = () => {
                 throw new Error(data.error || 'Current password does not match.');
               }
             } else {
+              if (data.token && typeof window !== 'undefined') {
+                localStorage.setItem('wt_auth_session_token', data.token);
+              }
               updatedVia = updatedVia ? `${updatedVia} & Server Vault` : 'Server Auth Vault (scrypt)';
             }
           } else {
@@ -328,6 +360,9 @@ export const SecurityLoginSettings: React.FC = () => {
             if (res.ok && data.success) {
               if (data.token) {
                 setInMemoryServerToken(data.token);
+              }
+              if (data.firebaseCustomToken && !auth.currentUser) {
+                await signInWithCustomToken(auth, data.firebaseCustomToken).catch(() => {});
               }
               updatedVia = updatedVia ? `${updatedVia} & Server Vault` : 'Server Auth Vault (scrypt)';
             } else if (!updatedVia) {

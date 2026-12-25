@@ -1,7 +1,12 @@
-import express, { Request, Response, NextFunction } from 'express';
+import express, { Request, Response, NextFunction, RequestHandler } from 'express';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
+import {
+  AuthedRequest,
+  createAuthenticateRequest,
+  ServerSessionRecord,
+} from './serverSecurity';
 
 export type TaskPriority = 'High' | 'Medium' | 'Low';
 export type TaskStatus = 'Pending' | 'In Progress' | 'Completed';
@@ -57,16 +62,6 @@ export interface TaskReminder {
   updatedAt: string;
 }
 
-interface AuthenticatedUser {
-  email: string;
-  uid: string;
-  mode: 'server' | 'firebase';
-}
-
-interface AuthedRequest extends Request {
-  authUser?: AuthenticatedUser;
-}
-
 interface AttachmentMeta {
   id: string;
   name: string;
@@ -80,7 +75,7 @@ interface AttachmentMeta {
 
 interface RegisterTaskManagerOptions {
   dataDir: string;
-  activeSessions: Map<string, { email: string; createdAt: number; expiresAt: number; mfaVerified?: boolean }>;
+  activeSessions: Map<string, ServerSessionRecord>;
   firebaseApiKey?: string;
   adminEmail?: string;
   isTotpEnforced?: () => boolean;
@@ -134,9 +129,6 @@ const CANONICAL_MIME_BY_EXT: Record<string, string> = {
 };
 
 const PREVIEWABLE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.pdf', '.txt', '.csv']);
-
-// Short-lived cache for verified Firebase ID tokens
-const firebaseTokenCache = new Map<string, { email: string; uid: string; expiresAt: number }>();
 
 export function getTodayKolkataServer(): string {
   return new Intl.DateTimeFormat('en-CA', {
@@ -874,8 +866,8 @@ export function registerTaskManagerRoutes(app: express.Application, options: Reg
           dueDate,
           priority: ALLOWED_PRIORITIES.includes(raw.priority) ? raw.priority : 'Medium',
           status: ALLOWED_STATUSES.includes(raw.status) ? raw.status : 'Pending',
-          resourceLinks: Array.isArray(raw.resourceLinks) ? raw.resourceLinks.slice(0, 20) : [],
-          attachments: Array.isArray(raw.attachments) ? raw.attachments.slice(0, 15) : [],
+          resourceLinks: validateResourceLinks(raw.resourceLinks),
+          attachments: validateAttachmentsList(raw.attachments, user.email),
           isPinned: Boolean(raw.isPinned),
           sortOrder: typeof raw.sortOrder === 'number' && Number.isFinite(raw.sortOrder) ? raw.sortOrder : undefined,
           createdBy: user.email,
@@ -969,7 +961,8 @@ export function registerTaskManagerRoutes(app: express.Application, options: Reg
   // =========================================================================
   // AUTHENTICATED FILE ATTACHMENT STORAGE (Strict Validation & Isolation)
   // =========================================================================
-  router.post('/attachments', (req: AuthedRequest, res: Response) => {
+  const attachmentJsonParser = express.json({ limit: '10mb' });
+  router.post('/attachments', attachmentJsonParser, (req: AuthedRequest, res: Response) => {
     try {
       const user = req.authUser!;
       const { name, mimeType, dataBase64 } = req.body || {};

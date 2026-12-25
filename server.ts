@@ -7,7 +7,24 @@ import dotenv from 'dotenv';
 
 import crypto from 'crypto';
 import QRCode from 'qrcode';
+import {
+  initializeApp as initializeAdminApp,
+  getApps as getAdminApps,
+  cert,
+  applicationDefault,
+  type App as FirebaseAdminApp,
+} from 'firebase-admin/app';
+import { getAuth as getAdminAuth } from 'firebase-admin/auth';
+import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { registerTaskManagerRoutes } from './serverTaskManager';
+import {
+  BASE_CHAT_SYSTEM_INSTRUCTION,
+  createAuthenticateRequest,
+  createCorsMiddleware,
+  createUserRateLimiter,
+  ServerSessionRecord,
+  validateAndBuildChatRequest,
+} from './serverSecurity';
 
 dotenv.config();
 
@@ -25,11 +42,175 @@ const ALLOWED_ORIGINS_LIST = (process.env.ALLOWED_ORIGINS || '')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
-const DATA_DIR = path.resolve(__dirname, '.data');
+const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.resolve(__dirname, '.data');
 const AUTH_FILE = path.resolve(DATA_DIR, 'admin-auth.json');
+const SIGNATURE_ASSET_PATH = path.resolve(__dirname, 'server-assets', 'authorized-signature.png');
 
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+
+// =========================================================================
+// FIREBASE ADMIN SDK (Server-Side Custom Token Minting & Security Audit)
+// Credentials are loaded ONLY from server environment variables / ADC.
+// =========================================================================
+let firebaseProjectId = process.env.FIREBASE_PROJECT_ID || 'midyear-yew-dxjsq';
+let firestoreDatabaseId = 'ai-studio-51bb41cb-9655-452f-85bd-4364ad008fc0';
+try {
+  const fbConfigPath = path.resolve(__dirname, 'firebase-applet-config.json');
+  if (fs.existsSync(fbConfigPath)) {
+    const parsedFb = JSON.parse(fs.readFileSync(fbConfigPath, 'utf-8'));
+    if (!process.env.FIREBASE_PROJECT_ID && parsedFb?.projectId) {
+      firebaseProjectId = parsedFb.projectId;
+    }
+    if (parsedFb?.firestoreDatabaseId) {
+      firestoreDatabaseId = parsedFb.firestoreDatabaseId;
+    }
+  }
+} catch {
+  // Keep permanent defaults
+}
+
+let firebaseAdminApp: FirebaseAdminApp | null = null;
+let firebaseAdminInitAttempted = false;
+
+function getFirebaseAdminApp(): FirebaseAdminApp | null {
+  if (firebaseAdminApp) return firebaseAdminApp;
+  if (firebaseAdminInitAttempted) return null;
+  firebaseAdminInitAttempted = true;
+
+  try {
+    const existingApps = getAdminApps();
+    if (existingApps.length > 0) {
+      firebaseAdminApp = existingApps[0];
+      return firebaseAdminApp;
+    }
+
+    const serviceAccountJsonEnv = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+    if (serviceAccountJsonEnv) {
+      const rawJson = serviceAccountJsonEnv.startsWith('{')
+        ? serviceAccountJsonEnv
+        : Buffer.from(serviceAccountJsonEnv, 'base64').toString('utf-8');
+      const serviceAccount = JSON.parse(rawJson);
+      firebaseAdminApp = initializeAdminApp({
+        credential: cert(serviceAccount),
+        projectId: serviceAccount.project_id || firebaseProjectId,
+      });
+      return firebaseAdminApp;
+    }
+
+    const clientEmail = process.env.FIREBASE_CLIENT_EMAIL?.trim();
+    const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
+    if (clientEmail && privateKey) {
+      firebaseAdminApp = initializeAdminApp({
+        credential: cert({
+          projectId: firebaseProjectId,
+          clientEmail,
+          privateKey,
+        }),
+        projectId: firebaseProjectId,
+      });
+      return firebaseAdminApp;
+    }
+
+    if (
+      process.env.GOOGLE_APPLICATION_CREDENTIALS ||
+      process.env.K_SERVICE ||
+      process.env.GOOGLE_CLOUD_PROJECT
+    ) {
+      firebaseAdminApp = initializeAdminApp({
+        credential: applicationDefault(),
+        projectId: firebaseProjectId,
+      });
+      return firebaseAdminApp;
+    }
+
+    console.warn(
+      '[Firebase Admin] No server credentials configured (set FIREBASE_SERVICE_ACCOUNT_JSON, FIREBASE_CLIENT_EMAIL/FIREBASE_PRIVATE_KEY, or GOOGLE_APPLICATION_CREDENTIALS). Custom token minting is unavailable.'
+    );
+  } catch (err) {
+    console.error('[Firebase Admin] Failed to initialize Firebase Admin SDK:', err);
+  }
+  return null;
+}
+
+async function mintAdminFirebaseCustomToken(email: string): Promise<string | null> {
+  const cleanEmail = (email || '').toLowerCase().trim();
+  if (cleanEmail !== MASTER_ADMIN_EMAIL) {
+    return null;
+  }
+  const adminApp = getFirebaseAdminApp();
+  if (!adminApp) {
+    return null;
+  }
+  try {
+    return await getAdminAuth(adminApp).createCustomToken(MASTER_ADMIN_UID, {
+      admin: true,
+      email: MASTER_ADMIN_EMAIL,
+      email_verified: true,
+    });
+  } catch (err) {
+    console.error('[Firebase Admin] Failed to mint Firebase Custom Token:', err);
+    return null;
+  }
+}
+
+function recordServerSecurityAudit(
+  eventType: string,
+  email: string,
+  status: 'success' | 'warning' | 'failure',
+  details: string,
+  req?: express.Request
+): void {
+  const id = `sec_srv_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+  const timestamp = new Date().toISOString();
+  const ip = req?.ip || req?.socket?.remoteAddress || 'unknown';
+  const userAgent = (req?.headers?.['user-agent'] as string) || 'Unknown Client';
+  const auditRecord = {
+    id,
+    eventType,
+    email: email || 'unknown',
+    timestamp,
+    status,
+    details,
+    ip,
+    userAgent,
+  };
+
+  console.warn(`[Server Security Audit] ${eventType} (${status}) email=${auditRecord.email} ip=${ip} details=${details}`);
+
+  try {
+    fs.appendFileSync(AUDIT_LOG_FILE, JSON.stringify(auditRecord) + '\n', 'utf-8');
+  } catch {
+    // Non-blocking file log fallback
+  }
+
+  // Persist to Cloud Firestore securityAuditLogs via Admin SDK (named database only, non-blocking)
+  if (process.env.FIREBASE_ADMIN_SKIP_FIRESTORE_AUDIT !== 'true') {
+    const adminApp = getFirebaseAdminApp();
+    if (adminApp) {
+      try {
+        const adminDb = getAdminFirestore(adminApp, firestoreDatabaseId);
+        void adminDb
+          .collection('securityAuditLogs')
+          .doc(id)
+          .set({
+            id: auditRecord.id,
+            eventType: auditRecord.eventType,
+            email: auditRecord.email,
+            timestamp: auditRecord.timestamp,
+            status: auditRecord.status,
+            details: `${auditRecord.details} (IP: ${ip})`,
+            userAgent: auditRecord.userAgent,
+          })
+          .catch(() => {
+            // Never block auth responses on Firestore audit writes
+          });
+      } catch {
+        // Non-blocking
+      }
+    }
+  }
 }
 
 interface TotpConfig {
@@ -50,20 +231,80 @@ interface AdminAuthConfig {
   totp?: TotpConfig;
 }
 
-function readAuthConfig(): AdminAuthConfig | null {
-  try {
-    if (fs.existsSync(AUTH_FILE)) {
-      const raw = fs.readFileSync(AUTH_FILE, 'utf-8');
-      return JSON.parse(raw);
-    }
-  } catch (err) {
-    console.warn('Error reading admin-auth.json:', err);
-  }
-  return null;
+interface AdminAuthIdentity {
+  email: string;
+  mode: 'server' | 'firebase';
+  uid: string;
 }
 
-function writeAuthConfig(config: AdminAuthConfig): void {
-  fs.writeFileSync(AUTH_FILE, JSON.stringify(config, null, 2), 'utf-8');
+interface AdminAuthedRequest extends express.Request {
+  adminAuth?: AdminAuthIdentity;
+}
+
+export type FirebaseIdTokenVerifier = (
+  token: string
+) => Promise<{ email: string; uid: string; emailVerified?: boolean } | null>;
+
+export interface CreateServerAppOptions {
+  dataDir?: string;
+  firebaseWebApiKey?: string;
+  adminSetupToken?: string;
+  verifyFirebaseIdToken?: FirebaseIdTokenVerifier;
+}
+
+function createAuthConfigStore(dataDir: string) {
+  const authFile = path.resolve(dataDir, 'admin-auth.json');
+
+  if (!fs.existsSync(dataDir)) {
+    fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  }
+
+  function readAuthConfig(): AdminAuthConfig | null {
+    let raw: string;
+    try {
+      raw = fs.readFileSync(authFile, 'utf-8');
+    } catch (err: any) {
+      if (err && err.code === 'ENOENT') {
+        return null;
+      }
+      console.error(`CRITICAL: Failed to read ${authFile}; failing closed without overwriting:`, err);
+      throw new AuthConfigCorruptedError('Authentication configuration file is unreadable.', err);
+    }
+
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Parsed admin-auth.json is not a valid JSON object.');
+      }
+      return parsed as AdminAuthConfig;
+    } catch (err) {
+      console.error(`CRITICAL: Corrupted JSON in ${authFile}; failing closed without overwriting:`, err);
+      throw new AuthConfigCorruptedError('Authentication configuration file is corrupted.', err);
+    }
+  }
+
+  function writeAuthConfig(config: AdminAuthConfig): void {
+    if (!fs.existsSync(dataDir)) {
+      fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    }
+    const tempPath = `${authFile}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+    try {
+      fs.writeFileSync(tempPath, JSON.stringify(config, null, 2), { encoding: 'utf-8', mode: 0o600 });
+      fs.chmodSync(tempPath, 0o600);
+      fs.renameSync(tempPath, authFile);
+    } catch (err) {
+      try {
+        if (fs.existsSync(tempPath)) {
+          fs.unlinkSync(tempPath);
+        }
+      } catch {
+        // best-effort temp file cleanup
+      }
+      throw err;
+    }
+  }
+
+  return { authFile, readAuthConfig, writeAuthConfig };
 }
 
 function scryptAsync(password: string | Buffer, salt: string | Buffer, keylen: number): Promise<Buffer> {
@@ -78,6 +319,12 @@ function scryptAsync(password: string | Buffer, salt: string | Buffer, keylen: n
 async function hashPassword(password: string, salt: string): Promise<string> {
   const derived = await scryptAsync(password, salt, 64);
   return derived.toString('hex');
+}
+
+function constantTimeEquals(a: string, b: string): boolean {
+  const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
+  const hashB = crypto.createHash('sha256').update(b, 'utf8').digest();
+  return crypto.timingSafeEqual(hashA, hashB);
 }
 
 // =========================================================================
@@ -429,7 +676,7 @@ function isOriginAllowed(origin: string | undefined, req: express.Request): bool
   return false;
 }
 
-async function startServer() {
+export function createApp(options: CreateAppOptions = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', parseTrustProxySetting(process.env.TRUST_PROXY));
@@ -538,17 +785,126 @@ async function startServer() {
 
   // Parse CLI args (e.g. --port 3000 --host 0.0.0.0) or environment variables (Hostinger/PaaS)
   const portArgIndex = process.argv.indexOf('--port');
-  const portFromArg = portArgIndex !== -1 && process.argv[portArgIndex + 1]
-    ? parseInt(process.argv[portArgIndex + 1], 10)
-    : null;
+  const rawPortArg =
+    portArgIndex !== -1
+      ? process.argv[portArgIndex + 1]
+      : process.argv.find((arg) => arg.startsWith('--port='))?.slice('--port='.length);
+  const portFromArg = parseValidPort(rawPortArg);
 
-  const hostArgIndex = process.argv.indexOf('--host');
-  const HOST = hostArgIndex !== -1 && process.argv[hostArgIndex + 1]
-    ? process.argv[hostArgIndex + 1]
-    : (process.env.HOST || '0.0.0.0');
+      try {
+        const lookupRes = await fetch(
+          `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseWebApiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ idToken: token }),
+          }
+        );
 
-  // Support CLI arguments (--port 3000), falling back to process.env.PORT (excluding container 8080 port) or 3000
-  const PORT = portFromArg || (process.env.PORT && process.env.PORT !== '8080' ? parseInt(process.env.PORT, 10) : 3000);
+        if (lookupRes.ok) {
+          const data = (await lookupRes.json()) as any;
+          const fbUser = data?.users?.[0];
+          if (fbUser?.email && fbUser?.localId && fbUser?.emailVerified !== false) {
+            const email = String(fbUser.email).toLowerCase().trim();
+            const uid = String(fbUser.localId);
+            firebaseAdminTokenCache.set(tokenHash, {
+              email,
+              uid,
+              expiresAt: Date.now() + 2 * 60 * 1000, // 2-minute cache
+            });
+            return { email, uid, emailVerified: true };
+          }
+        }
+      } catch (err) {
+        console.warn('[AdminAuth] Firebase ID token verification note:', err);
+      }
+
+      return null;
+    });
+
+  async function resolveAdminSession(
+    req: express.Request
+  ): Promise<{ identity: AdminAuthIdentity | null; forbidden?: boolean }> {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return { identity: null };
+    }
+
+    const token = authHeader.slice(7).trim();
+    if (!token || token.length > 4096) {
+      return { identity: null };
+    }
+
+    // 1. Check Server Vault session store
+    const serverSession = activeSessions.get(token);
+    if (serverSession) {
+      if (serverSession.expiresAt <= Date.now()) {
+        activeSessions.delete(token);
+      } else {
+        const email = serverSession.email.toLowerCase().trim();
+        if (email !== MASTER_ADMIN_EMAIL) {
+          return { identity: null, forbidden: true };
+        }
+        return {
+          identity: {
+            email,
+            uid: 'master-admin',
+            mode: 'server',
+          },
+        };
+      }
+    }
+
+    // 2. Check Firebase ID Token for MASTER_ADMIN_EMAIL
+    const fbUser = await verifyFirebaseToken(token);
+    if (fbUser && fbUser.email && fbUser.uid && fbUser.emailVerified !== false) {
+      const email = fbUser.email.toLowerCase().trim();
+      if (email !== MASTER_ADMIN_EMAIL) {
+        return { identity: null, forbidden: true };
+      }
+      return {
+        identity: {
+          email,
+          uid: fbUser.uid,
+          mode: 'firebase',
+        },
+      };
+    }
+
+    return { identity: null };
+  }
+
+  async function requireAdminSession(
+    req: AdminAuthedRequest,
+    res: express.Response,
+    next: express.NextFunction
+  ): Promise<void> {
+    try {
+      const { identity, forbidden } = await resolveAdminSession(req);
+      if (forbidden) {
+        res.status(403).json({ error: `Administrator access is restricted to ${MASTER_ADMIN_EMAIL}.` });
+        return;
+      }
+      if (!identity) {
+        res.status(401).json({ error: 'Administrator authentication required. Please sign in again.' });
+        return;
+      }
+      req.adminAuth = identity;
+      next();
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  function handleAuthConfigError(res: express.Response, err: unknown): boolean {
+    if (err instanceof AuthConfigCorruptedError) {
+      res.status(503).json({
+        error: 'Authentication configuration is corrupted or unreadable. Manual recovery is required.',
+      });
+      return true;
+    }
+    return false;
+  }
 
   // HTTP security headers (compatible with Firebase, Google APIs, Fonts, and AI Studio preview iframe)
   app.use((req, res, next) => {
@@ -594,12 +950,12 @@ async function startServer() {
       return;
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, X-Admin-Setup-Token');
     if (req.method === 'OPTIONS') {
       res.sendStatus(204);
       return;
     }
-    next();
+    defaultJsonParser(req, res, next);
   });
 
   // Scoped JSON payload limits (larger limit only for task attachment uploads)
@@ -608,6 +964,17 @@ async function startServer() {
 
   // Minimal public healthcheck endpoint (no internal config disclosure)
   app.get(['/api/health', '/api/health/'], (_req, res) => {
+    let authConfigured = false;
+    let authConfigError = false;
+    try {
+      authConfigured = !!readAuthConfig()?.isConfigured;
+    } catch (err) {
+      if (err instanceof AuthConfigCorruptedError) {
+        authConfigError = true;
+      } else {
+        throw err;
+      }
+    }
     res.json({
       status: 'ok',
       timestamp: new Date().toISOString(),
@@ -1043,6 +1410,7 @@ async function startServer() {
         accountEmail,
       });
     } catch (err: any) {
+      if (handleAuthConfigError(res, err)) return;
       console.error('TOTP setup generation failed:', err);
       res.status(500).json({ error: 'Failed to generate Authenticator QR code.' });
     }
@@ -1215,8 +1583,8 @@ async function startServer() {
     }
   });
 
-  // Verify active session
-  app.get(['/api/auth/session', '/api/auth/session/'], (req, res) => {
+  // Verify active session and mint a fresh Firebase Custom Token for client re-authentication
+  app.get(['/api/auth/session', '/api/auth/session/'], async (req, res) => {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       res.status(401).json({ authenticated: false });
@@ -1231,19 +1599,13 @@ async function startServer() {
       return;
     }
 
-    if (isTotpEnabled(readAuthConfig()) && !session.mfaVerified) {
-      res.status(403).json({
-        authenticated: false,
-        mfaRequired: true,
-        error: 'Two-factor authentication (TOTP) verification is required.',
-      });
-      return;
-    }
+    const firebaseCustomToken = await mintAdminFirebaseCustomToken(session.email);
 
     res.json({
       authenticated: true,
-      mfaVerified: !!session.mfaVerified,
+      firebaseCustomToken,
       user: {
+        uid: MASTER_ADMIN_UID,
         email: session.email,
         displayName: 'Master Administrator',
         role: 'admin',
@@ -1332,8 +1694,8 @@ async function startServer() {
   // STANDALONE TASK MANAGER API & SCHEDULED REMINDER ENGINE
   // =========================================================================
   registerTaskManagerRoutes(app, {
-    dataDir: DATA_DIR,
-    activeSessions,
+    dataDir,
+    activeSessions: sessions,
     firebaseApiKey: firebaseWebApiKey,
     adminEmail: MASTER_ADMIN_EMAIL,
     isTotpEnforced: () => isTotpEnabled(readAuthConfig()),
@@ -1347,19 +1709,21 @@ async function startServer() {
     });
   });
 
-
   // Initialize Gemini client with User-Agent header for aistudio-build telemetry
-  const geminiApiKey = process.env.GEMINI_API_KEY || '';
-  const ai = geminiApiKey
-    ? new GoogleGenAI({
-        apiKey: geminiApiKey,
-        httpOptions: {
-          headers: {
-            'User-Agent': 'aistudio-build',
-          },
-        },
-      })
-    : null;
+  const geminiApiKey = options.geminiApiKey !== undefined ? options.geminiApiKey : (process.env.GEMINI_API_KEY || '');
+  const ai =
+    options.geminiClient !== undefined
+      ? options.geminiClient
+      : geminiApiKey
+        ? new GoogleGenAI({
+            apiKey: geminiApiKey,
+            httpOptions: {
+              headers: {
+                'User-Agent': 'aistudio-build',
+              },
+            },
+          })
+        : null;
 
   // Chat endpoint proxying Gemini (strictly authenticated & rate limited)
   app.post(['/api/chat', '/api/chat/'], requireAdminAuth, async (req, res) => {
@@ -1390,32 +1754,8 @@ async function startServer() {
         return;
       }
 
-      // Detailed system instruction tailored to WebTechnoz CRM
-      let systemInstruction = `You are the intelligent AI CRM Assistant for "WebTechnoz" (founded by Yash Patidar).
-WebTechnoz is a premier digital agency specializing in Web Development, High-Performance Cloud Hosting (AWS, DigitalOcean, Hostinger), Domain Registration & DNS Management, SEO & Digital Marketing, UI/UX Design, and Annual Maintenance Contracts (AMC).
-Invoicing & Billing: WebTechnoz operates under Section 2(47) of CGST Act (tax-exempt turnover threshold), issuing clean, compliant tax-free invoices with INR (₹) or USD ($) currency. Payments are accepted via UPI, IMPS/NEFT Bank Transfer, and Cheque.
-
-Your capabilities:
-1. Answer questions regarding CRM data: clients, renewal schedules, overdue services, invoices, payments, and prospect pipeline.
-2. Draft professional, polite client communications: renewal reminders, WhatsApp messages, invoice follow-ups, proposal intros, and onboarding emails.
-3. Provide strategic agency advice: client retention, recurring revenue expansion (hosting/AMC upselling), proposal pricing, and client onboarding best practices.
-4. Help users navigate the CRM features (e.g., Invoices, Reminders calendar, Prospects Kanban, Profit & Loss).
-
-Formatting instructions:
-- Be concise, professional, friendly, and actionable.
-- Format currency amounts with ₹ (Indian Rupee) or appropriate symbols.
-- Use clean Markdown with clear headings and bullet points.
-- If drafting a WhatsApp or email message, provide ready-to-copy text with placeholders if needed.`;
-
-      if (crmContext) {
-        systemInstruction += `\n\n### Current Live CRM Context & Snapshot:\n${JSON.stringify(crmContext, null, 2)}`;
-      }
-
-      // Convert messages to @google/genai format
-      const contents = messages.map((m: { role: 'user' | 'model' | 'assistant'; text: string }) => ({
-        role: m.role === 'assistant' ? 'model' : m.role,
-        parts: [{ text: m.text }],
-      }));
+      const systemInstruction = BASE_CHAT_SYSTEM_INSTRUCTION;
+      const { contents } = validation;
 
       const callWithTimeout = (promise: Promise<any>, ms: number) => {
         return Promise.race([
@@ -1471,12 +1811,37 @@ Formatting instructions:
     }
   });
 
+  // Authenticated private signature asset (never served via public static directory)
+  app.get(['/api/assets/signature', '/api/assets/signature/'], requireAdminAuth, (_req, res) => {
+    if (!fs.existsSync(SIGNATURE_ASSET_PATH)) {
+      res.status(404).json({ error: 'Authorized signature asset not found.' });
+      return;
+    }
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Pragma', 'no-cache');
+    res.type('image/png');
+    res.sendFile(SIGNATURE_ASSET_PATH);
+  });
+
   const distPath = path.resolve(__dirname, 'dist');
   const hasDist = fs.existsSync(path.resolve(distPath, 'index.html'));
   const isProduction = process.env.NODE_ENV === 'production';
 
+  const BLOCKED_STATIC_PATH_PATTERNS = [
+    /^\/assets\/aistudio(\/|$)/i,
+    /^\/server-assets(\/|$)/i,
+    /\.(?:tsx?|map)$/i,
+  ];
+
   // In production (when dist exists and NODE_ENV is production), serve dist static files; in development, mount Vite middleware
   if (isProduction && hasDist) {
+    app.use((req, res, next) => {
+      if (BLOCKED_STATIC_PATH_PATTERNS.some((pattern) => pattern.test(req.path))) {
+        res.status(404).end();
+        return;
+      }
+      next();
+    });
     app.use(express.static(distPath));
     app.get('*', (req, res, next) => {
       // Do not rewrite unmatched /api routes to HTML
@@ -1507,7 +1872,12 @@ Formatting instructions:
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+const isDirectExecution =
+  Boolean(process.argv[1]) && path.resolve(process.argv[1]) === path.resolve(__filename);
+
+if (isDirectExecution) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}
