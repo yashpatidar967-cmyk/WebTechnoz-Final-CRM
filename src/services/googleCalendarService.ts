@@ -19,6 +19,7 @@ import {
   getTodayKolkata,
 } from '../utils/formatters';
 import { updateClientService, updateCompanySettings, updateProspect } from './db';
+import { GOOGLE_DRIVE_FILE_SCOPE, setInMemoryDriveToken } from './googleDriveBackupService';
 
 export const GOOGLE_CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 const CALENDAR_API_BASE = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
@@ -155,6 +156,7 @@ export async function connectGoogleCalendar(options?: {
 }): Promise<{ accessToken: string; email: string | null }> {
   const provider = new GoogleAuthProvider();
   provider.addScope(GOOGLE_CALENDAR_SCOPE);
+  provider.addScope(GOOGLE_DRIVE_FILE_SCOPE);
 
   const customParams: Record<string, string> = {};
   if (options?.loginHint && !options?.forceAccountPicker) {
@@ -172,9 +174,9 @@ export async function connectGoogleCalendar(options?: {
     const credential = calendarDeps.credentialFromResult(result);
     const accessToken = credential?.accessToken;
 
-    if (!accessToken) {
-      throw new Error('Google Calendar permission was not granted. Please allow Calendar access and try again.');
-    }
+  const email = result.user?.email || options?.loginHint || null;
+  setInMemoryCalendarToken(accessToken, email);
+  setInMemoryDriveToken(accessToken, email);
 
     const email = result.user?.email || options?.loginHint || null;
     setInMemoryCalendarToken(accessToken, email);

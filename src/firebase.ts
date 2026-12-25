@@ -33,25 +33,12 @@ import {
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
 import { SecurityAuditLog, SecurityEventType } from './types';
+import { installConsoleErrorFilter } from './utils/consoleFilter';
 
 // Silence Firebase internal offline reachability notices from polluting console.error
 if (typeof window !== 'undefined') {
   setLogLevel('silent');
-  const originalConsoleError = console.error;
-  console.error = (...args: any[]) => {
-    const combined = args.map(a => (typeof a === 'string' ? a : a?.message || JSON.stringify(a) || '')).join(' ');
-    if (
-      combined.includes('@firebase/firestore') ||
-      combined.includes('Could not reach Cloud Firestore backend') ||
-      combined.includes('token-service') ||
-      combined.includes('securetoken.googleapis.com') ||
-      combined.includes('Failed to get document because the client is offline')
-    ) {
-      console.warn('[Firestore Offline Notice]', ...args);
-      return;
-    }
-    originalConsoleError.apply(console, args);
-  };
+  installConsoleErrorFilter();
 }
 
 // Initialize Firebase app if not already initialized
@@ -65,14 +52,8 @@ export const storage = getStorage(app);
 export const auth = getAuth(app);
 
 export const DEFAULT_ADMIN_EMAIL = 'yashpatidar967@gmail.com';
-export const getAuthorizedAdminEmail = (): string => {
-  if (typeof window !== 'undefined') {
-    const stored = localStorage.getItem('wt_admin_email') || localStorage.getItem('wt_last_admin_email');
-    if (stored && stored.trim()) return stored.trim();
-  }
-  return DEFAULT_ADMIN_EMAIL;
-};
-export const AUTHORIZED_ADMIN_EMAIL = getAuthorizedAdminEmail();
+export const getAuthorizedAdminEmail = (): string => DEFAULT_ADMIN_EMAIL;
+export const AUTHORIZED_ADMIN_EMAIL = DEFAULT_ADMIN_EMAIL;
 export const AUTHORIZED_ADMIN_PHONE = '+91 9527395604';
 export const MASKED_ADMIN_PHONE = '+91 95*** **604';
 
@@ -212,6 +193,12 @@ export async function recordSecurityAudit(
   details?: string
 ): Promise<void> {
   try {
+    if (!auth.currentUser) {
+      // Unauthenticated clients do not have write access to securityAuditLogs;
+      // pre-authentication failures are logged server-side on Express.
+      console.warn(`[Security Audit - Pre-Auth] ${eventType} (${status}) for ${email || 'unknown'}: ${details || ''}`);
+      return;
+    }
     const id = `sec_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const logDoc = doc(db, 'securityAuditLogs', id);
     const auditRecord: SecurityAuditLog = {
@@ -362,8 +349,8 @@ export async function verifyAdminResetCode(oobCode: string): Promise<string> {
  * Confirm password reset and apply new password in Firebase Authentication
  */
 export async function confirmAdminPasswordReset(oobCode: string, newPassword: string): Promise<void> {
-  if (newPassword.length < 10) {
-    throw new Error('Password must be at least 10 characters long.');
+  if (newPassword.length < 12) {
+    throw new Error('Password must be at least 12 characters long.');
   }
   try {
     await confirmPasswordReset(auth, oobCode, newPassword);
@@ -388,8 +375,8 @@ export async function changeAdminPassword(currentPassword: string, newPassword: 
   if (!user || !user.email) {
     throw new Error('No authenticated user session found.');
   }
-  if (newPassword.length < 10) {
-    throw new Error('Password must be at least 10 characters long.');
+  if (newPassword.length < 12) {
+    throw new Error('Password must be at least 12 characters long.');
   }
 
   // Re-authenticate first

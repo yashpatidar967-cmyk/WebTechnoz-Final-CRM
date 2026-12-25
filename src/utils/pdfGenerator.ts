@@ -4,9 +4,11 @@ import html2canvas from 'html2canvas';
 import { Invoice, CompanySettings, Client, Payment } from '../types';
 import { formatDate } from './formatters';
 import { getActiveRepository } from '../services/repository';
+import { auth } from '../firebase';
+import { getInMemoryServerToken } from '../context/AuthContext';
 
-export const WEBTECHNOZ_LOGO_URL = '/assets/aistudio/Webtechnoz_Logo_ba4ec1a1.png';
-export const WEBTECHNOZ_SIGNATURE_URL = '/assets/aistudio/signature__1__9d1effa1.png';
+export const WEBTECHNOZ_LOGO_URL = '/branding/webtechnoz-logo.png';
+export const WEBTECHNOZ_SIGNATURE_URL = '/api/assets/signature';
 
 export const DEFAULT_INVOICE_TERMS =
   '1. 50% advance is required to commence the project.\n2. Payments must be made in full by the due date mentioned on the invoice via NEFT/UPI/Bank Transfer.';
@@ -79,6 +81,44 @@ const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
 
 let cachedInterFontEmbedCSS: string | null = null;
 const cachedImageDataUrls = new Map<string, string>();
+let cachedSignatureDataUrl: string | null = null;
+
+async function getAdminBearerToken(): Promise<string | null> {
+  const fbUser = auth.currentUser;
+  if (fbUser) {
+    try {
+      return await fbUser.getIdToken();
+    } catch {
+      // fall through to in-memory server session token
+    }
+  }
+  return getInMemoryServerToken();
+}
+
+export async function getAuthorizedSignatureDataUrl(): Promise<string | null> {
+  const token = await getAdminBearerToken();
+  if (!token) {
+    return null;
+  }
+  if (cachedSignatureDataUrl) {
+    return cachedSignatureDataUrl;
+  }
+  try {
+    const response = await fetch(WEBTECHNOZ_SIGNATURE_URL, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      cache: 'no-store',
+    });
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    const dataUrl = await blobToDataUrl(blob);
+    cachedSignatureDataUrl = dataUrl;
+    return dataUrl;
+  } catch {
+    return null;
+  }
+}
 
 const blobToDataUrl = (blob: Blob): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -347,7 +387,7 @@ function buildInvoiceHtml(
   invoice: Invoice,
   settings: CompanySettings,
   logoSrc: string,
-  signatureSrc: string,
+  signatureSrc: string | null,
   client?: Client,
   invoicePayments: Payment[] = []
 ): string {
@@ -717,11 +757,15 @@ function buildInvoiceHtml(
               For ${escapeHtml(companyName)}
             </div>
             <div style="height: 54px; display: flex; align-items: center; justify-content: flex-end; margin: 4px 0;">
-              <img
+              ${
+                signatureSrc
+                  ? `<img
                 src="${escapeHtml(signatureSrc)}"
                 alt="Authorized Signatory"
                 style="height: 48px; width: auto; max-width: 155px; object-fit: contain; display: block;"
-              />
+              />`
+                  : ''
+              }
             </div>
             <div style="width: 160px; border-top: 1px solid #94A3B8; padding-top: 6px; font-size: 11px; font-weight: 600; color: #475569;">
               Authorized Signatory
@@ -800,7 +844,7 @@ export async function generateInvoicePDF(
   const [fontEmbedCSS, logoDataUrl, signatureDataUrl] = await Promise.all([
     getInterFontEmbedCSS(),
     getAssetDataUrl(WEBTECHNOZ_LOGO_URL),
-    getAssetDataUrl(WEBTECHNOZ_SIGNATURE_URL),
+    getAuthorizedSignatureDataUrl(),
   ]);
 
   const PAGE_WIDTH_PX = 794;
